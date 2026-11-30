@@ -1,41 +1,39 @@
 # Rarefied
 
 A rare-answer trivia climb. Each prompt asks you to name one thing ("Name a fruit"). You get 25 seconds and one
-try. Claude judges whether the answer fits and estimates how many people out of N would say the same thing.
-The rarer the answer, the higher the tier (Common → 1 in a Billion) and the higher you climb: from the meadow, through
-the clouds and the Kármán line, toward the galaxy core.
+try. A correct answer earns a rarity tier (Common → 1 in a Billion) based on how few people would think of it, and
+every point lifts you 100 m: from the meadow, through the clouds and the Kármán line, toward the galaxy core.
 
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
+
+No AI, no API keys, no server: the game judges every answer itself, from answer lists built into the page.
+
+## How judging works
+
+- **Topic prompts** ("Name an animal", "Name a dog breed that starts with B") come from 70 hand-written answer
+  lists in `build/banks/*.txt`, 10,000+ answers ordered from most to least common. Your answer's position among
+  the answers that fit the prompt sets its rarity: the top answer is Common, and the rarest ones reach Mythic and above.
+- **Word prompts** ("Name a word that starts with 'bl'", "...rhymes with cat") use a 32,000-word dictionary
+  ranked by real-world word frequency, so rare words score higher. Rhymes come from the CMU pronouncing dictionary.
+- Typos (1–2 letters), plurals and aliases ("hippo" = "hippopotamus") count. Letter and length rules are
+  checked exactly. An answer that isn't on the list is a miss, and the reveal suggests one that would have counted.
+- Every prompt has at least 20 valid answers. There are 5,364 prompts in all.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `index.html` | The whole game: vanilla JS + CSS, no build step, no images (sky is CSS gradients + inline SVG). |
-| `api/ai.js` | Vercel Function. Forwards the game's two prompts (the judge and the prompt writer) to Claude. |
-| `tests/check.cjs` | Playwright smoke test with a fake judge: `NODE_PATH=$(npm root -g) node tests/check.cjs`. |
+| `index.html` | The whole game: vanilla JS + CSS + the generated answer data. No build step needed to run it. |
+| `build/banks/*.txt` | The answer lists. Edit these to add answers or topics. |
+| `build/build.py` | Rebuilds the answer data inside `index.html` (instructions at the top of the file). |
+| `tests/check.cjs` | Playwright smoke test: `NODE_PATH=$(npm root -g) node tests/check.cjs`. |
 
-Open `index.html?selftest` to run the built-in checks: tier mapping, pool uniqueness, 1,000 picks with no repeats
-and no back-to-back topics, the cache key, and the injection guard.
-
-## AI backend
-
-Every AI call goes through `askAI(messages)` in `index.html`, which returns parsed JSON. It tries, in order:
-1. `window.claude.use("sample")`, when the page runs as a Claude artifact;
-2. `POST api/ai` (or `window.RAREFIED_AI_ENDPOINT`), the function in `api/ai.js`.
-
-`api/ai.js` uses `ANTHROPIC_API_KEY` if it's set. Otherwise it goes through Vercel AI Gateway, using the project's
-OIDC token, so no key is needed on Vercel. It only accepts the game's two system prompts, and it caps message sizes.
-
-If the judge can't be reached, the game shows "Judge offline: answers accepted as Common" and keeps those answers
-out of best scores.
+Open `index.html?selftest` to run the built-in checks: tier mapping, prompt count, 1,000 picks with no repeats
+and no back-to-back topics, judging of spelling variants, typos, rules and nonsense, and 20+ answers per prompt.
 
 ## Adding prompts
 
-- Hand-written prompts: the `HAND` object (topic → `"prompt|prompt|…"`).
-- Templates: the lists after `HAND` (`LETTER_CATS`, `PLACES`, `COLOUR_THINGS`, `RHYMES`, …) and `buildPool()`.
-  Letter sets are chosen per category so every combination has at least 20 plausible answers.
-- When fewer than 50 unseen prompts remain, the game asks Claude for 30 more and saves them in localStorage.
-
-Prompt ids are a hash of the normalized text, so duplicates collapse. Seen ids are saved in `Rarefied:seen`.
+Add a block to a file in `build/banks/` (format at the top of `nature.txt`), with answers most common first, then
+run `build.py`. Mark a list `derive` to also get letter and length prompts ("…that starts with B"); the build
+keeps only the ones with at least 20 answers. Seen prompts are saved in localStorage under `Rarefied:seen`.

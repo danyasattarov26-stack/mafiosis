@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""
+Builds Rarefied's built-in answer data and writes it into ../index.html (between the
+<script id="rarefied-data"> tags). The game then judges every answer offline: no AI, no keys.
+
+Inputs
+  banks/*.txt           hand-written answer lists, most common answer first (see banks/nature.txt header)
+  English word list     npm package an-array-of-english-words@2.0.0 (validity)
+  Word frequencies      pip package wordfreq (how common a word is → rarity)
+  Rhymes                pip package pronouncing (CMU pronouncing dictionary)
+
+Run (from rarefied/build):
+  python3 -m venv .venv && .venv/bin/pip install wordfreq pronouncing
+  npm pack an-array-of-english-words@2.0.0 && mkdir -p words && tar -xzf an-array-of-english-words-2.0.0.tgz -C words
+  .venv/bin/python build.py --words words/package/index.json
+"""
+import argparse, json, os, re, sys, unicodedata, random
+from collections import OrderedDict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INDEX = os.path.join(HERE, '..', 'index.html')
+
+MIN_ANSWERS = 20          # every prompt must have at least this many valid answers
+DICT_SIZE = 32000         # words shipped for word prompts, most common first
+
+# Entries that slipped into the lists but aren't real, distinct answers.
+JUNK = {
+    'okapi giraffe', 'carnation pink', 'lotus flower', 'carnation flower', 'carnation dianthus', 'aster daisy',
+    'edelweiss alpine', 'gardenia jasminoides', 'sequoia giant', 'roadrunner cuckoo', 'tiramisu cake',
+    'affogato coffee', 'lemonade iced', 'pierog', 'okra pods', 'eiffel', 'tower of pisa', 'colosseo',
+    'palace of westminster tower', 'mount rushmore national memorial', 'mount olympus mons', 'mount fuji-san',
+    'mount sinai jabal musa', 'mount everest base', 'table top', 'mount kosciusko', 'mekong delta', 'rio negro',
+    'alcatraz island', 'hong kong island', 'hazelle', 'rosalind franklin x-ray', 'thunder bird', 'tanuki dog',
+    'kelpie horse', 'manticora', 'chimaera', 'kahlo diego', 'rothko mark', 'encanto 2', 'enchanted 2',
+    'seersucker cotton', 'spandex blend', 'frozen the musical', 'a&w canada', 'bubbaloo', 'porridge with honey',
+    'porridge oats', 'kettle whistle', 'kettle electric', 'kettle stand', 'magenta pink', 'snooker pool',
+    'sumo wrestling', 'triathlon ironman', 'french horn mellophone', 'firefighter chief', 'astronaut commander',
+    'surgeon general', 'paneer cheese', 'paneer dahi', 'feta bulgarian', 'kaftan dress', 'kilt sporran',
+    'poncho serape', 'crowbar pry bar', 'trowel garden', 'spirit level laser', 'tyre iron/lug wrench',
+    'xylophone toy', 'boggle jr',
+}
+PROFANE = set('''fuck fucker fucking shit shitty bitch bastard cunt dick dicks cock cocks pussy asshole arsehole arse ass
+twat wank wanker whore slut slag nigger nigga faggot fag retard retarded spastic spaz dyke tranny chink gook kike spic
+wetback paki coon darkie honky cracker beaner raghead towelhead jap negro piss pissed bollocks bugger crap dildo
+porn porno rape rapist nazi hitler jizz cum semen anal anus boob boobs tits titty penis vagina clit scrotum testicle'''.split())
+
+# --------------------------------------------------------------------------- normalize (mirrors index.html)
+def normalize(s):
+    s = unicodedata.normalize('NFD', str(s))
+    s = ''.join(ch for ch in s if unicodedata.category(ch) != 'Mn').lower()
+    s = re.sub(r"['’`]", '', s)
+    s = re.sub(r'[^0-9a-z\s]', ' ', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return re.sub(r'^(a|an|the) (?=\S)', '', s)
+
+def letters(s):
+    return re.sub(r'[^a-z]', '', normalize(s))
+
+# --------------------------------------------------------------------------- banks
+def parse_banks():
+    banks = OrderedDict()
+    for fn in sorted(os.listdir(os.path.join(HERE, 'banks'))):
+        if not fn.endswith('.txt'):
+            continue
+        cur = None
+        for line in open(os.path.join(HERE, 'banks', fn), encoding='utf-8'):
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            if line.startswith('@'):
+                parts = [p.strip() for p in line[1:].split('|')]
+                bid, noun, topic, prompt = parts[:4]
+                derive = len(parts) > 4 and parts[4] == 'derive'
+                cur = banks[bid] = {'noun': noun, 'topic': topic, 'prompt': prompt, 'derive': derive, 'raw': []}
+                continue
+            cur['raw'].extend(x.strip() for x in line.split(','))
+    for bid, b in banks.items():
+        seen, items = set(), []
+        for raw in b['raw']:
+            if not raw or raw in JUNK:
+                continue
+            aliases = []
+            for a in raw.split('/'):
+                a = a.strip()
+                n = normalize(a)
+                if n and n not in seen and a not in JUNK:
+                    seen.add(n)
+                    aliases.append(a)
+            if aliases:
+                items.append(aliases)
+        b['items'] = items
+        del b['raw']
+        if len(items) < MIN_ANSWERS:
+            sys.exit(f'bank {bid} has only {len(items)} answers')
+    return banks
+
+# Category constraints: (code, arg) → test on an alias' letters / normalized text.
+def ctest(code, arg, alias):
+    L = letters(alias); n = normalize(alias)
+    if code == 's': return L.startswith(arg)
+    if code == 'e': return L.endswith(arg)
+    if code == 'c': return arg in L
+    if code == 'n': return arg not in L
+    if code == 'l': return len(L) == int(arg)
+    if code == 'w2': return len(n.split(' ')) == 2
+    if code == 'L': return len(L) > 10
+    if code == 'd': return re.search(r'([a-z])\1', L) is not None
+    raise ValueError(code)
+
+def derived_specs(bid, b):
+    items = b['items']; N = len(items)
+    cands = []
+    cands += [('s', c, 0.6) for c in 'abcdefghijklmnopqrstuvwyz']
+    cands += [('e', c, 0.6) for c in 'abcdefghiklmnoprstuwxyz']
+    cands += [('c', c, 0.6) for c in 'bcdfghjkmpvwxyz']
+    cands += [('n', c, 0.7) for c in 'aeiounrstl']
+    cands += [('l', str(k), 0.5) for k in range(3, 11)]
+    cands += [('w2', '', 0.6), ('L', '', 0.6), ('d', '', 0.6)]
+    out = []
+    for code, arg, cap in cands:
+        k = sum(1 for al in items if any(ctest(code, arg, a) for a in al))
+        if k >= MIN_ANSWERS and k <= cap * N:
+            out.append([bid, code, arg])
+    return out
+
+# --------------------------------------------------------------------------- words
+RHYME_SEEDS = '''cat hat dog frog bee tree light night cake lake day play red bed ball wall bear chair star car blue shoe
+rain train bell shell fun sun game name cold gold sing ring fly sky mail tail hand sand cool pool clock rock man can
+book cook ham jam pet net pin win top stop bug rug fish wish house mouse cheese boat coat dance cream dream fire tire
+face race hill kite white lime time moon spoon nose rose old round sound sleep sweet street team toy boy snake bread
+head cry pie mice ice crown town fall tall hot pot kick stick lip ship fox box sheep bowl goal heart word bird meat
+feet whale wing king bone phone dish brain snow glow bat flat pay grey seat deer hair cup bun run nine line five hive
+two zoo three four door six mix eight gate ten pen green queen pink drink brown clown june tune rhyme cloud loud
+fast last slow grow dark park honey silly shake bright nice rice bake lock bus dust jump hug smile cheer sour power
+flower bike hike nap map bag wig mug log hen well cave rope tub jar fork tent bean sheet loop wave nail sock drum
+lamp peach leaf bark bread sweater money hello yellow window happy'''.split()
+
+def build_words(words_json):
+    from wordfreq import zipf_frequency, top_n_list
+    import pronouncing
+    valid = set(w for w in json.load(open(words_json)) if re.fullmatch(r'[a-z]{2,14}', w))
+    ranked = []
+    for w in top_n_list('en', 120000):
+        if w in valid and w not in PROFANE and len(w) >= 2:
+            ranked.append(w)
+        if len(ranked) >= DICT_SIZE:
+            break
+    index = {w: i for i, w in enumerate(ranked)}
+
+    specs = []
+    def count(pred):
+        return sum(1 for w in ranked if pred(w))
+    # starts with 2-3 letters
+    pre2 = sorted({w[:2] for w in ranked if len(w) >= 3})
+    for p in pre2:
+        k = count(lambda w: w.startswith(p) and len(w) > 2)
+        if 40 <= k <= 1500: specs.append(['ws', p])
+    pre3 = sorted({w[:3] for w in ranked if len(w) >= 4})
+    for p in pre3:
+        k = count(lambda w: w.startswith(p) and len(w) > 3)
+        if 22 <= k <= 600: specs.append(['ws', p])
+    pre4 = sorted({w[:4] for w in ranked if len(w) >= 5})
+    for p in pre4:
+        k = count(lambda w: w.startswith(p) and len(w) > 4)
+        if 22 <= k <= 400: specs.append(['ws', p])
+    # ends with 2-4 letters
+    for n in (2, 3, 4, 5):
+        for s in sorted({w[-n:] for w in ranked if len(w) > n + 1}):
+            k = count(lambda w: w.endswith(s) and len(w) > n + 1)
+            if 22 <= k <= 1500: specs.append(['we', s])
+    # contains (inside the word) 2-3 letters
+    subs = set()
+    for w in ranked[:12000]:
+        for n in (2, 3, 4):
+            for i in range(1, len(w) - n):
+                subs.add(w[i:i + n])
+    for s in sorted(subs):
+        k = count(lambda w: s in w[1:-1])
+        if 25 <= k <= 1500: specs.append(['wc', s])
+    # N-letter word starting with L
+    for n in range(3, 11):
+        for c in 'abcdefghijklmnopqrstuvwy':
+            k = count(lambda w: len(w) == n and w[0] == c)
+            if k >= 25: specs.append(['wl', c, n])
+    # starts with A, ends with B
+    for a in 'abcdefghijklmnoprstuw':
+        for b in 'adeghklmnprsty':
+            k = count(lambda w: w[0] == a and w[-1] == b and len(w) > 2)
+            if k >= 22: specs.append(['wse', a, b])
+    # rhymes
+    rhymes = []
+    for seed in OrderedDict.fromkeys(RHYME_SEEDS):
+        rs = sorted({index[r] for r in pronouncing.rhymes(seed) if r in index and r != seed})
+        if len(rs) >= MIN_ANSWERS:
+            rhymes.append([seed, rs])
+    return ranked, specs, rhymes
+
+# --------------------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--words', required=True, help='path to an-array-of-english-words index.json')
+    args = ap.parse_args()
+
+    banks = parse_banks()
+    specs = []
+    for bid, b in banks.items():
+        specs.append([bid, '', ''])
+        if b['derive']:
+            specs += derived_specs(bid, b)
+    ranked, wspecs, rhymes = build_words(args.words)
+    random.Random(7).shuffle(wspecs)
+
+    data = {
+        'banks': {bid: {'noun': b['noun'], 'topic': b['topic'], 'prompt': b['prompt'],
+                        'items': ['/'.join(al) for al in b['items']]} for bid, b in banks.items()},
+        'specs': specs,
+        'words': ' '.join(ranked),
+        'wspecs': wspecs,
+        'rhymes': [[seed, ','.join(map(str, rs))] for seed, rs in rhymes],
+    }
+    blob = json.dumps(data, separators=(',', ':'), ensure_ascii=False).replace('<', '\\u003c')
+    html = open(INDEX, encoding='utf-8').read()
+    start = '<script type="application/json" id="rarefied-data">'
+    a = html.index(start) + len(start)
+    z = html.index('</script>', a)
+    open(INDEX, 'w', encoding='utf-8').write(html[:a] + blob + html[z:])
+
+    n_items = sum(len(b['items']) for b in banks.values())
+    print(f'banks: {len(banks)} ({n_items} answers), bank prompts: {len(specs)}, '
+          f'word prompts: {len(wspecs)} + {len(rhymes)} rhymes, dictionary: {len(ranked)} words, data: {len(blob)//1024} KB')
+
+if __name__ == '__main__':
+    main()
