@@ -1,0 +1,10 @@
+{
+  "name": "rarefied",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Rarefied: a rare-answer trivia climb. One static HTML file plus one Vercel Function for the Claude judge.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  }
+}
