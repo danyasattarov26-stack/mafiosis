@@ -32,6 +32,26 @@ function client(request) {
   };
 }
 
+// GET /api/ai → health check: one fixed judgment ("Name a fruit" / "rambutan") so a deploy can be verified.
+export async function GET(request) {
+  const c = client(request);
+  if (!c) return json({ ok: false, error: 'no AI credentials configured' }, 503);
+  const t0 = Date.now();
+  try {
+    const res = await c.api.messages.create({
+      model: c.model,
+      max_tokens: 2000,
+      system: 'You are a strict but fair judge for a rare-answer trivia game. Return ONLY JSON: {"valid": bool, "one_in": integer or null, "canonical": "cleaned answer", "reason": "max 15 words"}',
+      messages: [{ role: 'user', content: 'Prompt: "Name a fruit"\nPlayer answer: <answer>"rambutan"</answer>' }],
+      output_config: { effort: 'low' },
+    });
+    const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    return json({ ok: true, via: process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'gateway', model: c.model, ms: Date.now() - t0, text });
+  } catch (e) {
+    return json({ ok: false, via: process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'gateway', status: e?.status ?? null, error: String(e?.message || e).slice(0, 300) }, 502);
+  }
+}
+
 export async function POST(request) {
   let body;
   try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
