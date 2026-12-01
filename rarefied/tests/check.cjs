@@ -123,6 +123,73 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
     await c2.close();
   }
 
+
+  // ---------- Play with a friend: one-phone duel ----------
+  {
+    const c3 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+    const p3 = await c3.newPage(); const errs3 = [];
+    p3.on('pageerror', e => errs3.push(String(e)));
+    await p3.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await p3.goto(base);
+    await p3.evaluate(() => { window.Rarefied.state.settings.auto = false; });
+    await p3.click('#start-friends');
+    await p3.click('#kind-duel');
+    await p3.click('#mp-local');
+    const ans = (i) => p3.evaluate(i => window.Rarefied.sampleAnswer(window.Rarefied.state.mp.cur, i), i);
+    for (let q = 0; q < 10; q++) {
+      await p3.waitForSelector('#answer:not([disabled])');
+      check(q > 0 || (await p3.textContent('#turn-banner')) === "Player 1's turn", 'local duel shows whose turn it is');
+      await p3.fill('#answer', await ans(0)); await p3.click('#submit');           // P1: most common
+      await p3.waitForSelector('#pass-card:not([hidden])');
+      await p3.click('#pass-ready');
+      await p3.waitForSelector('#answer:not([disabled])');
+      await p3.fill('#answer', q === 3 ? 'zzzqx' : await ans(-1)); await p3.click('#submit');  // P2: rarest
+      await p3.waitForSelector('#mp-reveal:not([hidden])');
+      if (q === 0) await p3.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'rarefied-mp-reveal.png') });
+      await p3.click('#mp-next');
+    }
+    await p3.waitForSelector('#mp-summary:not([hidden])');
+    const title = await p3.textContent('#ms-title');
+    console.log('     local duel result:', title, '|', await p3.textContent('#ms-sub'));
+    check(title === 'Player 2 wins!', 'rarer answers win the duel');
+    check((await p3.$$eval('#ms-rounds li', l => l.length)) === 10, 'duel results list 10 prompts');
+    await p3.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'rarefied-mp-summary.png'), fullPage: true });
+    check(errs3.length === 0, 'no errors in local duel' + (errs3.length ? ': ' + errs3.join(' | ') : ''));
+    await c3.close();
+  }
+
+  // ---------- Play with a friend: online co-op, two tabs (BroadcastChannel transport) ----------
+  {
+    const c4 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+    const host = await c4.newPage(), guest = await c4.newPage(); const errs4 = [];
+    for (const pg of [host, guest]) { pg.on('pageerror', e => errs4.push(String(e))); await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' })); await pg.goto(base + '?net=local'); await pg.evaluate(() => { window.Rarefied.state.settings.auto = false; }); }
+    await host.click('#start-friends'); await host.click('#kind-coop'); await host.click('#mp-create');
+    const code = (await host.textContent('#mp-code')).trim();
+    await guest.click('#start-friends'); await guest.fill('#mp-code-in', code); await guest.click('#mp-join');
+    await host.waitForSelector('#mp-start:not([disabled])', { timeout: 10000 });
+    check(true, `online room ${code}: host sees the friend join`);
+    await host.click('#mp-start');
+    for (let q = 0; q < 10; q++) {
+      for (const pg of [host, guest]) await pg.waitForSelector('#answer:not([disabled])');
+      const p1 = await host.textContent('#prompt-text'), p2 = await guest.textContent('#prompt-text');
+      if (q === 0) check(p1 === p2, 'both players get the same prompt');
+      const a = await host.evaluate(() => window.Rarefied.sampleAnswer(window.Rarefied.state.mp.cur, 0));
+      await host.fill('#answer', a); await host.click('#submit');
+      if (q === 0) { await host.waitForSelector('#wait-card:not([hidden])'); check(true, 'host waits for the friend'); }
+      await guest.fill('#answer', q === 1 ? a : await guest.evaluate(() => window.Rarefied.sampleAnswer(window.Rarefied.state.mp.cur, -1)));
+      await guest.click('#submit');
+      for (const pg of [host, guest]) await pg.waitForSelector('#mp-reveal:not([hidden])');
+      if (q === 1) check((await host.textContent('#mp-note')).includes('only counts once'), 'same answer in co-op counts once');
+      await guest.click('#mp-next'); await host.click('#mp-next');
+    }
+    for (const pg of [host, guest]) await pg.waitForSelector('#mp-summary:not([hidden])');
+    const hAlt = await host.textContent('#ms-title'), gAlt = await guest.textContent('#ms-title');
+    console.log('     online co-op team altitude:', hAlt, '/', gAlt);
+    check(hAlt === gAlt, 'both players see the same team altitude');
+    check(errs4.length === 0, 'no errors in online co-op' + (errs4.length ? ': ' + errs4.join(' | ') : ''));
+    await c4.close();
+  }
+
   await browser.close(); server.close();
   console.log(fail.length ? `\n${fail.length} check(s) failed` : '\nall checks passed');
   process.exit(fail.length ? 1 : 0);

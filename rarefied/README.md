@@ -6,19 +6,26 @@ every answer lifts you higher (rarer answers further), from the meadow through t
 
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
+- **Play with a friend**: *Duel* (same 10 prompts, highest altitude wins) or *Co-op* (both answers lift one team,
+  but the same answer twice only counts once). Play on one phone (take turns, pass the phone) or online with a
+  4-letter room code. Online play connects the two browsers directly (WebRTC through
+  [Trystero](https://github.com/dmotz/trystero), loaded from jsDelivr), so there's still no server. Each device
+  judges both answers itself, so only typed answers travel. Add `?net=local` to try it in two tabs of one browser.
 
 No AI, no API keys, no server: the game judges every answer itself, from answer lists built into the page.
 
 ## How judging works
 
-- **Topic prompts** ("Name an animal", "Name a dog breed that starts with B") come from 70 hand-written answer
-  lists in `build/banks/*.txt`, 10,000+ answers ordered from most to least common. Your answer's position among
-  the answers that fit the prompt sets its rarity: the top answer is Common, and the rarest ones reach Mythic and above.
-- **Word prompts** ("Name a word that starts with 'bl'", "...rhymes with cat") use a 32,000-word dictionary
-  ranked by real-world word frequency, so rare words score higher. Rhymes come from the CMU pronouncing dictionary.
+- **Topic prompts** ("Name an animal", "Name a dog breed that starts with B") come from 94 hand-written answer
+  lists in `build/banks/*.txt`, 14,000+ answers ordered from most to least common. Your answer's position among
+  the answers that fit the prompt sets its rarity: the top answer is Common, the deep end reaches Godly.
+- **Jackpots** (`build/banks/jackpots.txt`): about 1,200 real but extremely obscure answers (olinguito, pacarana,
+  ilama, chess boxing, yubi lakrosse…) with a fixed tier from Ultimate up to 1 in a Billion.
+- **Word prompts** ("Name a word that starts with 'bl'", "...rhymes with cat") use a 45,000-word dictionary with
+  real-world word frequencies, so rare words score higher. Rhymes come from the CMU pronouncing dictionary.
 - Typos (1–2 letters), plurals and aliases ("hippo" = "hippopotamus") count. Letter and length rules are
   checked exactly. An answer that isn't on the list is a miss, and the reveal suggests one that would have counted.
-- Every prompt has at least 20 valid answers. There are 5,364 prompts in all.
+- Every prompt has at least 20 valid answers. There are 5,264 prompts in all.
 
 ## Files
 

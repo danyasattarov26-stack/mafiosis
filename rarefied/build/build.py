@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 INDEX = os.path.join(HERE, '..', 'index.html')
 
 MIN_ANSWERS = 20          # every prompt must have at least this many valid answers
-DICT_SIZE = 32000         # words shipped for word prompts, most common first
+DICT_SIZE = 45000         # words shipped for word prompts, most common first
 
 # Entries that slipped into the lists but aren't real, distinct answers.
 JUNK = {
@@ -38,6 +38,11 @@ JUNK = {
     'surgeon general', 'paneer cheese', 'paneer dahi', 'feta bulgarian', 'kaftan dress', 'kilt sporran',
     'poncho serape', 'crowbar pry bar', 'trowel garden', 'spirit level laser', 'tyre iron/lug wrench',
     'xylophone toy', 'boggle jr',
+    'rod stewart sings', 'peso mexicano', 'shilling coin', 'shekel ancient', 'frasier reboot', 'men behaving badly uk',
+    'the inbetweeners movie', 'burmilla longhair', 'bellow roar', 'sphynx hairless', 'haflinger avelignese',
+    'mulligatawny soup', 'the little mermaid statue', 'deathstroke the terminator', "ra's", 'the court', 'cola nut',
+    'porn star martini', 'pornstar martini', 'slippery nipple', 'b52', 'anton chekov', 'candy cane stripes',
+    'garfield the cat', 'fell', 'naan bread', 'parks and rec', 'brooklyn 99', 'the office us', "'allo 'allo",
 }
 PROFANE = set('''fuck fucker fucking shit shitty bitch bastard cunt dick dicks cock cocks pussy asshole arsehole arse ass
 twat wank wanker whore slut slag nigger nigga faggot fag retard retarded spastic spaz dyke tranny chink gook kike spic
@@ -60,7 +65,7 @@ def letters(s):
 def parse_banks():
     banks = OrderedDict()
     for fn in sorted(os.listdir(os.path.join(HERE, 'banks'))):
-        if not fn.endswith('.txt'):
+        if not fn.endswith('.txt') or fn == 'jackpots.txt':
             continue
         cur = None
         for line in open(os.path.join(HERE, 'banks', fn), encoding='utf-8'):
@@ -93,6 +98,33 @@ def parse_banks():
         if len(items) < MIN_ANSWERS:
             sys.exit(f'bank {bid} has only {len(items)} answers')
     return banks
+
+# Jackpots: real but extremely obscure answers with a fixed top-tier rarity (see banks/jackpots.txt).
+TIER_RANGE = {'u': (10_001, 100_000), 'x': (100_001, 1_000_000), 's': (1_000_001, 10_000_000),
+              'g': (10_000_001, 1_000_000_000), 'b': (1_000_000_001, 9_000_000_000)}
+def parse_jackpots(banks):
+    import hashlib, math
+    for line in open(os.path.join(HERE, 'banks', 'jackpots.txt'), encoding='utf-8'):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        bid, rest = line.split(':', 1)
+        b = banks[bid.strip()]
+        taken = {normalize(a) for al in b['items'] for a in al}
+        b.setdefault('jack', [])
+        for part in rest.split(','):
+            part = part.strip()
+            if not part:
+                continue
+            names, tier = part.rsplit('=', 1)
+            aliases = [a.strip() for a in names.split('/') if normalize(a) and normalize(a) not in taken]
+            if not aliases:
+                continue  # already an ordinary answer in this list
+            lo, hi = TIER_RANGE[tier.strip()]
+            f = int(hashlib.md5(aliases[0].encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+            one_in = int(round(math.exp(math.log(lo) + f * (math.log(hi) - math.log(lo)))))
+            taken.update(normalize(a) for a in aliases)
+            b['jack'].append('/'.join(aliases) + '=' + str(one_in))
 
 # Category constraints: (code, arg) → test on an alias' letters / normalized text.
 def ctest(code, arg, alias):
@@ -146,6 +178,7 @@ def build_words(words_json):
         if len(ranked) >= DICT_SIZE:
             break
     index = {w: i for i, w in enumerate(ranked)}
+    zipf = ''.join(str(max(10, min(99, round(zipf_frequency(w, 'en') * 10)))) for w in ranked)
 
     specs = []
     def count(pred):
@@ -187,13 +220,38 @@ def build_words(words_json):
         for b in 'adeghklmnprsty':
             k = count(lambda w: w[0] == a and w[-1] == b and len(w) > 2)
             if k >= 22: specs.append(['wse', a, b])
-    # rhymes
+    # rhymes: one-syllable seeds match on the final vowel sound (cat → hat, acrobat, habitat);
+    # longer seeds use the CMU stress-based rhymes (honey → money, not happy).
+    tail = {}
+    for w in ranked:
+        for ph in pronouncing.phones_for_word(w)[:1]:
+            parts = ph.split()
+            vi = max((i for i, x in enumerate(parts) if x[-1].isdigit()), default=None)
+            if vi is not None:
+                tail.setdefault(' '.join(re.sub(r'\d', '', x) for x in parts[vi:]), []).append(w)
+    def rhymes_of(seed):
+        ph = pronouncing.phones_for_word(seed)
+        if not ph:
+            return []
+        if pronouncing.syllable_count(ph[0]) == 1:
+            parts = ph[0].split()
+            vi = max(i for i, x in enumerate(parts) if x[-1].isdigit())
+            return tail.get(' '.join(re.sub(r'\d', '', x) for x in parts[vi:]), [])
+        return pronouncing.rhymes(seed)
     rhymes = []
     for seed in OrderedDict.fromkeys(RHYME_SEEDS):
-        rs = sorted({index[r] for r in pronouncing.rhymes(seed) if r in index and r != seed})
+        # What people actually say first: short, everyday rhymes ("hat" for cat), then longer and rarer ones.
+        rs = sorted({index[r] for r in rhymes_of(seed) if r in index and r != seed},
+                    key=lambda i: (len(ranked[i]), -zipf_frequency(ranked[i], 'en')))
         if len(rs) >= MIN_ANSWERS:
             rhymes.append([seed, rs])
-    return ranked, specs, rhymes
+    return ranked, zipf, specs, rhymes
+
+def b36(n):
+    d = '0123456789abcdefghijklmnopqrstuvwxyz'; out = ''
+    while True:
+        n, r = divmod(n, 36); out = d[r] + out
+        if not n: return out
 
 # --------------------------------------------------------------------------- main
 def main():
@@ -202,21 +260,24 @@ def main():
     args = ap.parse_args()
 
     banks = parse_banks()
+    parse_jackpots(banks)
     specs = []
     for bid, b in banks.items():
         specs.append([bid, '', ''])
         if b['derive']:
             specs += derived_specs(bid, b)
-    ranked, wspecs, rhymes = build_words(args.words)
+    ranked, zipf, wspecs, rhymes = build_words(args.words)
     random.Random(7).shuffle(wspecs)
+    wspecs = wspecs[:3000]           # keep word puzzles a side dish, not the main course
 
     data = {
         'banks': {bid: {'noun': b['noun'], 'topic': b['topic'], 'prompt': b['prompt'],
-                        'items': ['/'.join(al) for al in b['items']]} for bid, b in banks.items()},
+                        'items': ['/'.join(al) for al in b['items']], 'jack': b.get('jack', [])} for bid, b in banks.items()},
         'specs': specs,
         'words': ' '.join(ranked),
+        'zipf': zipf,
         'wspecs': wspecs,
-        'rhymes': [[seed, ','.join(map(str, rs))] for seed, rs in rhymes],
+        'rhymes': [[seed, ','.join(b36(i) for i in rs)] for seed, rs in rhymes],  # word indices in base 36
     }
     blob = json.dumps(data, separators=(',', ':'), ensure_ascii=False).replace('<', '\\u003c')
     html = open(INDEX, encoding='utf-8').read()
@@ -226,6 +287,8 @@ def main():
     open(INDEX, 'w', encoding='utf-8').write(html[:a] + blob + html[z:])
 
     n_items = sum(len(b['items']) for b in banks.values())
+    n_jack = sum(len(b.get('jack', [])) for b in banks.values())
+    print(f'jackpots: {n_jack}')
     print(f'banks: {len(banks)} ({n_items} answers), bank prompts: {len(specs)}, '
           f'word prompts: {len(wspecs)} + {len(rhymes)} rhymes, dictionary: {len(ranked)} words, data: {len(blob)//1024} KB')
 
