@@ -124,6 +124,22 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
   }
 
 
+  // ---------- combos ----------
+  {
+    const c6 = await browser.newContext({ viewport: { width: 360, height: 760 } }); const p6 = await c6.newPage();
+    await p6.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await p6.goto(base); await p6.evaluate(() => { window.Rarefied.state.settings.auto = false; });
+    await p6.click('#start-ten');
+    for (let q = 0; q < 3; q++) {
+      await p6.waitForSelector('#answer:not([disabled])');
+      await p6.fill('#answer', await p6.evaluate(() => window.Rarefied.sampleAnswer(window.Rarefied.state.run.current, 0)));
+      await p6.click('#submit'); await p6.waitForSelector('#reveal:not([hidden])');
+      if (q < 2) await p6.click('#next');
+    }
+    check((await p6.textContent('#r-combo')).startsWith('Combo ×1.25'), 'three in a row gives a ×1.25 combo');
+    await c6.close();
+  }
+
   // ---------- Play with a friend: one-phone duel ----------
   {
     const c3 = await browser.newContext({ viewport: { width: 360, height: 760 } });
@@ -219,9 +235,12 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
     await p5.fill('#answer', rare); await p5.click('#submit');
     await p5.waitForSelector('#reveal:not([hidden])');
     check((await p5.textContent('#r-others')).startsWith('Most say:'), 'reveal shows what others said');
+    await p5.waitForSelector('#toast:not([hidden])');
+    check((await p5.textContent('#toast')).includes('First climb'), 'first correct answer unlocks an achievement');
     await p5.click('#quit'); await p5.click('#quit-yes');
     await p5.click('#open-collection');
     check((await p5.textContent('#col-stats')).includes('Jackpots found'), 'collection screen opens');
+    check(/Achievements · [1-9]/.test(await p5.textContent('#ach-title')), 'achievements list shows unlocked badges');
     await p5.click('#col-back');
     await p5.click('#start-daily');
     for (let q = 0; q < 5; q++) {

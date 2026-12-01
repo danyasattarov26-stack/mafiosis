@@ -212,6 +212,12 @@ form.answer input:disabled { opacity: .7; }
 .lb li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--soft); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lb li.me { outline: 2px solid var(--accent); }
 
+.combo { font-family: var(--display); font-weight: 700; font-size: 18px; color: #F2994A; min-height: 0; margin-bottom: 4px; }
+.combo.hot { animation: pop .45s cubic-bezier(.2,1.6,.4,1); }
+.toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; max-width: calc(100% - 32px);
+  background: var(--banner-bg); color: var(--banner-ink); border-radius: 14px; padding: 10px 16px; font-weight: 700; box-shadow: var(--shadow); text-align: center; }
+.ach-locked { opacity: .45; }
+
 /* ---------- Summary ---------- */
 #summary { gap: 14px; padding-bottom: 20px; }
 .sum-head { text-align: center; }
@@ -361,7 +367,7 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
         <button class="btn big mode-btn daily" id="start-daily"><span>Daily challenge<small id="daily-sub">5 prompts, the same for everyone today.</small></span><span class="best" id="daily-best">New</span></button>
       </div>
       <div class="best-answer" id="best-answer" hidden></div>
-      <div class="home-row"><button class="btn secondary" id="open-collection">Collection</button><button class="btn secondary" id="open-leaders">Leaderboard</button></div>
+      <div class="home-row"><button class="btn secondary" id="open-collection">Achievements</button><button class="btn secondary" id="open-leaders">Leaderboard</button></div>
     </div>
     <div class="card">
       <h3 class="section-title">How to play</h3>
@@ -418,6 +424,7 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
       <div class="odds" id="r-odds"></div>
       <p class="reason" id="r-reason"></p>
       <p class="others" id="r-others"></p>
+      <div class="combo" id="r-combo"></div>
       <div class="pts" id="r-pts"></div>
       <div class="climb" id="r-climb"></div>
       <div class="next-row"><button class="btn big next-btn" id="next"><span id="next-label">Next</span><i class="bar" id="next-bar"></i></button></div>
@@ -486,9 +493,10 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
 
   <!-- COLLECTION -->
   <section class="screen" id="collection" hidden>
-    <div class="topbar"><button class="icon-btn" id="col-back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 style="margin:0;color:#fff;text-shadow:0 2px 10px rgba(10,40,90,.4)">Collection</h2></div>
+    <div class="topbar"><button class="icon-btn" id="col-back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 style="margin:0;color:#fff;text-shadow:0 2px 10px rgba(10,40,90,.4)">Collection &amp; achievements</h2></div>
     <div class="card"><div id="col-stats"></div></div>
-    <div class="card"><ol class="rounds" id="col-list"></ol></div>
+    <div class="card"><h3 class="section-title" id="ach-title">Achievements</h3><ol class="rounds" id="ach-list"></ol></div>
+    <div class="card"><h3 class="section-title">Rare answers</h3><ol class="rounds" id="col-list"></ol></div>
   </section>
 
   <!-- LEADERBOARD -->
@@ -543,6 +551,7 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
 </div>
 
 <div id="ladder" aria-hidden="true" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <!-- SETTINGS -->
 <div class="modal" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -1230,7 +1239,7 @@ const RING_LEN = 2 * Math.PI * 52;
 function startRun(mode) {
   ac(); // unlock audio on a user gesture
   if (state.mp) mpLeave();
-  state.run = { mode, items: [], points: 0, climb: 0, hearts: 3, streak: 0, tiersHit: new Set(), current: null, hints: HINTS_PER_RUN, skips: SKIPS_PER_RUN, hinted: false };
+  state.run = { mode, items: [], points: 0, climb: 0, hearts: 3, streak: 0, tiersHit: new Set(), current: null, hints: HINTS_PER_RUN, skips: SKIPS_PER_RUN, hinted: false, combo: 0, usedHelp: false };
   if (mode === 'daily') { state.run.day = todayKey(); state.run.daily = dailyPrompts(state.run.day); store.set('daily', { day: state.run.day, alt: 0, tiers: [] }); }
   $('counter').classList.remove('hearts');
   buildLadder(); updateLadder(null);
@@ -1312,10 +1321,13 @@ function finishRound({ answer, verdict, timedOut }) {
   const valid = !!(verdict && verdict.valid);
   const ti = valid ? tierIndexFor(verdict.one_in) : -1;
   const half = run.hinted ? 0.5 : 1; // hinted rounds climb half as much
-  const pts = valid ? Math.round(TIERS[ti].pts * half) : 0;
+  const prevMult = comboMult(run.combo || 0);
+  run.combo = valid ? (run.combo || 0) + 1 : 0;
+  const mult = comboMult(run.combo);
+  const pts = valid ? Math.round(TIERS[ti].pts * half * mult) : 0;
   const before = altitudeFor(run.climb);
   run.points += pts;
-  run.climb += climbFor(valid, ti) * half;
+  run.climb += climbFor(valid, ti) * half * (valid ? mult : 1);
   if (valid) run.tiersHit.add(ti);
   const item = { prompt: p.text, topic: p.topic, answer, canonical: verdict ? verdict.canonical : '', valid, ti, pts, one_in: valid ? verdict.one_in : null, reason: verdict ? verdict.reason : '', timedOut: timedOut && !answer };
   run.items.push(item);
@@ -1333,6 +1345,10 @@ function finishRound({ answer, verdict, timedOut }) {
   if (run.mode === 'daily') $('counter').textContent = `Daily ${run.items.length}/${DAILY_COUNT}`;
   $('r-others').textContent = othersFor(p);
   if (valid) collect(p, verdict, ti);
+  const rc = $('r-combo');
+  rc.textContent = mult > 1 ? `Combo ×${mult} · ${run.combo} in a row` : (!valid && prevMult > 1 ? 'Combo lost' : run.combo >= 2 ? `${run.combo} in a row. ×1.25 at 3` : '');
+  rc.classList.toggle('hot', mult > prevMult);
+  achAnswer(verdict, ti, run.combo);
 
   // Reveal card
   $('judging').hidden = true; $('answer-form').hidden = true; $('timer').hidden = true;
@@ -1398,6 +1414,7 @@ function endRun() {
   const record = !daily && alt > prevBest;
   if (record) state.best[run.mode] = alt;
   if (daily) store.set('daily', { day: run.day, alt, tiers: run.items.map(it => it.valid ? it.ti : -1) });
+  achRunEnd(run, alt);
   const best = bestOf(run.items);
   const old = state.best.answer;
   if (best && (!old || best.ti > old.tier || (best.ti === old.tier && best.one_in > old.one_in))) {
@@ -1558,7 +1575,7 @@ function updateHelpers() {
 }
 function useHint() {
   const r = state.run; if (!r || state.phase !== 'asking' || !r.hints || r.hinted) return;
-  r.hints--; r.hinted = true;
+  r.hints--; r.hinted = true; r.usedHelp = true;
   const p = r.current, n = promptSize(p);
   const a = lettersOf(sampleAnswer(p, Math.min(n - 1, 2 + Math.floor(Math.random() * Math.min(12, n - 2)))));
   $('hint').textContent = `Hint: starts with ${a[0].toUpperCase()}, ${a.length} letters. This round climbs half as much.`;
@@ -1566,7 +1583,7 @@ function useHint() {
 }
 function useSkip() {
   const r = state.run; if (!r || state.phase !== 'asking' || !r.skips) return;
-  r.skips--; stopTimer(); nextQuestion();
+  r.skips--; r.usedHelp = true; stopTimer(); nextQuestion();
 }
 $('hint-btn').onclick = useHint;
 $('skip-btn').onclick = useSkip;
@@ -1623,6 +1640,7 @@ function renderCollection() {
     const t = document.createElement('span'); t.className = 't'; tierWord(t, x.ti, `${TIERS[x.ti].name} · 1 in ${fmtOneIn(x.one_in)}`);
     a.append(n, t); li.append(q, a); ol.appendChild(li);
   }
+  renderAchievements();
   state.phase = 'home'; show('collection');
 }
 $('open-collection').onclick = renderCollection;
@@ -1686,6 +1704,111 @@ async function renderLeaders() {
 $('open-leaders').onclick = renderLeaders;
 $('lb-back').onclick = renderHome;
 $('start-daily').onclick = () => { const d = store.get('daily', null); if (!(d && d.day === todayKey())) startRun('daily'); };
+
+/* =====================================================================
+   COMBOS + ACHIEVEMENTS
+   ===================================================================== */
+// Valid answers in a row multiply the climb: 3 → ×1.25, 5 → ×1.5, 7 → ×2, 10+ → ×3.
+const comboMult = n => n >= 10 ? 3 : n >= 7 ? 2 : n >= 5 ? 1.5 : n >= 3 ? 1.25 : 1;
+const ACH = [
+  ['first', 'First climb', 'Give a correct answer'],
+  ['century', 'Century', '100 correct answers'],
+  ['t4', 'Legendary!', 'Get a Legendary answer or rarer'],
+  ['t6', 'Godlike', 'Get a Godly answer or rarer'],
+  ['t8', 'Ultra rare', 'Get an Ultra answer or rarer'],
+  ['t10', 'Galactic', 'Get a Galactic answer or rarer'],
+  ['t11', 'Billionaire', 'Get a 1 in a Billion answer'],
+  ['t12', 'Trillionaire', 'Get a 1 in a Trillion answer'],
+  ['t13', 'One of a kind', 'Get a Unique answer'],
+  ['jack1', 'Jackpot!', 'Find a jackpot answer'],
+  ['jack10', 'Collector', 'Find 10 jackpot answers'],
+  ['jack50', 'Hoarder', 'Find 50 jackpot answers'],
+  ['c5', 'On a roll', '5 correct answers in a row'],
+  ['c10', 'Unstoppable', '10 correct answers in a row'],
+  ['c20', 'Streak legend', '20 correct answers in a row'],
+  ['l1', 'Above the clouds', 'Reach the clouds'],
+  ['l4', 'Space tourist', 'Reach the Kármán line'],
+  ['l8', 'Galaxy brain', 'Reach the galaxy core'],
+  ['l12', 'Edge of everything', 'Reach the edge of the universe'],
+  ['l14', 'Multiverse', 'Reach the Multiverse'],
+  ['ten', 'Ten down', 'Finish a 10 Questions run'],
+  ['nohelp', 'No help needed', 'Finish 10 Questions without hints or skips'],
+  ['perfect', 'Perfect ten', 'Get all 10 answers right in one run'],
+  ['endless25', 'Marathon', 'Answer 25 prompts in one Endless run'],
+  ['daily1', 'Daily climber', 'Finish a daily challenge'],
+  ['daily7', 'Regular', 'Finish 7 daily challenges'],
+  ['party', 'Party animal', 'Finish a party game'],
+  ['champ', 'Champion', 'Win an online party'],
+  ['coop', 'Teamwork', 'Finish a co-op climb'],
+  ['big8', 'Full house', 'Play an online game with 8 players'],
+];
+state.ach = store.get('ach', {});
+state.stats = Object.assign({ valid: 0, jackpots: 0, dailies: 0 }, store.get('stats', {}));
+let toastTimer = 0;
+function unlock(id) {
+  if (state.ach[id]) return;
+  state.ach[id] = Date.now(); store.set('ach', state.ach);
+  const a = ACH.find(x => x[0] === id); if (!a) return;
+  toastQueue.push(`Achievement unlocked: ${a[1]}`);
+  if (!toastTimer) nextToast();
+}
+const toastQueue = [];
+function nextToast() {
+  const t = $('toast'), msg = toastQueue.shift();
+  if (!msg) { t.hidden = true; toastTimer = 0; return; }
+  t.textContent = msg; t.hidden = false;
+  tone(1568, 0, 0.25, 0.08, 'triangle'); tone(2093, 0.12, 0.35, 0.08, 'triangle');
+  toastTimer = setTimeout(nextToast, 2600);
+}
+function achAnswer(v, ti, combo) {
+  if (!v || !v.valid) return;
+  state.stats.valid++; if (v.jackpot) state.stats.jackpots++;
+  store.set('stats', state.stats);
+  unlock('first');
+  if (state.stats.valid >= 100) unlock('century');
+  for (const t of [4, 6, 8, 10, 11, 12, 13]) if (ti >= t) unlock('t' + t);
+  if (v.jackpot) unlock('jack1');
+  if (state.stats.jackpots >= 10) unlock('jack10');
+  if (state.stats.jackpots >= 50) unlock('jack50');
+  if (combo >= 5) unlock('c5'); if (combo >= 10) unlock('c10'); if (combo >= 20) unlock('c20');
+}
+function achLayer(alt) {
+  const li = layerIndexAt(alt / 1000);
+  for (const l of [1, 4, 8, 12, 14]) if (li >= l) unlock('l' + l);
+}
+function achRunEnd(run, alt) {
+  achLayer(alt);
+  if (run.mode === 'ten') {
+    unlock('ten');
+    if (!run.usedHelp) unlock('nohelp');
+    if (run.items.length >= 10 && run.items.every(it => it.valid)) unlock('perfect');
+  }
+  if (run.mode === 'endless' && run.items.length >= 25) unlock('endless25');
+  if (run.mode === 'daily') { state.stats.dailies++; store.set('stats', state.stats); unlock('daily1'); if (state.stats.dailies >= 7) unlock('daily7'); }
+}
+function achMatchEnd(mp, note) {
+  if (note) return;
+  if (mp.kind === 'coop') { unlock('coop'); achLayer(altitudeFor(mp.team)); return; }
+  unlock('party');
+  if (mp.where === 'online') {
+    achLayer(altitudeFor(mp.climbs[mp.me]));
+    const top = mpRanking(mp)[0];
+    if (top === mp.me && mp.climbs.filter(c => Math.abs(c - mp.climbs[top]) < 1e-9).length === 1) unlock('champ');
+    if (mp.players.length >= 8) unlock('big8');
+  }
+}
+function renderAchievements() {
+  const got = ACH.filter(a => state.ach[a[0]]).length;
+  $('ach-title').textContent = `Achievements · ${got} of ${ACH.length}`;
+  const ol = $('ach-list'); ol.textContent = '';
+  for (const [id, name, desc] of ACH) {
+    const li = document.createElement('li'); if (!state.ach[id]) li.className = 'ach-locked';
+    const a = document.createElement('div'); a.className = 'a';
+    const n = document.createElement('span'); n.textContent = (state.ach[id] ? '★ ' : '☆ ') + name;
+    const d = document.createElement('span'); d.className = 't muted'; d.style.fontWeight = '500'; d.textContent = desc;
+    a.append(n, d); li.appendChild(a); ol.appendChild(li);
+  }
+}
 
 /* =====================================================================
    PLAY WITH FRIENDS
@@ -2029,7 +2152,7 @@ function mpReveal() {
     rows.appendChild(row);
   }
   $('mp-note').textContent = (note ? note + ' ' : '') + othersFor(p);
-  vs.forEach((v, k) => { if (v.valid && (mp.where === 'local' || k === mp.me)) collect(p, v, v.ti); });
+  vs.forEach((v, k) => { if (v.valid && (mp.where === 'local' || k === mp.me)) { collect(p, v, v.ti); achAnswer(v, v.ti, 0); } });
   mpPanels('reveal');
   if (bestTi >= 0) { celebrate(bestTi); chime(bestTi); } else missSound();
   mpTopbar();
@@ -2080,6 +2203,7 @@ function mpFinish(note = '') {
     renderSky(altitudeFor(mp.climbs[top]));
   }
   $('ms-note').textContent = note;
+  achMatchEnd(mp, note);
   const rl = $('ms-rounds'); rl.textContent = '';
   mp.rounds.forEach((r, i) => {
     const li = document.createElement('li');
