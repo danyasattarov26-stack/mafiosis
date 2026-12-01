@@ -10,6 +10,15 @@ meadow past the galaxy core and the edge of the universe to the Multiverse.
 Russian list are also tried against the English one, as typed or transliterated (олингито = olinguito). Online games
 need everyone on the same language.
 
+- **Worlds** (picker on the home screen, or `?w=mine|obby|heist|abyss|time`): themed versions with their own
+  prompts, 15 layers, units, backdrop, bests, seen prompts and leaderboards:
+  - *Sky* (the original): climb from the meadow to the Multiverse.
+  - *Minecraft*: dig through a blocky world, past ores, the Deep Dark, bedrock and the Nether, down to the End.
+  - *Roblox*: climb a giant obby tower, stage by stage, to the winner's room.
+  - *GTA*: go from broke to owning the galaxy, in dollars, over a neon city.
+  - *Abyss*: dive through the ocean zones to Challenger Deep, then through the Earth's core.
+  - *Time Machine*: travel back through history, past the dinosaurs, to the Big Bang.
+  The themed lists are in `build/worlds/*.txt` (fan trivia, not affiliated with Mojang, Roblox or Rockstar).
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
 - **Play with friends**: *Party* (everyone gets the same 10 prompts, the rarest answer wins each round,
@@ -51,6 +60,7 @@ need everyone on the same language.
 | `index.html` | The whole game: vanilla JS + CSS + the generated answer data. No build step needed to run it. |
 | `api/scores.js` | Vercel Function for the leaderboard (Vercel Blob storage). |
 | `build/banks/*.txt` | The answer lists. Edit these to add answers or topics. |
+| `build/worlds/*.txt` | The themed worlds' lists (same format, plus Russian prompt text and `!` jackpot lines). |
 | `build/banks_ru/*.txt` | Russian lists (`@id \| noun \| prompt`, then answers most common first). |
 | `build/build.py` | Rebuilds the answer data inside `index.html` (instructions at the top of the file). |
 | `tests/check.cjs` | Playwright smoke test: `NODE_PATH=$(npm root -g) node tests/check.cjs`. |

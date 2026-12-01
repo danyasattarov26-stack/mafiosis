@@ -62,21 +62,33 @@ def letters(s):
     return re.sub(r'[^a-zа-я]', '', normalize(s))
 
 # --------------------------------------------------------------------------- banks
+WORLDS = OrderedDict()   # themed worlds (worlds/*.txt): their own lists plus some shared ones ("use:")
 def parse_banks():
     banks = OrderedDict()
-    for fn in sorted(os.listdir(os.path.join(HERE, 'banks'))):
-        if not fn.endswith('.txt') or fn == 'jackpots.txt':
-            continue
+    files = [('banks', fn, None) for fn in sorted(os.listdir(os.path.join(HERE, 'banks'))) if fn.endswith('.txt') and fn != 'jackpots.txt']
+    files += [('worlds', fn, fn[:-4]) for fn in sorted(os.listdir(os.path.join(HERE, 'worlds'))) if fn.endswith('.txt')]
+    for folder, fn, wid in files:
         cur = None
-        for line in open(os.path.join(HERE, 'banks', fn), encoding='utf-8'):
+        if wid: WORLDS[wid] = {'use': [], 'banks': [], 'ru': {}}
+        for line in open(os.path.join(HERE, folder, fn), encoding='utf-8'):
             line = line.strip()
             if not line or line.startswith('#'):
+                continue
+            if wid and line.startswith('use:'):
+                WORLDS[wid]['use'] = [x.strip() for x in line[4:].split(',') if x.strip()]
+                continue
+            if line.startswith('!'):
+                cur.setdefault('jraw', []).append(line[1:])
                 continue
             if line.startswith('@'):
                 parts = [p.strip() for p in line[1:].split('|')]
                 bid, noun, topic, prompt = parts[:4]
                 derive = len(parts) > 4 and parts[4] == 'derive'
-                cur = banks[bid] = {'noun': noun, 'topic': topic, 'prompt': prompt, 'derive': derive, 'raw': []}
+                if bid in banks: sys.exit('duplicate bank ' + bid)
+                cur = banks[bid] = {'noun': noun, 'topic': topic, 'prompt': prompt, 'derive': derive, 'raw': [], 'world': wid}
+                if wid:
+                    WORLDS[wid]['banks'].append(bid)
+                    WORLDS[wid]['ru'][bid] = parts[5:8]
                 continue
             cur['raw'].extend(x.strip() for x in line.split(','))
     for bid, b in banks.items():
@@ -105,8 +117,9 @@ TIER_RANGE = {'u': (10_001, 100_000), 'x': (100_001, 1_000_000), 's': (1_000_001
               't': (1_000_000_000_001, 900_000_000_000_000), 'q': (1_000_000_000_000_001, 9_000_000_000_000_000)}
 def parse_jackpots(banks):
     import hashlib, math
-    for line in open(os.path.join(HERE, 'banks', 'jackpots.txt'), encoding='utf-8'):
-        line = line.strip()
+    lines = [l.strip() for l in open(os.path.join(HERE, 'banks', 'jackpots.txt'), encoding='utf-8')]
+    lines += [bid + ':' + j for bid, b in banks.items() for j in b.pop('jraw', [])]
+    for line in lines:
         if not line or line.startswith('#'):
             continue
         bid, rest = line.split(':', 1)
@@ -140,8 +153,9 @@ def ctest(code, arg, alias):
     if code == 'd': return re.search(r'([a-z])\1', L) is not None
     raise ValueError(code)
 
-def derived_specs(bid, b, ru=False):
-    items = b['items']; N = len(items)
+def derived_specs(bid, b, ru=False, need=MIN_ANSWERS):
+    items = b['items'] if ru else [[a for a in al if not re.search('[а-яё]', a.lower())] or al for al in b['items']]
+    N = len(items)
     cands = []
     if ru:
         cands += [('s', c, 0.6) for c in 'абвгдежзиклмнопрстуфхцчшэюя']
@@ -158,7 +172,7 @@ def derived_specs(bid, b, ru=False):
     out = []
     for code, arg, cap in cands:
         k = sum(1 for al in items if any(ctest(code, arg, a) for a in al))
-        if k >= MIN_ANSWERS and k <= cap * N:
+        if k >= need and k <= cap * N:
             out.append([bid, code, arg])
     return out
 
@@ -324,9 +338,18 @@ def main():
     parse_jackpots(banks)
     specs = []
     for bid, b in banks.items():
+        if b['world']: continue
         specs.append([bid, '', ''])
         if b['derive']:
             specs += derived_specs(bid, b)
+    worlds = {}
+    for wid, w in WORLDS.items():
+        ws = []
+        for bid in w['banks'] + w['use']:
+            ws.append([bid, '', ''])
+            if banks[bid]['derive']: ws += derived_specs(bid, banks[bid], need=MIN_ANSWERS if bid in w['use'] else 15)
+        worlds[wid] = {'specs': ws, 'use': w['use'], 'ru': w['ru']}
+        print(f"world {wid}: {len(w['banks'])} lists ({sum(len(banks[b]['items']) for b in w['banks'])} answers, {sum(len(banks[b].get('jack', [])) for b in w['banks'])} jackpots) + {len(w['use'])} shared, {len(ws)} prompts")
     ranked, zipf, wspecs, rhymes = build_words(args.words)
     random.Random(7).shuffle(wspecs)
     wspecs = wspecs[:3000]           # keep word puzzles a side dish, not the main course
@@ -335,6 +358,7 @@ def main():
         'banks': {bid: {'noun': b['noun'], 'topic': b['topic'], 'prompt': b['prompt'],
                         'items': ['/'.join(al) for al in b['items']], 'jack': b.get('jack', [])} for bid, b in banks.items()},
         'specs': specs,
+        'worlds': worlds,
         'words': ' '.join(ranked),
         'zipf': zipf,
         'wspecs': wspecs,
@@ -347,7 +371,7 @@ def main():
         ru_specs.append([bid, '', ''])
         if banks[bid]['derive'] and len(b['items']) >= MIN_ANSWERS:
             ru_specs += derived_specs(bid, b, ru=True)
-    missing = [bid for bid in banks if bid not in ru]
+    missing = [bid for bid in banks if bid not in ru and not banks[bid]['world']]
     if missing: print('no Russian prompt for:', ', '.join(missing))
     ru_words, ru_zipf, ru_wspecs = build_ru_words()
     data['ru'] = {'banks': {bid: {'noun': b['noun'], 'prompt': b['prompt'], 'items': ['/'.join(al) for al in b['items']]} for bid, b in ru.items()},
