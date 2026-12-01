@@ -2,7 +2,7 @@
 
 A rare-answer trivia climb. Each prompt asks you to name one thing ("Name a fruit"). You get 25 seconds and one
 try. A correct answer earns a rarity tier (Common → 1 in a Billion) based on how few people would think of it, and
-every point lifts you 100 m: from the meadow, through the clouds and the Kármán line, toward the galaxy core.
+every answer lifts you higher (rarer answers further), from the meadow through the clouds and the Kármán line toward the galaxy core. Ten Common answers reach orbit; the galaxy core takes a run of rare ones.
 
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.

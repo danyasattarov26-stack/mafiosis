@@ -310,7 +310,7 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
       <ol class="howto">
         <li><b>1</b><span>Each prompt asks you to name one thing. You get 25 seconds and one try.</span></li>
         <li><b>2</b><span>A correct but rare answer earns a higher tier, from Common up to 1 in a Billion.</span></li>
-        <li><b>3</b><span>Every point lifts you 100 m, from the meadow up through the clouds and into space.</span></li>
+        <li><b>3</b><span>Every answer lifts you higher, and rare ones lift you further: from the meadow, through the clouds, into space.</span></li>
       </ol>
       <div class="storage-note" id="storage-note" hidden>This browser is blocking storage, so your progress won't be saved.</div>
     </div>
@@ -433,7 +433,11 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
 const GAME = 'Rarefied';
 const ROUND_SECONDS = 25;
 const AUTO_ADVANCE_MS = 4000;
-const METERS_PER_POINT = 100;
+// Climbing: every question lifts you, rarer answers lift you further. The climb is counted in sky
+// layers (meadow = 0, clouds = 1, … galaxy core = 8) so each step is visible on screen.
+const CLIMB_VALID = 0.55;      // any correct answer: about half a sky layer
+const CLIMB_PER_TIER = 0.12;   // extra per tier above Common (1 in a Billion adds about 1.3 more)
+const CLIMB_MISS = 0.15;       // a miss or timeout still nudges you up a little; set to 0 to hold instead
 const MAX_ANSWER_CHARS = 60;
 
 /* ---------- storage (works without localStorage) ---------- */
@@ -525,6 +529,15 @@ const LAYERS = [
   { km: 50000,  name: 'Nebula',       top: '#0B0423', bot: '#2D0D45' },
   { km: 200000, name: 'Galaxy core',  top: '#160A2C', bot: '#4A1A5E' },
 ];
+// Climb (in layers) → altitude in metres. Between two layers the altitude grows geometrically,
+// past the galaxy core it keeps doubling every layer's worth of climb.
+function altitudeFor(climb) {
+  const x = Math.max(0, climb), last = LAYERS.length - 1;
+  if (x >= last) return LAYERS[last].km * 1000 * Math.pow(2, x - last);
+  const i = Math.floor(x), t = x - i, a = Math.max(LAYERS[i].km, 0.05), b = LAYERS[i + 1].km;
+  return (i === 0 ? b * t : a * Math.pow(b / a, t)) * 1000;
+}
+function climbFor(valid, ti) { return valid ? CLIMB_VALID + CLIMB_PER_TIER * ti : CLIMB_MISS; }
 function layerIndexAt(km) { let i = LAYERS.length - 1; while (i > 0 && km < LAYERS[i].km) i--; return i; }
 
 /* =====================================================================
@@ -994,7 +1007,7 @@ const RING_LEN = 2 * Math.PI * 52;
 
 function startRun(mode) {
   ac(); // unlock audio on a user gesture
-  state.run = { mode, items: [], points: 0, hearts: 3, streak: 0, tiersHit: new Set(), current: null };
+  state.run = { mode, items: [], points: 0, climb: 0, hearts: 3, streak: 0, tiersHit: new Set(), current: null };
   $('counter').classList.remove('hearts');
   buildLadder(); updateLadder(null);
   setAltitudeDisplay(0);
@@ -1072,8 +1085,9 @@ function finishRound({ answer, verdict, timedOut }) {
   const valid = !!(verdict && verdict.valid);
   const ti = valid ? tierIndexFor(verdict.one_in) : -1;
   const pts = valid ? TIERS[ti].pts : 0;
-  const before = run.points * METERS_PER_POINT;
+  const before = altitudeFor(run.climb);
   run.points += pts;
+  run.climb += climbFor(valid, ti);
   if (valid) run.tiersHit.add(ti);
   const item = { prompt: p.text, topic: p.topic, answer, canonical: verdict ? verdict.canonical : '', valid, ti, pts, one_in: valid ? verdict.one_in : null, reason: verdict ? verdict.reason : '', timedOut: timedOut && !answer };
   run.items.push(item);
@@ -1109,7 +1123,7 @@ function finishRound({ answer, verdict, timedOut }) {
   updateLadder(valid ? ti : null);
   if (valid) { celebrate(ti); chime(ti); } else { missSound(); tierEl.classList.remove('pop'); void tierEl.offsetWidth; tierEl.classList.add('pop'); }
 
-  const after = run.points * METERS_PER_POINT;
+  const after = altitudeFor(run.climb);
   climb(before, after);
   const last = runOver();
   $('next-label').textContent = last ? 'See results' : 'Next';
@@ -1147,7 +1161,7 @@ function bestOf(items) {
 function endRun() {
   clearAdvance(); stopTimer();
   const run = state.run; state.run = null; state.phase = 'summary';
-  const alt = run.points * METERS_PER_POINT;
+  const alt = altitudeFor(run.climb);
   const prevBest = state.best[run.mode] || 0;
   const record = alt > prevBest;
   if (record) state.best[run.mode] = alt;
@@ -1303,7 +1317,11 @@ function selfTest() {
   // 5. every prompt has 20+ answers
   const thin = state.pool.filter(p => (p.kind === 'bank' ? bankSubset(p) : wordSubset(p)).length < 20);
   ok(thin.length === 0, `every prompt has 20+ valid answers (${thin.length} thin)`);
-  // 6. formatting
+  // 6. climbing: every question goes up, no single answer reaches the top layer
+  const steps = [-1, ...TIERS.map((_, i) => i)].map(i => climbFor(i >= 0, i));
+  ok(steps.every(c => c > 0) && Math.max(...steps) < LAYERS.length - 1, `every answer climbs (${steps[0].toFixed(2)}–${Math.max(...steps).toFixed(2)} layers), none reaches the galaxy core alone`);
+  ok(layerIndexAt(altitudeFor(10 * climbFor(true, 0)) / 1000) < LAYERS.length - 1, `ten Common answers reach ${LAYERS[layerIndexAt(altitudeFor(10 * climbFor(true, 0)) / 1000)].name}, not the galaxy core`);
+  // 7. formatting
   ok(fmtAlt(850) === '850 m' && fmtAlt(4300) === '4.3 km' && fmtAlt(1234567) === '1,235 km', `altitude format: ${fmtAlt(850)}, ${fmtAlt(4300)}, ${fmtAlt(1234567)}`);
   console.log(out.join('\n'));
   return out;
