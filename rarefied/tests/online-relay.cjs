@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
     return pg;
   };
   const host = await open(), guest = await open();
-  await host.click('#start-friends'); await host.click('#kind-duel'); await host.click('#mp-create');
+  await host.click('#start-friends'); await host.click('#kind-party'); await host.click('#mp-create');
   const code = (await host.textContent('#mp-code')).trim(); log('room ' + code);
   await guest.click('#start-friends'); await guest.fill('#mp-code-in', code); await guest.click('#mp-join');
   await host.waitForSelector('#mp-start:not([disabled])', { timeout: 60000 }); log('host sees friend: ' + await host.textContent('#mp-status'));

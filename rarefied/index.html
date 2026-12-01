@@ -357,7 +357,7 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
       <div class="modes">
         <button class="btn big mode-btn" id="start-ten"><span>10 Questions<small>Ten prompts. Climb as high as you can.</small></span><span class="best" id="best-ten">—</span></button>
         <button class="btn big mode-btn endless" id="start-endless"><span>Endless<small>Three hearts. Go until you miss three.</small></span><span class="best" id="best-endless">—</span></button>
-        <button class="btn big mode-btn friends" id="start-friends"><span>Play with a friend<small>Duel 1v1 or climb together. One phone or online.</small></span><span class="best">2P</span></button>
+        <button class="btn big mode-btn friends" id="start-friends"><span>Play with friends<small>Party or co-op. Up to 8 online, 2–4 on one phone.</small></span><span class="best">2–8</span></button>
         <button class="btn big mode-btn daily" id="start-daily"><span>Daily challenge<small id="daily-sub">5 prompts, the same for everyone today.</small></span><span class="best" id="daily-best">New</span></button>
       </div>
       <div class="best-answer" id="best-answer" hidden></div>
@@ -424,19 +424,25 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
     </div>
   </section>
 
-  <!-- PLAY WITH A FRIEND -->
+  <!-- PLAY WITH FRIENDS -->
   <section class="screen" id="mp-setup" hidden>
     <div class="topbar"><button class="icon-btn" id="mp-back" aria-label="Back">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
-    </button><h2 style="margin:0;color:#fff;text-shadow:0 2px 10px rgba(10,40,90,.4)">Play with a friend</h2></div>
+    </button><h2 style="margin:0;color:#fff;text-shadow:0 2px 10px rgba(10,40,90,.4)">Play with friends</h2></div>
     <div class="card">
       <div class="seg" role="group" aria-label="Game type">
-        <button id="kind-duel" aria-pressed="true">Duel 1v1</button>
+        <button id="kind-party" aria-pressed="true">Party</button>
         <button id="kind-coop" aria-pressed="false">Co-op</button>
       </div>
       <p class="mp-desc" id="kind-desc"></p>
-      <button class="btn big" id="mp-local" style="width:100%">Play on this phone</button>
-      <div class="or">or play online</div>
+      <div class="muted small" style="margin:4px 2px 6px">Players on this phone</div>
+      <div class="seg seg3" role="group" aria-label="Players on this phone" id="local-count">
+        <button data-n="2" aria-pressed="true">2</button><button data-n="3" aria-pressed="false">3</button><button data-n="4" aria-pressed="false">4</button>
+      </div>
+      <button class="btn big" id="mp-local" style="width:100%;margin-top:8px">Play on this phone</button>
+      <div class="or">or play online, up to 8</div>
+      <label class="muted small" for="mp-name" style="display:block;margin:0 2px 6px">Your name</label>
+      <input id="mp-name" maxlength="12" placeholder="NAME" autocomplete="nickname" style="width:100%;min-height:48px;font-size:18px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:var(--field);color:var(--ink);text-transform:uppercase;margin-bottom:10px">
       <div id="mp-lobby-start">
         <button class="btn big secondary" id="mp-create" style="width:100%">Create a room</button>
         <div style="height:10px"></div>
@@ -450,10 +456,11 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
         <div class="muted small" style="text-align:center" id="mp-code-label">Your room code</div>
         <div class="room-code" id="mp-code"></div>
         <p class="mp-status" id="mp-status"></p>
+        <ol class="lb" id="mp-roster"></ol>
         <p class="muted small" id="mp-relays" style="text-align:center"></p>
         <button class="btn big" id="mp-start" style="width:100%" hidden disabled>Start</button>
         <div style="height:8px"></div>
-        <button class="btn secondary" id="mp-cancel" style="width:100%">Cancel</button>
+        <button class="btn secondary" id="mp-cancel" style="width:100%">Leave room</button>
       </div>
     </div>
   </section>
@@ -464,7 +471,7 @@ body.reduce-motion .pop { animation: fadein .4s ease; }
       <h2 id="ms-mode"></h2>
       <div class="alt" id="ms-title"></div>
       <div class="layer" id="ms-sub"></div>
-      <div class="versus" id="ms-versus"></div>
+      <ol class="lb" id="ms-rank" style="text-align:left"></ol>
       <div class="muted small" id="ms-note" style="margin-top:8px"></div>
     </div>
     <div class="card">
@@ -1681,112 +1688,121 @@ $('lb-back').onclick = renderHome;
 $('start-daily').onclick = () => { const d = store.get('daily', null); if (!(d && d.day === todayKey())) startRun('daily'); };
 
 /* =====================================================================
-   PLAY WITH A FRIEND
-   Duel 1v1: same 10 prompts, each player climbs alone, higher altitude wins.
-   Co-op: both answer every prompt and climb together; the same answer twice only counts once.
-   On one phone: players take turns and pass the phone. Online: a 4-letter room code; messages travel
-   through public Nostr relays (vendor/nostr.js), so no server of our own. Each device judges both
-   answers itself, so only typed answers travel, and each side resends its latest state every few
-   seconds so a dropped message can't stall a match. Add ?net=local to test in two tabs of one browser.
+   PLAY WITH FRIENDS
+   Party: everyone answers the same 10 prompts and climbs alone; the rarest answer wins each round,
+   highest altitude wins the game. Co-op: everyone's answers lift one team; the same answer given by
+   several players only counts once. On one phone: 2–4 players take turns. Online: up to 8 players
+   with a 4-letter room code. Messages travel through public Nostr relays (vendor/nostr.js), so there's
+   no server of our own; each device judges every answer itself and resends its latest state every
+   2.5 s, so a dropped message can't stall a match. Add ?net=local to test in tabs of one browser.
    ===================================================================== */
 const MP_ROUNDS = 10;
-const COOP_SHARE = 0.6;       // co-op: each answer adds this share of its climb to the team
+const MP_MAX = 8;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 // Relays that pass on short-lived (ephemeral) events; taken from Trystero's tested default list.
 const RELAYS = ['wss://relay.nostr.net', 'wss://relay.snort.social', 'wss://nostr-pub.wellorder.net', 'wss://relay.ditto.pub', 'wss://nostr.data.haus', 'wss://relay.mostro.network', 'wss://yabu.me', 'wss://relay.primal.net'];
 const NOSTR_KIND = 25417; // ephemeral event kind (20000–29999)
 const VERSION = `${state.pool.length}:${Object.keys(BANKS).length}:${WORDS.length}`;
-let mpKind = 'duel';
+const MY_ID = Math.random().toString(36).slice(2, 10);
+let mpKind = 'party', localCount = 2;
 
 function mpSetKind(k) {
   mpKind = k;
-  $('kind-duel').setAttribute('aria-pressed', String(k === 'duel'));
+  $('kind-party').setAttribute('aria-pressed', String(k === 'party'));
   $('kind-coop').setAttribute('aria-pressed', String(k === 'coop'));
-  $('kind-desc').textContent = k === 'duel'
-    ? 'Same 10 prompts for both of you. Rarer answers climb higher. Highest altitude wins.'
-    : 'Climb together. Both answers lift the team, but the same answer twice only counts once.';
+  $('kind-desc').textContent = k === 'party'
+    ? 'Everyone gets the same 10 prompts. The rarest answer wins each round, the highest climber wins the game.'
+    : 'Climb together. Everyone’s answers lift the team, but the same answer twice only counts once.';
 }
+const myName = () => (state.settings.name || '').trim() || 'PLAYER';
 
-/* ---------- transport: { send, close } plus onJoin / onLeave / onMessage callbacks ---------- */
+/* ---------- transport: { send, close, relays } with join(id) / leave(id) / message(data, id) callbacks ---------- */
 async function openNet(code, on) {
-  if (/[?&]net=local\b/.test(location.search)) {          // two tabs in one browser (tests, local play)
-    const ch = new BroadcastChannel('rarefied-room-' + code), me = Math.random().toString(36).slice(2);
-    let peer = null;
-    ch.onmessage = e => {
-      const d = e.data; if (!d || d.from === me) return;
-      if (d.kind === 'hello') { if (!peer) { peer = d.from; ch.postMessage({ kind: 'hello', from: me }); on.join(); } return; }
-      if (d.from !== peer) return;
-      if (d.kind === 'bye') { peer = null; on.leave(); return; }
-      on.message(d.data);
-    };
-    ch.postMessage({ kind: 'hello', from: me });
-    return { send: data => ch.postMessage({ kind: 'msg', from: me, data }), close: () => { ch.postMessage({ kind: 'bye', from: me }); ch.close(); } };
+  const peers = new Map(); // id → last heard
+  const heard = id => { const fresh = !peers.has(id); peers.set(id, Date.now()); if (fresh) on.join(id); };
+  const gone = id => { if (peers.delete(id)) on.leave(id); };
+  const sweep = setInterval(() => { for (const [id, t] of peers) if (Date.now() - t > 45000) gone(id); }, 5000);
+  if (/[?&]net=local\b/.test(location.search)) {          // tabs of one browser (tests, local play)
+    const ch = new BroadcastChannel('rarefied-room-' + code);
+    const say = obj => ch.postMessage(Object.assign({ from: MY_ID }, obj));
+    ch.onmessage = e => { const d = e.data; if (!d || d.from === MY_ID) return; if (d.kind === 'bye') return gone(d.from); heard(d.from); if (d.kind === 'msg') on.message(d.data, d.from); };
+    const beat = setInterval(() => say({ kind: 'hello' }), 3000);
+    say({ kind: 'hello' });
+    return { send: data => say({ kind: 'msg', data }), close: () => { say({ kind: 'bye' }); clearInterval(beat); clearInterval(sweep); ch.close(); }, relays: () => null };
   }
-  // Online: messages go through public Nostr relays over ordinary WebSockets (no direct phone-to-phone
-  // connection, so it works on mobile data and strict Wi-Fi). Ephemeral events: relays pass them on live
-  // and don't store them. Both sides say hello every few seconds; 45 s of silence means the other left.
+  // Online: ephemeral Nostr events over ordinary WebSockets: no direct phone-to-phone connection,
+  // so it works on mobile data and strict Wi-Fi. Relays pass them on live and don't store them.
   const { generateSecretKey, finalizeEvent, SimplePool } = await import('./vendor/nostr.js');
-  const sk = generateSecretKey(), me = Math.random().toString(36).slice(2), tag = 'rarefied-' + code;
-  const pool = new SimplePool(), seenEv = new Set();
-  let peer = null, lastHeard = 0, closed = false, sub = null;
-  const post = obj => {
+  const sk = generateSecretKey(), tag = 'rarefied-' + code, pool = new SimplePool(), seenEv = new Set();
+  let closed = false, sub = null;
+  const say = obj => {
     if (closed) return;
-    const ev = finalizeEvent({ kind: NOSTR_KIND, created_at: Math.floor(Date.now() / 1000), tags: [['x', tag]], content: JSON.stringify(Object.assign({ from: me }, obj)) }, sk);
+    const ev = finalizeEvent({ kind: NOSTR_KIND, created_at: Math.floor(Date.now() / 1000), tags: [['x', tag]], content: JSON.stringify(Object.assign({ from: MY_ID }, obj)) }, sk);
     try { pool.publish(RELAYS, ev).forEach(pr => pr.catch(() => {})); } catch { /* relay down: the next resend covers it */ }
   };
   const onevent = ev => {
-    if (seenEv.has(ev.id)) return; seenEv.add(ev.id); if (seenEv.size > 3000) seenEv.clear();
+    if (seenEv.has(ev.id)) return; seenEv.add(ev.id); if (seenEv.size > 5000) seenEv.clear();
     let m; try { m = JSON.parse(ev.content); } catch { return; }
-    if (!m || m.from === me || closed) return;
-    if (!peer && m.kind !== 'bye') { peer = m.from; lastHeard = Date.now(); post({ kind: 'hello' }); on.join(); }
-    if (m.from !== peer) return;
-    lastHeard = Date.now();
-    if (m.kind === 'bye') { peer = null; on.leave(); return; }
-    if (m.kind === 'msg') on.message(m.data);
+    if (!m || m.from === MY_ID || closed || typeof m.from !== 'string') return;
+    if (m.kind === 'bye') return gone(m.from);
+    heard(m.from);
+    if (m.kind === 'msg') on.message(m.data, m.from);
   };
   const subscribe = () => {
     try { if (sub) sub.close(); } catch { /* already closed */ }
     sub = pool.subscribe(RELAYS, { kinds: [NOSTR_KIND], '#x': [tag], since: Math.floor(Date.now() / 1000) - 20 }, { onevent });
   };
   subscribe();
-  const beat = setInterval(() => { post({ kind: 'hello' }); if (peer && Date.now() - lastHeard > 45000) { peer = null; on.leave(); } }, 3000);
-  const vis = () => { if (document.visibilityState === 'visible' && !closed) { subscribe(); post({ kind: 'hello' }); } };
+  const beat = setInterval(() => say({ kind: 'hello' }), 3000);
+  const vis = () => { if (document.visibilityState === 'visible' && !closed) { subscribe(); say({ kind: 'hello' }); } };
   document.addEventListener('visibilitychange', vis);
-  post({ kind: 'hello' });
+  say({ kind: 'hello' });
   return {
-    send: data => post({ kind: 'msg', data }),
+    send: data => say({ kind: 'msg', data }),
     relays: () => { try { return [...pool.listConnectionStatus().values()].filter(Boolean).length; } catch { return null; } },
-    close: () => { post({ kind: 'bye' }); closed = true; clearInterval(beat); document.removeEventListener('visibilitychange', vis); setTimeout(() => { try { sub.close(); pool.close(RELAYS); } catch { /* gone */ } }, 800); },
+    close: () => { say({ kind: 'bye' }); closed = true; clearInterval(beat); clearInterval(sweep); document.removeEventListener('visibilitychange', vis); setTimeout(() => { try { sub.close(); pool.close(RELAYS); } catch { /* gone */ } }, 800); },
   };
 }
 
 /* ---------- lobby ---------- */
-let lobby = null;   // { code, isHost, net, connected, versionOk, timer }
-function mpLobbyUI(show) { $('mp-lobby-start').hidden = show; $('mp-lobby').hidden = !show; $('mp-local').disabled = show; $('mp-relays').textContent = ''; }
+let lobby = null;   // { code, isHost, net, roster: [{id,name}], versionOk, timer }
+function mpLobbyUI(show) { $('mp-lobby-start').hidden = show; $('mp-lobby').hidden = !show; $('mp-local').disabled = show; $('mp-relays').textContent = ''; $('mp-roster').textContent = ''; }
 function mpStatus(t) { $('mp-status').textContent = t; }
+function renderRoster() {
+  const ol = $('mp-roster'); ol.textContent = '';
+  if (!lobby) return;
+  lobby.roster.forEach((p, i) => {
+    const li = document.createElement('li'); if (p.id === MY_ID) li.className = 'me';
+    const n = document.createElement('span'); n.textContent = `${i + 1}. ${p.name}${p.id === MY_ID ? ' (you)' : ''}`;
+    const r = document.createElement('span'); r.textContent = i === 0 ? 'host' : '';
+    li.append(n, r); ol.appendChild(li);
+  });
+  if (lobby.isHost) {
+    const n = lobby.roster.length;
+    $('mp-start').disabled = n < 2;
+    mpStatus(n < 2 ? 'Waiting for friends to join…' : `${n} players here. Start when everyone's in (up to ${MP_MAX}).`);
+  }
+}
 async function mpOpenLobby(code, isHost) {
   mpCloseLobby();
-  lobby = { code, isHost, net: null, connected: false, versionOk: false };
+  state.settings.name = ($('mp-name').value || '').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().slice(0, 12); applySettings();
+  lobby = { code, isHost, net: null, roster: isHost ? [{ id: MY_ID, name: myName() }] : [], versionOk: isHost };
   mpLobbyUI(true);
   $('mp-code').textContent = code;
-  $('mp-code-label').textContent = isHost ? 'Your room code. Tell it to your friend.' : 'Joining room';
+  $('mp-code-label').textContent = isHost ? 'Your room code. Tell it to your friends.' : 'Joining room';
   $('mp-start').hidden = !isHost; $('mp-start').disabled = true;
-  mpStatus(isHost ? 'Waiting for your friend to join…' : 'Connecting…');
+  mpStatus(isHost ? 'Waiting for friends to join…' : 'Connecting…');
+  renderRoster();
   const mine = lobby;
-  lobby.timer = setTimeout(() => { if (lobby === mine && !mine.connected) mpStatus(isHost ? `Still waiting. Your friend should tap Join and type ${code}.` : `Still looking for room ${code}. Check the code, and that your friend's room is still open.`); }, 20000);
+  lobby.timer = setTimeout(() => { if (lobby === mine && mine.roster.length < 2) mpStatus(isHost ? `Still waiting. Friends should tap Join and type ${code}.` : `Still looking for room ${code}. Check the code, and that the room is still open.`); }, 20000);
   try {
     mine.net = await openNet(code, {
-      join: () => {
-        mine.connected = true;
-        const hello = () => mine.net ? mine.net.send({ t: 'hello', v: VERSION }) : setTimeout(hello, 50);
-        hello();
-        if (lobby === mine) mpStatus('Connected. Checking versions…');
-      },
-      leave: () => mpPeerLeft(mine),
-      message: m => mpMessage(mine, m),
+      join: () => { if (lobby === mine && !isHost) mpStatus('Found the room. Saying hello…'); },
+      leave: id => mpPeerLeft(mine, id),
+      message: (m, from) => mpMessage(mine, m, from),
     });
   } catch {
-    if (lobby === mine) { mpStatus("Online play couldn't load here. Try playing on one phone."); }
+    if (lobby === mine) mpStatus("Online play couldn't load here. Try playing on one phone.");
   }
 }
 function mpCloseLobby() {
@@ -1795,55 +1811,87 @@ function mpCloseLobby() {
   if (!(state.mp && state.mp.net === lobby.net) && lobby.net) lobby.net.close();
   lobby = null; mpLobbyUI(false);
 }
-function mpMessage(conn, m) {
+const sanitize = n => String(n || '').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().slice(0, 12) || 'PLAYER';
+function mpMessage(conn, m, from) {
+  if (!m || typeof m !== 'object') return;
+  // lobby: guests say hello; the host keeps the roster and shares it
   if (m.t === 'hello') {
-    conn.versionOk = m.v === VERSION;
-    if (lobby === conn) {
-      if (!conn.versionOk) mpStatus('Your friend has a different version of the game. Both of you reload the page.');
-      else if (conn.isHost) { mpStatus('Your friend is here! Pick Duel or Co-op, then start.'); $('mp-start').disabled = false; }
-      else mpStatus('Connected! Waiting for your friend to start.');
+    if (conn.isHost && lobby === conn) {
+      if (m.v !== VERSION) { conn.net.send({ t: 'nope', to: from, why: 'version' }); return; }
+      const p = conn.roster.find(x => x.id === from);
+      if (p) p.name = sanitize(m.name);
+      else if (conn.roster.length < MP_MAX) conn.roster.push({ id: from, name: sanitize(m.name) });
+      else { conn.net.send({ t: 'nope', to: from, why: 'full' }); return; }
+      renderRoster();
+      conn.net.send({ t: 'roster', players: conn.roster, v: VERSION });
     }
     return;
   }
-  if ((m.t === 'start' || m.t === 'q') && !conn.isHost && m.mid && conn.versionOk && (!state.mp || state.mp.mid !== m.mid)) {
-    mpBegin(m.kind === 'coop' ? 'coop' : 'duel', 'online', conn, m.mid);
-  }
-  const mp = state.mp; if (!mp || mp.net !== conn.net || (m.mid && m.mid !== mp.mid)) return;
-  if (m.t === 'q' && !conn.isHost && m.i > mp.i && !mp.over) { const p = state.pool.find(x => x.id === m.id); if (p) { state.seen.add(p.id); saveSeen(); mpShowQuestion(p, m.i); } return; }
-  if (m.t === 'a' && typeof m.raw === 'string') {
-    const raw = m.raw.slice(0, MAX_ANSWER_CHARS);
-    if (m.i === mp.i) { if (mp.answers[1 - mp.me] === null) mp.answers[1 - mp.me] = raw; if (mp.answers[mp.me] !== null && state.phase === 'waiting' && !mp.revealed) mpReveal(); }
-    else if (m.i > mp.i) mp.pending[m.i] = raw;
+  if (m.t === 'nope' && m.to === MY_ID && lobby === conn) { mpStatus(m.why === 'full' ? `That room is full (${MP_MAX} players).` : 'Your game is a different version from the host’s. Everyone should reload the page.'); return; }
+  if (m.t === 'roster' && !conn.isHost) {
+    conn.versionOk = m.v === VERSION;
+    if (lobby === conn && Array.isArray(m.players)) {
+      conn.roster = m.players.slice(0, MP_MAX).map(p => ({ id: String(p.id), name: sanitize(p.name) }));
+      renderRoster();
+      mpStatus(conn.roster.some(p => p.id === MY_ID) ? 'You’re in! Waiting for the host to start.' : 'Joining…');
+    }
     return;
   }
-  if (m.t === 'ready' && m.i === mp.i && !mp.ready[1 - mp.me]) { mp.ready[1 - mp.me] = true; if (conn.isHost && mp.ready[mp.me]) mpRound(); }
+  // match
+  if ((m.t === 'start' || m.t === 'q') && !conn.isHost && m.mid && Array.isArray(m.players) && (!state.mp || state.mp.mid !== m.mid)) {
+    if (!m.players.some(p => p.id === MY_ID)) { if (lobby === conn) mpStatus('That game has already started. Wait for the next one.'); return; }
+    mpBegin(m.kind === 'coop' ? 'coop' : 'party', 'online', conn, m.mid, m.players);
+  }
+  const mp = state.mp; if (!mp || mp.net !== conn.net || (m.mid && m.mid !== mp.mid)) return;
+  const k = mp.players.findIndex(p => p.id === from);
+  if (m.t === 'q' && !conn.isHost && m.i > mp.i && !mp.over) { const p = state.pool.find(x => x.id === m.id); if (p) { state.seen.add(p.id); saveSeen(); mpShowQuestion(p, m.i); } return; }
+  if (k < 0) return;
+  if (m.t === 'a' && typeof m.raw === 'string') {
+    const raw = m.raw.slice(0, MAX_ANSWER_CHARS);
+    if (m.i === mp.i) { if (mp.answers[k] === null) mp.answers[k] = raw; mpMaybeReveal(); }
+    else if (m.i > mp.i) (mp.pending[m.i] = mp.pending[m.i] || {})[k] = raw;
+    return;
+  }
+  if (m.t === 'ready' && m.i === mp.i && !mp.ready[k]) { mp.ready[k] = true; mpMaybeAdvance(); }
 }
-function mpPeerLeft(conn) {
-  if (lobby === conn) { conn.connected = false; $('mp-start').disabled = true; mpStatus('Your friend left the room. Waiting for them to come back…'); return; }
-  const mp = state.mp; if (!mp || mp.net !== conn.net) return;
-  stopTimer(); clearAdvance();
-  mpFinish('Your friend left the game.');
+function mpPeerLeft(conn, id) {
+  if (lobby === conn) {
+    if (conn.isHost) { conn.roster = conn.roster.filter(p => p.id !== id); renderRoster(); conn.net.send({ t: 'roster', players: conn.roster, v: VERSION }); }
+    else if (conn.roster[0] && conn.roster[0].id === id) mpStatus('The host left the room.');
+    return;
+  }
+  const mp = state.mp; if (!mp || mp.net !== conn.net || mp.over) return;
+  const k = mp.players.findIndex(p => p.id === id); if (k < 0) return;
+  mp.gone.add(k);
+  if (k === 0 || mp.players.length - mp.gone.size < 2) { stopTimer(); clearAdvance(); return mpFinish(k === 0 ? 'The host left the game.' : 'Everyone else left the game.'); }
+  mpMaybeReveal(); mpMaybeAdvance();
 }
 
 /* ---------- the match ---------- */
-function mpBegin(kind, where, conn = null, mid = null) {
+function mpBegin(kind, where, conn = null, mid = null, players = null) {
   ac();
   if (lobby) clearTimeout(lobby.timer);
   state.run = null;
   const online = where === 'online';
+  const list = online ? (players || conn.roster) : Array.from({ length: localCount }, (_, i) => ({ id: 'p' + i, name: `Player ${i + 1}` }));
+  const n = list.length;
   state.mp = {
     kind, where, isHost: online ? conn.isHost : true, net: online ? conn.net : null, conn,
-    me: online && !conn.isHost ? 1 : 0, names: online ? (conn.isHost ? ['You', 'Friend'] : ['Friend', 'You']) : ['Player 1', 'Player 2'],
-    i: -1, climbs: [0, 0], team: 0, rounds: [], cur: null, answers: [null, null], ready: [false, false], pending: {}, turn: 0, over: false,
-    mid: mid || Math.random().toString(36).slice(2), revealed: false,
+    players: list.map(p => ({ id: p.id, name: online && p.id === MY_ID ? 'You' : p.name })),
+    me: online ? list.findIndex(p => p.id === MY_ID) : 0,
+    i: -1, climbs: Array(n).fill(0), team: 0, rounds: [], cur: null, answers: Array(n).fill(null), ready: Array(n).fill(false),
+    pending: {}, turn: 0, over: false, mid: mid || Math.random().toString(36).slice(2), revealed: false, gone: new Set(),
   };
   lobby = null; mpLobbyUI(false);
   show('play');
   setAltitudeDisplay(0);
   mpTopbar();
-  if (state.mp.isHost) { if (online) state.mp.net.send({ t: 'start', kind, mid: state.mp.mid }); mpRound(); }
+  if (state.mp.isHost) { if (online) mpSendStart(); mpRound(); }
   else mpPanels('wait');
 }
+const mpOrder = mp => mp.where === 'online' ? [mp.me, ...mp.players.map((_, k) => k).filter(k => k !== mp.me)] : mp.players.map((_, k) => k);
+const mpActive = mp => mp.players.map((_, k) => k).filter(k => !mp.gone.has(k));
+function mpSendStart() { const mp = state.mp; mp.net.send({ t: 'start', kind: mp.kind, mid: mp.mid, players: mp.players.map((p, k) => ({ id: p.id, name: k === mp.me ? myName() : p.name })) }); }
 function mpPanels(which) {
   $('reveal').hidden = true; $('judging').hidden = true;
   $('answer-form').hidden = which !== 'ask'; $('timer').hidden = which !== 'ask';
@@ -1856,16 +1904,20 @@ function mpFocusAlt() {
   if (mp.kind === 'coop') return altitudeFor(mp.team);
   return altitudeFor(mp.where === 'online' ? mp.climbs[mp.me] : Math.max(...mp.climbs));
 }
+function mpRanking(mp) { return mp.players.map((p, k) => k).sort((a, b) => mp.climbs[b] - mp.climbs[a]); }
 function mpTopbar() {
   const mp = state.mp;
   $('counter').classList.remove('hearts');
   $('counter').textContent = `Q ${Math.max(1, Math.min(mp.i + 1, MP_ROUNDS))}/${MP_ROUNDS}`;
-  if (mp.kind === 'coop') { $('alt-now').textContent = `Team ${fmtAlt(altitudeFor(mp.team))}`; $('layer-now').textContent = LAYERS[layerIndexAt(altitudeFor(mp.team) / 1000)].name; return; }
-  const short = mp.where === 'online' ? ['You', 'Friend'] : ['P1', 'P2'];
-  const order = mp.where === 'online' ? [mp.me, 1 - mp.me] : [0, 1];
-  $('alt-now').textContent = order.map((k, j) => `${short[j]} ${fmtAlt(altitudeFor(mp.climbs[k]))}`).join(' · ');
-  const d = mp.climbs[0] - mp.climbs[1];
-  $('layer-now').textContent = Math.abs(d) < 1e-9 ? 'Level' : `${mp.names[d > 0 ? 0 : 1]} ${mp.names[d > 0 ? 0 : 1] === 'You' ? 'lead' : 'leads'}`;
+  if (mp.kind === 'coop') { const a = altitudeFor(mp.team); $('alt-now').textContent = `Team ${fmtAlt(a)}`; $('layer-now').textContent = LAYERS[layerIndexAt(a / 1000)].name; return; }
+  const rank = mpRanking(mp), lead = rank[0];
+  if (mp.where === 'online') {
+    $('alt-now').textContent = `You ${fmtAlt(altitudeFor(mp.climbs[mp.me]))}`;
+    $('layer-now').textContent = `#${rank.indexOf(mp.me) + 1} of ${mp.players.length}`;
+  } else {
+    $('alt-now').textContent = `${mp.players[lead].name.replace('Player ', 'P')} ${fmtAlt(altitudeFor(mp.climbs[lead]))}`;
+    $('layer-now').textContent = mp.climbs.every(c => Math.abs(c - mp.climbs[0]) < 1e-9) ? 'Level' : `${mp.players[lead].name} leads`;
+  }
 }
 function mpRound() {
   const mp = state.mp; if (!mp || !mp.isHost) return;
@@ -1875,14 +1927,14 @@ function mpRound() {
   if (!p) { resetSeen(); p = pickFor(state.settings.diff); }
   state.seen.add(p.id); saveSeen();
   state.lastTopic = p.topic; store.set('lastTopic', p.topic);
-  if (mp.where === 'online') mp.net.send({ t: 'q', i: mp.i + 1, id: p.id, kind: mp.kind, mid: mp.mid });
+  if (mp.where === 'online') mp.net.send({ t: 'q', i: mp.i + 1, id: p.id, kind: mp.kind, mid: mp.mid, players: mp.players.map((x, k) => ({ id: x.id, name: k === mp.me ? myName() : x.name })) });
   mpShowQuestion(p, mp.i + 1);
 }
 function mpShowQuestion(p, i) {
   const mp = state.mp;
   clearAdvance();
-  mp.i = i; mp.cur = p; mp.answers = [null, null]; mp.ready = [false, false]; mp.turn = 0; mp.revealed = false;
-  if (mp.pending[i] !== undefined) { mp.answers[1 - mp.me] = mp.pending[i]; delete mp.pending[i]; }
+  mp.i = i; mp.cur = p; mp.answers = mp.players.map(() => null); mp.ready = mp.players.map(() => false); mp.turn = 0; mp.revealed = false;
+  if (mp.pending[i]) { for (const [k, raw] of Object.entries(mp.pending[i])) mp.answers[+k] = raw; delete mp.pending[i]; }
   $('prompt-topic').textContent = p.topic;
   $('prompt-text').textContent = p.text;
   mpTopbar();
@@ -1891,7 +1943,7 @@ function mpShowQuestion(p, i) {
 function mpAsk() {
   const mp = state.mp;
   state.phase = 'asking';
-  if (mp.where === 'local') $('turn-banner').textContent = `${mp.names[mp.turn]}'s turn`;
+  if (mp.where === 'local') $('turn-banner').textContent = `${mp.players[mp.turn].name}'s turn`;
   mpPanels('ask');
   const input = $('answer'); input.value = ''; input.disabled = false; $('submit').disabled = false; $('hint').textContent = '';
   input.focus({ preventScroll: true });
@@ -1899,25 +1951,33 @@ function mpAsk() {
 }
 function mpSubmit(timedOut) {
   const mp = state.mp; if (!mp || state.phase !== 'asking') return;
-  let raw = $('answer').value.replace(/\s+/g, ' ').trim().slice(0, MAX_ANSWER_CHARS);
+  const raw = $('answer').value.replace(/\s+/g, ' ').trim().slice(0, MAX_ANSWER_CHARS);
   if (!raw && !timedOut) { $('hint').textContent = 'Type an answer first.'; $('answer').focus(); return; }
   stopTimer();
   $('answer').disabled = true; $('submit').disabled = true;
   if (mp.where === 'local') {
     mp.answers[mp.turn] = raw;
-    if (mp.turn === 0) {
+    if (mp.turn < mp.players.length - 1) {
       state.phase = 'pass';
-      $('pass-title').textContent = `Pass the phone to ${mp.names[1]}`;
-      $('pass-text').textContent = `${mp.names[0]} has answered. ${mp.names[1]}, it's the same prompt. No peeking!`;
-      $('pass-ready').textContent = `I'm ${mp.names[1]}`;
+      const next = mp.players[mp.turn + 1].name;
+      $('pass-title').textContent = `Pass the phone to ${next}`;
+      $('pass-text').textContent = `${mp.players[mp.turn].name} has answered. ${next}, it's the same prompt. No peeking!`;
+      $('pass-ready').textContent = `I'm ${next}`;
       mpPanels('pass'); $('pass-ready').focus({ preventScroll: true });
     } else mpReveal();
     return;
   }
   mp.answers[mp.me] = raw;
   mp.net.send({ t: 'a', i: mp.i, raw, mid: mp.mid });
-  if (mp.answers[1 - mp.me] !== null) mpReveal();
-  else { state.phase = 'waiting'; $('wait-card').textContent = 'Waiting for your friend to answer…'; mpPanels('wait'); }
+  state.phase = 'waiting';
+  mpMaybeReveal();
+}
+function mpMaybeReveal() {
+  const mp = state.mp; if (!mp || mp.revealed || mp.answers[mp.me] === null) return;
+  const waiting = mpActive(mp).filter(k => mp.answers[k] === null);
+  if (!waiting.length) return mpReveal();
+  $('wait-card').textContent = `Waiting for ${waiting.map(k => mp.players[k].name).join(', ')}…`;
+  mpPanels('wait');
 }
 function mpVerdict(p, raw) {
   if (!raw) return { valid: false, ti: -1, canonical: '', reason: "Time's up.", one_in: null };
@@ -1932,25 +1992,32 @@ function mpReveal() {
   const vs = mp.answers.map(a => mpVerdict(p, a));
   const cl = vs.map(v => climbFor(v.valid, v.ti));
   const before = mpFocusAlt();
+  // duplicates: the same valid answer from several players
+  const groups = new Map();
+  vs.forEach((v, k) => { if (v.valid) { const key = normalize(v.canonical); (groups.get(key) || groups.set(key, []).get(key)).push(k); } });
+  const dup = new Set([...groups.values()].filter(g => g.length > 1).flat());
   let note = '';
-  const same = vs[0].valid && vs[1].valid && normalize(vs[0].canonical) === normalize(vs[1].canonical);
   if (mp.kind === 'coop') {
-    mp.team += same ? Math.max(...cl) * COOP_SHARE : (cl[0] + cl[1]) * COOP_SHARE;
-    if (same) note = 'Same answer! It only counts once.';
+    const share = 1.2 / mp.players.length;
+    let gain = 0;
+    vs.forEach((v, k) => { if (!dup.has(k)) gain += cl[k]; });
+    for (const g of groups.values()) if (g.length > 1) gain += Math.max(...g.map(k => cl[k]));
+    mp.team += gain * share;
+    if (dup.size) note = 'Same answer twice! It only counts once.';
   } else {
-    mp.climbs[0] += cl[0]; mp.climbs[1] += cl[1];
-    if (same) note = 'You both said the same thing!';
+    cl.forEach((c, k) => { mp.climbs[k] += c; });
+    if (dup.size) note = 'Some of you said the same thing!';
   }
-  mp.rounds.push({ prompt: p.text, answers: mp.answers.slice(), vs, cl, same });
+  mp.rounds.push({ prompt: p.text, answers: mp.answers.slice(), vs, cl });
 
   const rows = $('mp-rows'); rows.textContent = '';
-  const order = mp.where === 'online' ? [mp.me, 1 - mp.me] : [0, 1];
-  const bestTi = Math.max(vs[0].ti, vs[1].ti);
-  for (const k of order) {
+  const bestTi = Math.max(...vs.map(v => v.ti));
+  const winners = vs.map((v, k) => k).filter(k => vs[k].ti === bestTi && bestTi >= 0);
+  for (const k of mpOrder(mp)) {
     const v = vs[k], row = document.createElement('div'); row.className = 'mp-row';
-    if (mp.kind === 'duel' && v.ti >= 0 && v.ti === bestTi && vs[0].ti !== vs[1].ti) row.classList.add('win');
+    if (mp.kind === 'party' && winners.includes(k) && winners.length < mp.players.length) row.classList.add('win');
     const who = document.createElement('div'); who.className = 'who';
-    const nm = document.createElement('span'); nm.textContent = mp.names[k];
+    const nm = document.createElement('span'); nm.textContent = mp.players[k].name + (mp.gone.has(k) ? ' (left)' : '');
     const up = document.createElement('span');
     up.textContent = mp.kind === 'coop' ? `+${v.valid ? TIERS[v.ti].pts : 0} pts` : `+${fmtAlt(altitudeFor(mp.climbs[k]) - altitudeFor(mp.climbs[k] - cl[k]))}`;
     who.append(nm, up);
@@ -1973,6 +2040,10 @@ function mpReveal() {
   $('mp-next').focus({ preventScroll: true });
   if (state.settings.auto) scheduleAdvance(() => { if (state.phase === 'reveal') mpNextClick(); }, 'mp-next-bar');
 }
+function mpMaybeAdvance() {
+  const mp = state.mp; if (!mp || !mp.isHost || mp.where !== 'online' || !mp.revealed) return;
+  if (mpActive(mp).every(k => mp.ready[k])) mpRound();
+}
 function mpNextClick() {
   const mp = state.mp; if (!mp || state.phase !== 'reveal') return;
   clearAdvance();
@@ -1980,50 +2051,48 @@ function mpNextClick() {
   if (mp.where === 'local') return mpRound();
   mp.ready[mp.me] = true;
   mp.net.send({ t: 'ready', i: mp.i, mid: mp.mid });
-  if (mp.isHost && mp.ready[1 - mp.me]) return mpRound();
   state.phase = 'waiting';
-  $('mp-next').disabled = true; $('mp-next-label').textContent = 'Waiting for your friend…';
+  $('mp-next').disabled = true; $('mp-next-label').textContent = 'Waiting for everyone…';
+  mpMaybeAdvance();
 }
 function mpFinish(note = '') {
   const mp = state.mp; if (!mp || mp.over) return;
   mp.over = true; stopTimer(); clearAdvance();
   state.phase = 'mp-summary';
-  $('ms-mode').textContent = mp.kind === 'coop' ? 'Co-op climb' : 'Duel';
-  const vsBox = $('ms-versus'); vsBox.textContent = '';
+  $('ms-mode').textContent = mp.kind === 'coop' ? `Co-op climb · ${mp.players.length} players` : `Party · ${mp.players.length} players`;
+  const ol = $('ms-rank'); ol.textContent = '';
   if (mp.kind === 'coop') {
     const alt = altitudeFor(mp.team);
     $('ms-title').textContent = fmtAlt(alt);
-    $('ms-sub').textContent = `Together you reached the ${LAYERS[layerIndexAt(alt / 1000)].name.toLowerCase()}`;
+    $('ms-sub').textContent = `Together you reached: ${LAYERS[layerIndexAt(alt / 1000)].name}`;
     renderSky(alt);
   } else {
-    const [a, b] = mp.climbs, diff = Math.abs(a - b);
-    const w = diff < 1e-9 ? -1 : a > b ? 0 : 1;
-    $('ms-title').textContent = w < 0 ? "It's a tie!" : mp.names[w] === 'You' ? 'You win!' : `${mp.names[w]} wins!`;
-    $('ms-sub').textContent = w < 0 ? 'Dead level in the sky.' : `by ${fmtAlt(Math.abs(altitudeFor(a) - altitudeFor(b)))}`;
-    const order = mp.where === 'online' ? [mp.me, 1 - mp.me] : [0, 1];
-    for (const k of order) {
-      const d = document.createElement('div');
-      const n = document.createElement('span'); n.className = 'muted small'; n.textContent = mp.names[k];
-      const v = document.createElement('b'); v.textContent = fmtAlt(altitudeFor(mp.climbs[k]));
-      const l = document.createElement('span'); l.className = 'small'; l.textContent = LAYERS[layerIndexAt(altitudeFor(mp.climbs[k]) / 1000)].name;
-      d.append(n, v, l); vsBox.appendChild(d);
-    }
-    renderSky(altitudeFor(Math.max(a, b)));
+    const rank = mpRanking(mp), top = rank[0];
+    const tie = rank.length > 1 && Math.abs(mp.climbs[rank[0]] - mp.climbs[rank[1]]) < 1e-9;
+    $('ms-title').textContent = tie ? "It's a tie!" : mp.players[top].name === 'You' ? 'You win!' : `${mp.players[top].name} wins!`;
+    $('ms-sub').textContent = `Highest climb: ${fmtAlt(altitudeFor(mp.climbs[top]))} · ${LAYERS[layerIndexAt(altitudeFor(mp.climbs[top]) / 1000)].name}`;
+    rank.forEach((k, j) => {
+      const li = document.createElement('li'); if (mp.where === 'online' && k === mp.me) li.className = 'me';
+      const n = document.createElement('span'); n.textContent = `${j + 1}. ${mp.players[k].name}`;
+      const v = document.createElement('span'); v.textContent = fmtAlt(altitudeFor(mp.climbs[k]));
+      li.append(n, v); ol.appendChild(li);
+    });
+    renderSky(altitudeFor(mp.climbs[top]));
   }
   $('ms-note').textContent = note;
-  const ol = $('ms-rounds'); ol.textContent = '';
+  const rl = $('ms-rounds'); rl.textContent = '';
   mp.rounds.forEach((r, i) => {
     const li = document.createElement('li');
     const q = document.createElement('div'); q.className = 'q'; q.textContent = `${i + 1}. ${r.prompt}`;
     li.appendChild(q);
-    for (const k of (mp.where === 'online' ? [mp.me, 1 - mp.me] : [0, 1])) {
+    for (const k of mpOrder(mp)) {
       const a = document.createElement('div'); a.className = 'a';
-      const ans = document.createElement('span'); ans.textContent = `${mp.names[k]}: ${r.answers[k] || '—'}`;
+      const ans = document.createElement('span'); ans.textContent = `${mp.players[k].name}: ${r.answers[k] || '—'}`;
       const t = document.createElement('span'); t.className = 't';
       if (r.vs[k].valid) tierWord(t, r.vs[k].ti); else { t.textContent = r.answers[k] ? 'Not valid' : "Time's up"; t.style.color = 'var(--ink2)'; }
       a.append(ans, t); li.appendChild(a);
     }
-    ol.appendChild(li);
+    rl.appendChild(li);
   });
   const canRematch = mp.where === 'local' || (mp.isHost && !note);
   $('ms-again').disabled = !canRematch;
@@ -2038,14 +2107,18 @@ function mpLeave() {
 }
 function mpRematch() {
   const mp = state.mp; if (!mp) return;
-  if (mp.where === 'local') { const kind = mp.kind; state.mp = null; mpBegin(kind, 'local'); return; }
-  if (mp.isHost) { const conn = mp.conn; state.mp = null; mpBegin(mp.kind, 'online', conn); }
+  if (mp.where === 'local') { state.mp = null; mpBegin(mp.kind, 'local'); return; }
+  if (mp.isHost) {
+    const conn = mp.conn, players = mp.players.filter((_, k) => !mp.gone.has(k)).map((p, k) => ({ id: p.id, name: p.id === MY_ID ? myName() : p.name }));
+    state.mp = null; mpBegin(mp.kind, 'online', conn, null, players);
+  }
 }
 function mpOpenSetup() {
   if (state.run) state.run = null;
   mpSetKind(mpKind);
   mpLobbyUI(false);
   $('mp-code-in').value = '';
+  $('mp-name').value = state.settings.name || '';
   state.phase = 'home';
   show('mp-setup');
 }
@@ -2053,15 +2126,21 @@ function mpOpenSetup() {
 // Resend the latest state every 2.5 s: relays can drop a message, and repeats are harmless.
 setInterval(() => {
   if (lobby && lobby.net && lobby.net.relays) { const n = lobby.net.relays(); $('mp-relays').textContent = n === null ? '' : `Relay servers connected: ${n} of ${RELAYS.length}${n === 0 ? '. Check your internet connection.' : ''}`; }
-  if (lobby && lobby.net && lobby.connected) lobby.net.send({ t: 'hello', v: VERSION });
+  if (lobby && lobby.net && !lobby.isHost) lobby.net.send({ t: 'hello', v: VERSION, name: myName() });
+  if (lobby && lobby.net && lobby.isHost) lobby.net.send({ t: 'roster', players: lobby.roster, v: VERSION });
   const mp = state.mp; if (!mp || mp.where !== 'online' || mp.over) return;
-  if (mp.isHost) { mp.net.send({ t: 'start', kind: mp.kind, mid: mp.mid }); if (mp.cur) mp.net.send({ t: 'q', i: mp.i, id: mp.cur.id, kind: mp.kind, mid: mp.mid }); }
+  if (mp.isHost) { mpSendStart(); if (mp.cur) mp.net.send({ t: 'q', i: mp.i, id: mp.cur.id, kind: mp.kind, mid: mp.mid, players: mp.players.map((x, k) => ({ id: x.id, name: k === mp.me ? myName() : x.name })) }); }
   if (mp.answers[mp.me] !== null) mp.net.send({ t: 'a', i: mp.i, raw: mp.answers[mp.me], mid: mp.mid });
   if (mp.ready[mp.me]) mp.net.send({ t: 'ready', i: mp.i, mid: mp.mid });
 }, 2500);
+
 $('start-friends').onclick = mpOpenSetup;
-$('kind-duel').onclick = () => mpSetKind('duel');
+$('kind-party').onclick = () => mpSetKind('party');
 $('kind-coop').onclick = () => mpSetKind('coop');
+document.querySelectorAll('#local-count [data-n]').forEach(b => b.addEventListener('click', () => {
+  localCount = +b.dataset.n;
+  document.querySelectorAll('#local-count [data-n]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+}));
 $('mp-back').onclick = () => { mpLeave(); renderHome(); };
 $('mp-local').onclick = () => mpBegin(mpKind, 'local');
 $('mp-create').onclick = () => { let c = ''; for (let k = 0; k < 4; k++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; mpOpenLobby(c, true); };
@@ -2072,8 +2151,8 @@ $('mp-join').onclick = () => {
 };
 $('mp-code-in').addEventListener('keydown', e => { if (e.key === 'Enter') $('mp-join').click(); });
 $('mp-cancel').onclick = () => mpCloseLobby();
-$('mp-start').onclick = () => { if (lobby && lobby.isHost && lobby.connected && lobby.versionOk) mpBegin(mpKind, 'online', lobby); };
-$('pass-ready').onclick = () => { const mp = state.mp; if (!mp || state.phase !== 'pass') return; mp.turn = 1; mpAsk(); };
+$('mp-start').onclick = () => { if (lobby && lobby.isHost && lobby.roster.length >= 2) mpBegin(mpKind, 'online', lobby, null, lobby.roster.slice()); };
+$('pass-ready').onclick = () => { const mp = state.mp; if (!mp || state.phase !== 'pass') return; mp.turn++; mpAsk(); };
 $('mp-next').onclick = mpNextClick;
 $('ms-again').onclick = mpRematch;
 $('ms-home').onclick = () => { mpLeave(); renderHome(); };

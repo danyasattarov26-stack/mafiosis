@@ -6,13 +6,13 @@ every answer lifts you higher (rarer answers further), from the meadow through t
 
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
-- **Play with a friend**: *Duel* (same 10 prompts, highest altitude wins) or *Co-op* (both answers lift one team,
-  but the same answer twice only counts once). Play on one phone (take turns, pass the phone) or online with a
-  4-letter room code. Online play sends the few game messages through public Nostr relays
-  (8 relays from Trystero's tested list; client bundled in `vendor/nostr.js`), so there's still no server and
-  no direct phone-to-phone connection that mobile networks could block. Each device judges both answers
-  itself, so only typed answers travel, and each side resends its latest state every few seconds. Add `?net=local` to try it in two tabs of one browser.
-
+- **Play with friends**: *Party* (everyone gets the same 10 prompts, the rarest answer wins each round,
+  highest altitude wins) or *Co-op* (everyone's answers lift one team, the same answer twice only counts
+  once). 2–4 players on one phone (take turns), or up to 8 online with a 4-letter room code. Online play
+  sends the few game messages through public Nostr relays (8 relays from Trystero's tested list; client
+  bundled in `vendor/nostr.js`), so there's no server and no direct phone-to-phone connection. Each device
+  judges every answer itself and resends its latest state every few seconds. Add `?net=local` to try it in
+  tabs of one browser; `tests/online-relay.cjs` plays a real match through the relays.
 - **Daily challenge**: 5 plain prompts picked from the date, the same for everyone, one try per day.
 - **Difficulty**: Easy (plain prompts only), Normal (plus easy letter and rhyme twists), Hard (everything).
 - **Helpers**: 35-second timer, 3 hints per run (first letter + length, that round climbs half as much),
