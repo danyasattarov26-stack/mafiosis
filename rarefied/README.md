@@ -1,8 +1,14 @@
 # Rarefied
 
 A rare-answer trivia climb. Each prompt asks you to name one thing ("Name a fruit"). You get 25 seconds and one
-try. A correct answer earns a rarity tier (Common → 1 in a Billion) based on how few people would think of it, and
-every answer lifts you higher (rarer answers further), from the meadow through the clouds and the Kármán line toward the galaxy core. Ten Common answers reach orbit; the galaxy core takes a run of rare ones.
+try. A correct answer earns one of 14 rarity tiers (Common → 1 in a Billion → 1 in a Trillion → Unique) based on how
+few people would think of it, and every answer lifts you higher (rarer answers further), through 15 sky layers from the
+meadow past the galaxy core and the edge of the universe to the Multiverse.
+
+**English and Russian.** Settings → Language (defaults to the browser's). Russian has its own menus, 146 answer lists
+(`build/banks_ru/*.txt`), 2,000+ prompts and a 30,000-word dictionary. On Russian prompts, answers that aren't on the
+Russian list are also tried against the English one, as typed or transliterated (олингито = olinguito). Online games
+need everyone on the same language.
 
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
@@ -45,10 +51,11 @@ every answer lifts you higher (rarer answers further), from the meadow through t
 | `index.html` | The whole game: vanilla JS + CSS + the generated answer data. No build step needed to run it. |
 | `api/scores.js` | Vercel Function for the leaderboard (Vercel Blob storage). |
 | `build/banks/*.txt` | The answer lists. Edit these to add answers or topics. |
+| `build/banks_ru/*.txt` | Russian lists (`@id \| noun \| prompt`, then answers most common first). |
 | `build/build.py` | Rebuilds the answer data inside `index.html` (instructions at the top of the file). |
 | `tests/check.cjs` | Playwright smoke test: `NODE_PATH=$(npm root -g) node tests/check.cjs`. |
 
-Open `index.html?selftest` to run the built-in checks: tier mapping, prompt count, 1,000 picks with no repeats
+Open `index.html?selftest` (with the language set to EN) to run the built-in checks: tier mapping, prompt count, 1,000 picks with no repeats
 and no back-to-back topics, judging of spelling variants, typos, rules and nonsense, and 20+ answers per prompt.
 
 ## Adding prompts

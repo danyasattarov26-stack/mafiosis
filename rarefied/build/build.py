@@ -54,12 +54,12 @@ def normalize(s):
     s = unicodedata.normalize('NFD', str(s))
     s = ''.join(ch for ch in s if unicodedata.category(ch) != 'Mn').lower()
     s = re.sub(r"['’`]", '', s)
-    s = re.sub(r'[^0-9a-z\s]', ' ', s)
+    s = re.sub(r'[^0-9a-zа-я\s]', ' ', s)
     s = re.sub(r'\s+', ' ', s).strip()
     return re.sub(r'^(a|an|the) (?=\S)', '', s)
 
 def letters(s):
-    return re.sub(r'[^a-z]', '', normalize(s))
+    return re.sub(r'[^a-zа-я]', '', normalize(s))
 
 # --------------------------------------------------------------------------- banks
 def parse_banks():
@@ -140,13 +140,19 @@ def ctest(code, arg, alias):
     if code == 'd': return re.search(r'([a-z])\1', L) is not None
     raise ValueError(code)
 
-def derived_specs(bid, b):
+def derived_specs(bid, b, ru=False):
     items = b['items']; N = len(items)
     cands = []
-    cands += [('s', c, 0.6) for c in 'abcdefghijklmnopqrstuvwyz']
-    cands += [('e', c, 0.6) for c in 'abcdefghiklmnoprstuwxyz']
-    cands += [('c', c, 0.6) for c in 'bcdfghjkmpvwxyz']
-    cands += [('n', c, 0.7) for c in 'aeiounrstl']
+    if ru:
+        cands += [('s', c, 0.6) for c in 'абвгдежзиклмнопрстуфхцчшэюя']
+        cands += [('e', c, 0.6) for c in 'абвгдежзиклмнопрстуфхцчшыьэюя']
+        cands += [('c', c, 0.6) for c in 'бвгджзкмпфхцчшщ']
+        cands += [('n', c, 0.7) for c in 'аеиоурстнл']
+    else:
+        cands += [('s', c, 0.6) for c in 'abcdefghijklmnopqrstuvwyz']
+        cands += [('e', c, 0.6) for c in 'abcdefghiklmnoprstuwxyz']
+        cands += [('c', c, 0.6) for c in 'bcdfghjkmpvwxyz']
+        cands += [('n', c, 0.7) for c in 'aeiounrstl']
     cands += [('l', str(k), 0.5) for k in range(3, 11)]
     cands += [('w2', '', 0.6), ('L', '', 0.6), ('d', '', 0.6)]
     out = []
@@ -254,6 +260,60 @@ def b36(n):
         n, r = divmod(n, 36); out = d[r] + out
         if not n: return out
 
+# --------------------------------------------------------------------------- Russian
+RU_PROFANE = ('хуй', 'хуе', 'хуё', 'пизд', 'ебат', 'ебал', 'ёба', 'еба', 'бля', 'сука', 'суки', 'мудак', 'гандон', 'залуп', 'дроч', 'шлюх', 'пидор', 'пидар', 'хер', 'жоп', 'срак', 'срат', 'говн', 'нахуй', 'нахер', 'дерьм', 'ублюд', 'выеб', 'уеб', 'заеб', 'долбоеб')
+def parse_ru():
+    banks = OrderedDict()
+    for fn in sorted(os.listdir(os.path.join(HERE, 'banks_ru'))):
+        if not fn.endswith('.txt'): continue
+        cur = None
+        for line in open(os.path.join(HERE, 'banks_ru', fn), encoding='utf-8'):
+            line = line.strip()
+            if not line or line.startswith('#'): continue
+            if line.startswith('@'):
+                bid, noun, prompt = [p.strip() for p in line[1:].split('|')][:3]
+                cur = banks[bid] = {'noun': noun, 'prompt': prompt, 'raw': []}
+                continue
+            cur['raw'].extend(x.strip() for x in line.split(','))
+    for b in banks.values():
+        seen, items = set(), []
+        for raw in b.pop('raw'):
+            al = []
+            for a in raw.split('/'):
+                a = a.strip(); n = normalize(a)
+                if n and n not in seen: seen.add(n); al.append(a)
+            if al: items.append(al)
+        b['items'] = items
+    return banks
+
+def build_ru_words():
+    from wordfreq import top_n_list, zipf_frequency
+    out = []
+    for w in top_n_list('ru', 80000):
+        w = w.replace('ё', 'е')
+        if re.fullmatch(r'[а-я]{2,14}', w) and not any(p in w for p in RU_PROFANE) and w not in out:
+            out.append(w)
+        if len(out) >= 30000: break
+    zipf = ''.join(str(max(10, min(99, round(zipf_frequency(w, 'ru') * 10)))) for w in out)
+    def count(pred): return sum(1 for w in out if pred(w))
+    specs = []
+    for n in (2, 3):
+        for p in sorted({w[:n] for w in out if len(w) > n + 1}):
+            k = count(lambda w: w.startswith(p) and len(w) > n)
+            if 25 <= k <= 1200: specs.append(['ws', p])
+    for n in (2, 3):
+        for s in sorted({w[-n:] for w in out if len(w) > n + 1}):
+            k = count(lambda w: w.endswith(s) and len(w) > n + 1)
+            if 25 <= k <= 1200: specs.append(['we', s])
+    for n in range(3, 10):
+        for c in 'абвгдежзиклмнопрстуфхцчшэюя':
+            if count(lambda w: len(w) == n and w[0] == c) >= 25: specs.append(['wl', c, n])
+    for a in 'абвгдзиклмнопрстуфхчш':
+        for b in 'аеийклмнорсть':
+            if count(lambda w: w[0] == a and w[-1] == b and len(w) > 2) >= 25: specs.append(['wse', a, b])
+    random.Random(11).shuffle(specs)
+    return out, zipf, specs[:1500]
+
 # --------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -280,6 +340,19 @@ def main():
         'wspecs': wspecs,
         'rhymes': [[seed, ','.join(b36(i) for i in rs)] for seed, rs in rhymes],  # word indices in base 36
     }
+    ru = parse_ru()
+    ru_specs = []
+    for bid, b in ru.items():
+        if bid not in banks: sys.exit('Russian list for unknown bank ' + bid)
+        ru_specs.append([bid, '', ''])
+        if banks[bid]['derive'] and len(b['items']) >= MIN_ANSWERS:
+            ru_specs += derived_specs(bid, b, ru=True)
+    missing = [bid for bid in banks if bid not in ru]
+    if missing: print('no Russian prompt for:', ', '.join(missing))
+    ru_words, ru_zipf, ru_wspecs = build_ru_words()
+    data['ru'] = {'banks': {bid: {'noun': b['noun'], 'prompt': b['prompt'], 'items': ['/'.join(al) for al in b['items']]} for bid, b in ru.items()},
+                  'specs': ru_specs, 'words': ' '.join(ru_words), 'zipf': ru_zipf, 'wspecs': ru_wspecs}
+    print(f"russian: {len(ru)} lists ({sum(len(b['items']) for b in ru.values())} answers), {len(ru_specs)} list prompts, {len(ru_wspecs)} word prompts")
     blob = json.dumps(data, separators=(',', ':'), ensure_ascii=False).replace('<', '\\u003c')
     html = open(INDEX, encoding='utf-8').read()
     start = '<script type="application/json" id="rarefied-data">'
