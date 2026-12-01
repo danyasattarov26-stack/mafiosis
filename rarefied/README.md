@@ -32,7 +32,7 @@ need everyone on the same language.
 - **Difficulty**: Easy (plain prompts only), Normal (plus easy letter and rhyme twists), Hard (everything).
 - **Helpers**: 35-second timer, 3 hints per run (first letter + length, that round climbs half as much),
   2 skips per run, and every reveal shows the usual answers plus rare ones you could have said.
-- **Combos**: correct answers in a row multiply your climb (3 → ×1.25, 5 → ×1.5, 7 → ×2, 10+ → ×3).
+- **Combos**: correct answers in a row multiply your climb (3 → ×1.1, 5 → ×1.2, 7 → ×1.35, 10+ → ×1.5), and each sky layer costs more than the one below.
 - **Achievements**: 30 badges (first jackpot, 10 in a row, reaching the Multiverse, winning a party…).
 - **Collection** of every Legendary-or-better answer and jackpot you've found, and a **title** for the
   highest sky layer you've reached.

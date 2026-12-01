@@ -136,7 +136,7 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
       await p6.click('#submit'); await p6.waitForSelector('#reveal:not([hidden])');
       if (q < 2) await p6.click('#next');
     }
-    check((await p6.textContent('#r-combo')).startsWith('Combo ×1.25'), 'three in a row gives a ×1.25 combo');
+    check((await p6.textContent('#r-combo')).startsWith('Combo ×1.1'), 'three in a row gives a ×1.1 combo');
     await c6.close();
   }
 

@@ -268,7 +268,8 @@ form.answer input:disabled { opacity: .7; }
 body.reduce-motion #sky .drift, body.reduce-motion #sky .drift2, body.reduce-motion .judging, body.reduce-motion .prismatic, body.reduce-motion .prismatic-bg { animation: none !important; }
 body.reduce-motion .pop { animation: fadein .4s ease; }
 #sky #scene { inset: 0; width: 100%; height: 100%; }
-body.world #sky > :not(#scene):not(.dusk) { display: none !important; }
+#sky #ambient { inset: 0; width: 100%; height: 100%; z-index: 2; }
+body.world #sky > :not(#scene):not(#ambient):not(.dusk) { display: none !important; }
 .worlds { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; margin-bottom: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .worlds::-webkit-scrollbar { display: none; }
 .worlds button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--card-edge); background: var(--card); color: var(--ink); font-weight: 700; font-size: 15px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
@@ -621,9 +622,9 @@ const SCORES_API = 'api/scores';
 const AUTO_ADVANCE_MS = 4000;
 // Climbing: every question lifts you, rarer answers lift you further. The climb is counted in sky
 // layers (meadow = 0, clouds = 1, … galaxy core = 8) so each step is visible on screen.
-const CLIMB_VALID = 0.55;      // any correct answer: about half a sky layer
-const CLIMB_PER_TIER = 0.12;   // extra per tier above Common (1 in a Billion adds about 1.3 more)
-const CLIMB_MISS = 0.15;       // a miss or timeout still nudges you up a little; set to 0 to hold instead
+const CLIMB_VALID = 0.3;       // any correct answer
+const CLIMB_PER_TIER = 0.1;    // extra per tier above Common (1 in a Billion: 1.4, Unique: 1.6)
+const CLIMB_MISS = 0.03;       // a miss or timeout barely moves you; set to 0 to hold instead
 const MAX_ANSWER_CHARS = 60;
 
 /* ---------- storage (works without localStorage) ---------- */
@@ -728,10 +729,18 @@ const LAYERS = [
   { km: 5e8,    name: 'The Big Bang', top: '#FFF3D6', bot: '#FF9E3D' },
   { km: 2e9,    name: 'The Multiverse', top: '#1A0B3D', bot: '#0B3D3A' },
 ];
-// Climb (in layers) → altitude in metres. Between two layers the altitude grows geometrically,
-// past the galaxy core it keeps doubling every layer's worth of climb.
+// Climb points → position in layers. Each layer costs more than the one below (0.8 points for the first,
+// 4.05 for the last), so the top takes a long run of rare answers, not just a lot of answers.
+const LAYER_COST = n => 0.8 + 0.25 * n;
+function layerPosFor(e) {
+  let n = 0; e = Math.max(0, e);
+  while (e >= LAYER_COST(n)) { e -= LAYER_COST(n); n++; }
+  return n + e / LAYER_COST(n);
+}
+// Climb points → altitude in metres. Between two layers the altitude grows geometrically,
+// past the last layer it keeps doubling every layer.
 function altitudeFor(climb) {
-  const x = Math.max(0, climb), last = LAYERS.length - 1;
+  const x = layerPosFor(climb), last = LAYERS.length - 1;
   if (x >= last) return LAYERS[last].km * 1000 * Math.pow(2, x - last);
   const i = Math.floor(x), t = x - i, a = Math.max(LAYERS[i].km, 1e-9), b = LAYERS[i + 1].km;
   return (i === 0 ? b * t : a * Math.pow(b / a, t)) * 1000;
@@ -1081,6 +1090,7 @@ function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 2
 function mixHex(a, b, t) { const A = hexToRgb(a), B = hexToRgb(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; }
 const lg = km => Math.log10(1 + km);
 function renderSky(meters) {
+  ambientM = meters;
   const km = Math.max(0, meters / 1000);
   const i = layerIndexAt(km);
   let top = LAYERS[i].top, bot = LAYERS[i].bot;
@@ -1458,7 +1468,7 @@ function finishRound({ answer, verdict, timedOut }) {
   $('r-others').textContent = othersFor(p);
   if (valid) collect(p, verdict, ti);
   const rc = $('r-combo');
-  rc.textContent = mult > 1 ? `Combo ×${mult} · ${run.combo} in a row` : (!valid && prevMult > 1 ? 'Combo lost' : run.combo >= 2 ? `${run.combo} in a row. ×1.25 at 3` : '');
+  rc.textContent = mult > 1 ? `Combo ×${mult} · ${run.combo} in a row` : (!valid && prevMult > 1 ? 'Combo lost' : run.combo >= 2 ? `${run.combo} in a row. ×1.1 at 3` : '');
   rc.classList.toggle('hot', mult > prevMult);
   achAnswer(verdict, ti, run.combo);
 
@@ -1820,7 +1830,7 @@ $('start-daily').onclick = () => { const d = store.get('daily', null); if (!(d &
 /* =====================================================================
    COMBOS + ACHIEVEMENTS
    ===================================================================== */
-// Valid answers in a row multiply the climb: 3 → ×1.25, 5 → ×1.5, 7 → ×2, 10+ → ×3.
+// Valid answers in a row multiply the climb and points: 3 → ×1.1, 5 → ×1.2, 7 → ×1.35, 10+ → ×1.5.
 if (RU) {
   ['Обычный', 'Необычный', 'Редкий', 'Эпический', 'Легендарный', 'Мифический', 'Божественный', 'Предельный', 'Ультра', 'Сверхновая', 'Галактический', '1 на миллиард', '1 на триллион', 'Уникальный'].forEach((n, i) => { if (TIERS[i]) TIERS[i].name = n; });
   ['Луг', 'Облака', 'Струйное течение', 'Стратосфера', 'Линия Кармана', 'Орбита', 'Дальний космос', 'Туманность', 'Ядро галактики', 'Местная группа', 'Сверхскопление', 'Космическая паутина', 'Край Вселенной', 'Большой взрыв', 'Мультивселенная'].forEach((n, i) => { if (LAYERS[i]) LAYERS[i].name = n; });
@@ -2150,7 +2160,7 @@ const SCENES = { mine: mineScene, obby: obbyScene, heist: heistScene, abyss: aby
   const sel = box.querySelector('[aria-pressed="true"]'); if (sel) box.scrollLeft = sel.offsetLeft - 16;
 })();
 
-const comboMult = n => n >= 10 ? 3 : n >= 7 ? 2 : n >= 5 ? 1.5 : n >= 3 ? 1.25 : 1;
+const comboMult = n => n >= 10 ? 1.5 : n >= 7 ? 1.35 : n >= 5 ? 1.2 : n >= 3 ? 1.1 : 1;
 const ACH = [
   ['first', 'First climb', 'Give a correct answer'],
   ['century', 'Century', '100 correct answers'],
@@ -2845,7 +2855,7 @@ const RU_RE = [
   [/^Q (\d+)\/(\d+)$/, 'Вопрос $1/$2'], [/^Daily (\d+)\/(\d+)$/, 'День: $1/$2'], [/^Hint \((\d+)\)$/, 'Подсказка ($1)'], [/^Skip \((\d+)\)$/, 'Пропуск ($1)'],
   [/^Hint: starts with (.+), (\d+) letters\. This round climbs half as much\.$/, 'Подсказка: начинается на $1, букв: $2. Этот раунд поднимет вас вдвое меньше.'],
   [/^(.+) · 1 in (.+)$/, '$1 · 1 из $2'], [/^1 in (.+)$/, '1 из $1'], [/^ · 1 in (.+) · $/, ' · 1 из $1 · '], [/^\+(\d+) pts$/, '+$1 очк.'],
-  [/^Climbing to (.+)$/, 'Подъём до $1'], [/^Holding at (.+)$/, 'Остаётесь на $1'], [/^Combo ×(.+) · (\d+) in a row$/, 'Комбо ×$1 · $2 подряд'], [/^(\d+) in a row\. ×1\.25 at 3$/, '$1 подряд. ×1.25 с трёх'],
+  [/^Climbing to (.+)$/, 'Подъём до $1'], [/^Holding at (.+)$/, 'Остаётесь на $1'], [/^Combo ×(.+) · (\d+) in a row$/, 'Комбо ×$1 · $2 подряд'], [/^(\d+) in a row\. ×1\.1 at 3$/, '$1 подряд. ×1.1 с трёх'],
   [/^(.*) Ten in a row: a heart comes back!$/, '$1 Десять подряд: жизнь возвращается!'],
   [/^(Same answer twice! It only counts once\. |Some of you said the same thing! )?Most say: (.*)\. Rare finds: (.*)\.$/, (m, a, b, c) => `${a ? (a.startsWith('Same') ? 'Одинаковые ответы! Засчитано один раз. ' : 'Кто-то из вас ответил одинаково! ') : ''}Чаще всего: ${b}. Редкие находки: ${c}.`],
   [/^Endless · (\d+) prompts$/, 'Бесконечный · заданий: $1'], [/^Daily challenge · (.+)$/, 'Задание дня · $1'], [/^Sky layer reached: (.+)$/, 'Достигнутый слой неба: $1'],
@@ -2889,6 +2899,93 @@ for (const [id, l] of [['lang-en', 'en'], ['lang-ru', 'ru']]) {
   b.setAttribute('aria-pressed', String(LANG === l));
   b.onclick = () => { if (LANG === l) return; store.set('lang', l); location.reload(); };
 }
+
+/* =====================================================================
+   AMBIENT: little things that fly past, depending on the world and how high (or deep) you are.
+   Birds and planes by the meadow, satellites in orbit, spaceships and shooting stars in deep space…
+   ===================================================================== */
+var ambientM = 0; // current altitude in metres, set by renderSky
+(function ambient() {
+  const cv = document.createElement('canvas'); cv.id = 'ambient'; $('sky').appendChild(cv);
+  const g = cv.getContext('2d'), sprites = [];
+  let W = 0, H = 0, dpr = 1, last = performance.now();
+  const R = (a, b) => a + Math.random() * (b - a), side = () => (Math.random() < 0.5 ? 1 : -1);
+  const DIAG = Math.PI / 4; // ✈️ and 🚀 emoji point up and to the right
+  // sprite makers
+  const cross = (ch, size, speed, y0, y1, o = {}) => () => { const d = side(), v = speed * R(0.8, 1.25); return { ch, size, x: d > 0 ? -50 : W + 50, y: R(y0, y1) * H, vx: d * v, vy: o.vy || 0, life: (W + 100) / v, rot: o.diag ? (d > 0 ? DIAG : -DIAG) : 0, flip: o.diag ? d < 0 : (o.faceLeft ? d > 0 : d < 0), trail: o.trail, wob: o.wob }; };
+  const rise = (ch, size, speed, o = {}) => () => ({ ch, size, x: R(0.08, 0.92) * W, y: H + 40, vx: R(-10, 10), vy: -speed * R(0.8, 1.2), life: (H + 80) / speed, rot: o.diag ? -DIAG : 0, wob: o.wob });
+  const float = (ch, size) => () => { const d = side(); return { ch, size, x: d > 0 ? -50 : W + 50, y: R(0.1, 0.85) * H, vx: d * R(12, 25), vy: R(-6, 6), vr: R(-0.4, 0.4), rot: 0, life: (W + 100) / 12 }; };
+  const birds = () => { const d = side(), v = R(35, 60), y = R(0.08, 0.5) * H, n = 1 + Math.floor(Math.random() * 4); for (let i = 1; i < n; i++) sprites.push({ bird: 1, x: (d > 0 ? -40 : W + 40) - d * i * 22, y: y + i * 9 * (i % 2 ? 1 : -1), vx: d * v, vy: 0, life: (W + 160) / v, ph: Math.random() * 6 }); return { bird: 1, x: d > 0 ? -40 : W + 40, y, vx: d * v, vy: 0, life: (W + 160) / v, ph: 0 }; };
+  const streak = (big) => () => { const a = R(0.25, 0.7) * (Math.random() < 0.5 ? 1 : -1) + Math.PI / 2 * 0, sp = big ? R(90, 140) : R(650, 950), d = side(); return { streak: 1, big, x: R(0.1, 0.9) * W, y: R(0.02, 0.5) * H, vx: d * Math.cos(Math.abs(a)) * sp, vy: Math.sin(Math.abs(a)) * sp, life: big ? R(5, 8) : R(0.5, 0.9) }; };
+  const dot = (kind, o) => () => Object.assign({ dot: kind, x: R(0, 1) * W, y: o.vy > 0 ? -10 : H + 10, vx: R(-8, 8), vy: o.vy * R(0.7, 1.3), r: R(o.r[0], o.r[1]), life: (H + 40) / Math.abs(o.vy) * 1.4, col: o.cols[Math.floor(Math.random() * o.cols.length)], ph: Math.random() * 6, rot: 0, vr: R(-6, 6) }, o.extra || {});
+  const twinkle = (ch, cols) => () => ({ dot: 'sparkle', x: R(0, 1) * W, y: R(0, 1) * H, vx: 0, vy: 0, r: R(2, 4), life: R(0.8, 1.6), col: cols[Math.floor(Math.random() * cols.length)] });
+  const lights = (police) => () => { const d = side(), v = R(60, 120); return { dot: police ? 'police' : 'car', x: d > 0 ? -20 : W + 20, y: R(0.9, 0.985) * H, vx: d * v, vy: 0, r: 2.2, life: (W + 40) / v }; };
+  const shoot = streak(false), comet = streak(true);
+  const KINDS = {
+    sky: [[0, 1.3, 0.45, birds], [0, 0.7, 0.2, rise('🦋', 18, 14, { wob: 1 })], [0, 2.6, 0.12, cross('✈️', 28, 70, 0.06, 0.45, { diag: 1 })], [0, 1.6, 0.05, rise('🎈', 30, 22, { wob: 1 })],
+      [0.3, 2, 0.04, cross('🚁', 30, 55, 0.25, 0.6)], [2.4, 4.6, 0.12, cross('✈️', 20, 170, 0.08, 0.5, { diag: 1, trail: 1 })],
+      [4.2, 7.2, 0.1, cross('🛰️', 30, 22, 0.08, 0.8)], [4.4, 6.8, 0.06, rise('🚀', 30, 120, { diag: 1 })], [4.8, 7.6, 0.03, float('🧑‍🚀', 34)], [5.2, 9, 0.03, float('☄️', 30)],
+      [5.6, 15.5, 0.7, shoot], [6.4, 13, 0.07, cross('🛸', 30, 90, 0.08, 0.8, { wob: 1 })], [6.4, 13, 0.05, cross('🚀', 28, 150, 0.08, 0.8, { diag: 1, trail: 1 })], [6.4, 13, 0.05, comet],
+      [8, 15.5, 0.03, float('🪐', 34)], [12.6, 15.5, 0.04, float('🐋', 46)], [13.4, 30, 0.1, rise('🫧', 34, 25, { wob: 1 })]],
+    mine: [[0, 1, 0.3, birds], [1, 11, 1.2, dot('dust', { vy: 30, r: [1, 2.2], cols: ['#8B7355', '#6E6E6E', '#A08060'] })], [3, 10.4, 0.08, cross('🦇', 22, 80, 0.1, 0.9, { wob: 1 })],
+      [8.6, 10.4, 0.6, dot('glow', { vy: -15, r: [1.5, 2.5], cols: ['#2CE0D0', '#5DECF5'] })], [10.8, 13, 2, dot('ember', { vy: -45, r: [1.2, 2.6], cols: ['#FF8A1A', '#FFC34D', '#FF5A1F'] })],
+      [12.8, 30, 1, dot('glow', { vy: -20, r: [1.5, 2.5], cols: ['#C06BFF', '#E3A6FF'] })], [12.8, 30, 0.03, cross('🐉', 44, 60, 0.1, 0.4)], [13.6, 30, 0.5, shoot]],
+    obby: [[0, 11.5, 0.3, birds], [0, 11.5, 0.07, cross('✈️', 26, 70, 0.05, 0.4, { diag: 1 })], [8.5, 12, 0.12, rise('🎈', 30, 30, { wob: 1 })], [11.8, 14, 0.6, shoot],
+      [13.6, 30, 3, dot('confetti', { vy: 70, r: [3, 5], cols: ['#FF4F4F', '#FFD34D', '#4FD8FF', '#7CFF9B', '#FF4FD8'] })]],
+    heist: [[0, 6, 0.05, cross('🚁', 30, 60, 0.08, 0.4)], [0, 9, 0.08, cross('✈️', 22, 90, 0.04, 0.3, { diag: 1, trail: 1 })], [0, 3.5, 0.5, lights(false)], [0, 3.5, 0.12, lights(true)],
+      [4, 15, 0.4, shoot], [7, 30, 2, dot('money', { vy: 60, r: [16, 24], cols: ['#FFD34D', '#7CFF9B'] })], [10, 30, 0.05, cross('🚀', 28, 150, 0.1, 0.7, { diag: 1, trail: 1 })]],
+    abyss: [[0, 0.3, 0.3, birds], [0.25, 9, 1.4, dot('bubble', { vy: -45, r: [2, 6], cols: ['rgba(255,255,255,.55)'] })], [0.3, 3, 0.25, cross('🐟', 22, 40, 0.1, 0.95, { faceLeft: 1, wob: 1 })],
+      [0.3, 3, 0.12, cross('🐠', 24, 35, 0.1, 0.95, { faceLeft: 1, wob: 1 })], [0.5, 2.5, 0.04, cross('🐢', 30, 20, 0.2, 0.9, { faceLeft: 1 })], [0.5, 3, 0.03, cross('🐋', 64, 18, 0.2, 0.7, { faceLeft: 1 })],
+      [0.4, 2.5, 0.04, cross('🦈', 40, 45, 0.3, 0.9, { faceLeft: 1 })], [1.6, 5.5, 0.12, rise('🪼', 30, 15, { wob: 1 })], [3, 7.5, 0.05, cross('🦑', 34, 22, 0.2, 0.9, { faceLeft: 1, wob: 1 })],
+      [8.8, 12.6, 1.6, dot('ember', { vy: -40, r: [1.2, 2.6], cols: ['#FF8A1A', '#FFC34D'] })], [12.8, 13.6, 0.3, birds], [13.6, 30, 0.6, shoot]],
+    time: [[0, 30, 0.15, float('⏳', 30)], [0, 30, 0.08, float('🕰️', 30)], [0, 30, 1.2, twinkle('✦', ['#FFFFFF', '#FFF3C4', '#C9E6FF'])], [11.6, 13, 0.08, cross('🦅', 28, 60, 0.05, 0.4)],
+      [12, 13, 0.05, cross('🦕', 40, 25, 0.55, 0.9)], [13.6, 30, 0.6, shoot]],
+  }[WORLD];
+  function drawSprite(s) {
+    const fade = Math.min(1, s.age / 0.4, (s.life - s.age) / 0.4);
+    g.globalAlpha = Math.max(0, fade);
+    if (s.bird) {
+      const f = Math.sin(s.age * 11 + s.ph) * 4; g.strokeStyle = WORLD === 'abyss' ? 'rgba(255,255,255,.85)' : 'rgba(30,40,60,.7)'; g.lineWidth = 1.8;
+      g.beginPath(); g.moveTo(s.x - 8, s.y + f); g.quadraticCurveTo(s.x - 3, s.y - 2, s.x, s.y + 1); g.quadraticCurveTo(s.x + 3, s.y - 2, s.x + 8, s.y + f); g.stroke();
+    } else if (s.streak) {
+      const len = s.big ? 140 : 0.09, tx = s.big ? s.x - s.vx / Math.hypot(s.vx, s.vy) * len : s.x - s.vx * len, ty = s.big ? s.y - s.vy / Math.hypot(s.vx, s.vy) * len : s.y - s.vy * len;
+      const gr = g.createLinearGradient(s.x, s.y, tx, ty); gr.addColorStop(0, s.big ? 'rgba(200,245,255,.9)' : 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.strokeStyle = gr; g.lineWidth = s.big ? 4 : 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(tx, ty); g.stroke(); g.lineCap = 'butt';
+      if (s.big) { g.fillStyle = '#E8FBFF'; g.shadowColor = '#9FEFFF'; g.shadowBlur = 14; g.beginPath(); g.arc(s.x, s.y, 3.5, 0, 7); g.fill(); g.shadowBlur = 0; }
+    } else if (s.dot) {
+      const k = s.dot;
+      if (k === 'bubble') { g.strokeStyle = s.col; g.lineWidth = 1.3; g.beginPath(); g.arc(s.x + Math.sin(s.age * 3 + s.ph) * 4, s.y, s.r, 0, 7); g.stroke(); }
+      else if (k === 'confetti') { g.save(); g.translate(s.x + Math.sin(s.age * 2 + s.ph) * 10, s.y); g.rotate(s.rot); g.fillStyle = s.col; g.fillRect(-s.r, -s.r / 2, s.r * 2, s.r); g.restore(); }
+      else if (k === 'money') { g.font = `bold ${Math.round(s.r)}px sans-serif`; g.textAlign = 'center'; g.fillStyle = s.col; g.fillText('$', s.x + Math.sin(s.age * 2 + s.ph) * 8, s.y); }
+      else if (k === 'sparkle') { g.globalAlpha = Math.sin(Math.PI * s.age / s.life); g.fillStyle = s.col; g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s.r * 0.35 : s.r * 1.6, a = i * Math.PI / 4; g.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r); } g.fill(); }
+      else if (k === 'car' || k === 'police') { const c = k === 'police' ? (Math.floor(s.age * 6) % 2 ? '#FF3B3B' : '#3B7BFF') : (s.vx > 0 ? '#FFF2B0' : '#FF5A4F'); g.fillStyle = c; g.shadowColor = c; g.shadowBlur = 8; g.fillRect(s.x, s.y, 3, 2); g.fillRect(s.x + 6, s.y, 3, 2); g.shadowBlur = 0; }
+      else { g.fillStyle = s.col; if (k === 'ember' || k === 'glow') { g.shadowColor = s.col; g.shadowBlur = 6; g.globalAlpha *= 0.6 + 0.4 * Math.sin(s.age * 9 + s.ph); } g.fillRect(s.x, s.y, s.r, s.r); g.shadowBlur = 0; }
+    } else {
+      if (s.trail) { const x0 = s.vx > 0 ? Math.max(-50, s.x - 220) : Math.min(W + 50, s.x + 220); const gr = g.createLinearGradient(s.x, s.y, x0, s.y); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.strokeStyle = gr; g.lineWidth = 2; g.beginPath(); g.moveTo(s.x - Math.sign(s.vx) * s.size * 0.4, s.y + 2); g.lineTo(x0, s.y + 2); g.stroke(); }
+      g.save(); g.translate(s.x, s.y + (s.wob ? Math.sin(s.age * 2.5) * 6 : 0)); if (s.flip) g.scale(-1, 1); g.rotate(s.rot || 0);
+      g.font = `${s.size}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.ch, 0, 0); g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  function frame(t) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    if (document.hidden || !KINDS) return;
+    const d = Math.min(2, devicePixelRatio || 1);
+    if (W !== innerWidth || H !== innerHeight || d !== dpr) { W = innerWidth; H = innerHeight; dpr = d; cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (document.body.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) { sprites.length = 0; return; }
+    const x = climbAt(ambientM);
+    for (const [a, b, rate, make] of KINDS) if (x >= a && x < b && sprites.length < 50 && Math.random() < rate * dt) { const sp = make(); sp.a = a; sp.b = b; sprites.push(sp); }
+    for (let i = sprites.length - 1; i >= 0; i--) {
+      const s = sprites[i]; s.age = (s.age || 0) + dt;
+      if (s.a !== undefined && (x < s.a - 0.6 || x > s.b + 0.6)) s.life = Math.min(s.life, s.age + 0.4); // left its layer: fade out s.x += s.vx * dt; s.y += s.vy * dt; if (s.vr) s.rot += s.vr * dt;
+      if (s.age > s.life) { sprites.splice(i, 1); continue; }
+      drawSprite(s);
+    }
+  }
+  requestAnimationFrame(frame);
+})();
 
 /* ---------- boot ---------- */
 applySettings();
