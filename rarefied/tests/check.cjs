@@ -190,6 +190,52 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
     await c4.close();
   }
 
+
+  // ---------- difficulty, hint, skip, daily, collection, leaderboard ----------
+  {
+    const c5 = await browser.newContext({ viewport: { width: 360, height: 760 } });
+    const p5 = await c5.newPage(); const errs5 = [];
+    p5.on('pageerror', e => errs5.push(String(e)));
+    await p5.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await p5.goto(base);
+    await p5.evaluate(() => { window.Rarefied.state.settings.auto = false; });
+    await p5.click('[data-diff="easy"]');
+    await p5.click('#start-ten');
+    await p5.waitForSelector('#answer:not([disabled])');
+    const first = await p5.textContent('#prompt-text');
+    check(!/starts with|ends with|letter|letters|syllable|rhymes|word/i.test(first), `easy gives a plain prompt ("${first}")`);
+    await p5.click('#hint-btn');
+    check((await p5.textContent('#hint')).startsWith('Hint: starts with'), 'hint shows a first letter and length');
+    await p5.click('#skip-btn');
+    await p5.waitForFunction(f => document.querySelector('#prompt-text').textContent !== f, first);
+    check(await p5.textContent('#skip-btn') === 'Skip (1)', 'skip swaps the prompt and counts down');
+    const rare = await p5.evaluate(() => window.Rarefied.sampleAnswer(window.Rarefied.state.run.current, -1));
+    await p5.fill('#answer', rare); await p5.click('#submit');
+    await p5.waitForSelector('#reveal:not([hidden])');
+    check((await p5.textContent('#r-others')).startsWith('Most say:'), 'reveal shows what others said');
+    await p5.click('#quit'); await p5.click('#quit-yes');
+    await p5.click('#open-collection');
+    check((await p5.textContent('#col-stats')).includes('Jackpots found'), 'collection screen opens');
+    await p5.click('#col-back');
+    await p5.click('#start-daily');
+    for (let q = 0; q < 5; q++) {
+      await p5.waitForSelector('#answer:not([disabled])');
+      check(q > 0 || await p5.isHidden('#helpers'), 'daily challenge has no helpers');
+      await p5.fill('#answer', await p5.evaluate(() => window.Rarefied.sampleAnswer(window.Rarefied.state.run.current, 0)));
+      await p5.click('#submit'); await p5.waitForSelector('#reveal:not([hidden])'); await p5.click('#next');
+    }
+    await p5.waitForSelector('#summary:not([hidden])');
+    check((await p5.textContent('#s-mode')).startsWith('Daily challenge'), 'daily challenge ends after 5 prompts');
+    await p5.fill('#lb-name', 'tester'); await p5.click('#lb-submit');
+    await p5.waitForFunction(() => /available|#/.test(document.querySelector('#lb-status').textContent));
+    check(true, 'leaderboard submit answers (here: "' + await p5.textContent('#lb-status') + '")');
+    await p5.click('#to-home');
+    check(await p5.isDisabled('#start-daily'), 'daily is one try per day');
+    check(await p5.isVisible('#title-badge'), 'home shows your title');
+    check(errs5.length === 0, 'no errors in new features' + (errs5.length ? ': ' + errs5.join(' | ') : ''));
+    await c5.close();
+  }
+
   await browser.close(); server.close();
   console.log(fail.length ? `\n${fail.length} check(s) failed` : '\nall checks passed');
   process.exit(fail.length ? 1 : 0);

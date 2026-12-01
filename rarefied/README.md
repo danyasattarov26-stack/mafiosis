@@ -12,12 +12,20 @@ every answer lifts you higher (rarer answers further), from the meadow through t
   [Trystero](https://github.com/dmotz/trystero), loaded from jsDelivr), so there's still no server. Each device
   judges both answers itself, so only typed answers travel. Add `?net=local` to try it in two tabs of one browser.
 
-No AI, no API keys, no server: the game judges every answer itself, from answer lists built into the page.
+- **Daily challenge**: 5 plain prompts picked from the date, the same for everyone, one try per day.
+- **Difficulty**: Easy (plain prompts only), Normal (plus easy letter and rhyme twists), Hard (everything).
+- **Helpers**: 35-second timer, 3 hints per run (first letter + length, that round climbs half as much),
+  2 skips per run, and every reveal shows the usual answers plus rare ones you could have said.
+- **Collection** of every Legendary-or-better answer and jackpot you've found, and a **title** for the
+  highest sky layer you've reached.
+- **Leaderboard** (`api/scores.js`): best altitudes for 10 Questions, Endless and each day's challenge, stored
+  in a private Vercel Blob store (`BLOB_READ_WRITE_TOKEN`). This is the only server code; everything else,
+  judging included, runs in the page with no AI and no keys.
 
 ## How judging works
 
-- **Topic prompts** ("Name an animal", "Name a dog breed that starts with B") come from 94 hand-written answer
-  lists in `build/banks/*.txt`, 14,000+ answers ordered from most to least common. Your answer's position among
+- **Topic prompts** ("Name an animal", "Name a dog breed that starts with B") come from 126 hand-written answer
+  lists in `build/banks/*.txt`, 15,700+ answers ordered from most to least common. Your answer's position among
   the answers that fit the prompt sets its rarity: the top answer is Common, the deep end reaches Godly.
 - **Jackpots** (`build/banks/jackpots.txt`): about 1,200 real but extremely obscure answers (olinguito, pacarana,
   ilama, chess boxing, yubi lakrosse…) with a fixed tier from Ultimate up to 1 in a Billion.
@@ -25,13 +33,14 @@ No AI, no API keys, no server: the game judges every answer itself, from answer 
   real-world word frequencies, so rare words score higher. Rhymes come from the CMU pronouncing dictionary.
 - Typos (1–2 letters), plurals and aliases ("hippo" = "hippopotamus") count. Letter and length rules are
   checked exactly. An answer that isn't on the list is a miss, and the reveal suggests one that would have counted.
-- Every prompt has at least 20 valid answers. There are 5,264 prompts in all.
+- Every prompt has at least 20 valid answers. There are 5,296 prompts in all.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `index.html` | The whole game: vanilla JS + CSS + the generated answer data. No build step needed to run it. |
+| `api/scores.js` | Vercel Function for the leaderboard (Vercel Blob storage). |
 | `build/banks/*.txt` | The answer lists. Edit these to add answers or topics. |
 | `build/build.py` | Rebuilds the answer data inside `index.html` (instructions at the top of the file). |
 | `tests/check.cjs` | Playwright smoke test: `NODE_PATH=$(npm root -g) node tests/check.cjs`. |
