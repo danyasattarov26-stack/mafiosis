@@ -101,7 +101,8 @@ def parse_banks():
 
 # Jackpots: real but extremely obscure answers with a fixed top-tier rarity (see banks/jackpots.txt).
 TIER_RANGE = {'u': (10_001, 100_000), 'x': (100_001, 1_000_000), 's': (1_000_001, 10_000_000),
-              'g': (10_000_001, 1_000_000_000), 'b': (1_000_000_001, 9_000_000_000)}
+              'g': (10_000_001, 1_000_000_000), 'b': (1_000_000_001, 900_000_000_000),
+              't': (1_000_000_000_001, 900_000_000_000_000), 'q': (1_000_000_000_000_001, 9_000_000_000_000_000)}
 def parse_jackpots(banks):
     import hashlib, math
     for line in open(os.path.join(HERE, 'banks', 'jackpots.txt'), encoding='utf-8'):
