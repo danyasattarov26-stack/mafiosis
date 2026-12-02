@@ -2,7 +2,7 @@
 
 DB10's game store and launcher.
 
-- **`site/`** is the website (Vercel project `db10`, https://db10.vercel.app): a store page with every game, the
+- **`site/`** is the website (Vercel project `db10`, https://db10-games.vercel.app): a store page with every game, the
   Windows download, how to play on iPhone/Android, and what's new. `games.json` is the catalog the site and the
   launcher both read. `api/account.js` keeps DB10 accounts and friend lists in a private Vercel Blob store.
   `launcher/latest.yml` tells installed launchers about new versions.
@@ -27,6 +27,6 @@ DB10's game store and launcher.
 
 ## Domain
 
-The site runs on db10.vercel.app. When you buy db10.fun (or another domain), add it to the `db10` project and
+The site runs on db10-games.vercel.app. When you buy db10.fun (or another domain), add it to the `db10` project and
 each game's project (`rarefied.db10.fun`, …), then change `STORE` in `launcher/main.js` and `ui/app.js` and the
 url in `build-win.mjs` / `package.json`.

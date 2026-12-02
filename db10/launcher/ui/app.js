@@ -1,7 +1,7 @@
 /* DB10 Launcher UI: store, library, friends and downloads. Talks to main.js through window.db10 (preload.js). */
 const $ = id => document.getElementById(id);
 const api = window.db10;
-const STORE = 'https://db10.vercel.app/';
+const STORE = 'https://db10-games.vercel.app/';
 let catalog = { games: [] }, lib = { games: {} }, me = null, playing = null, presence = new Map(), selected = null, dl = null;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

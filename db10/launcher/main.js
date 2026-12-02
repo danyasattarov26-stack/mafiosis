@@ -14,7 +14,7 @@ const fs = require('fs');
 const AdmZip = require('adm-zip');
 let autoUpdater = null; try { ({ autoUpdater } = require('electron-updater')); } catch { /* dev runs without it */ }
 
-const STORE = 'https://db10.vercel.app/';
+const STORE = 'https://db10-games.vercel.app/';
 const ACCOUNT_API = STORE + 'api/account';
 app.setAppUserModelId('fun.db10.launcher');
 if (!app.requestSingleInstanceLock()) app.quit();

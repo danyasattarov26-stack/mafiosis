@@ -12,7 +12,7 @@
     "resedit": "^2.0.3"
   },
   "productName": "DB10 Launcher",
-  "homepage": "https://db10.vercel.app/",
+  "homepage": "https://db10-games.vercel.app/",
   "repository": "github:danyasattarov26-stack/mafiosis",
   "dependencies": {
     "adm-zip": "^0.5.16",
@@ -41,7 +41,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://db10.vercel.app/launcher/"
+        "url": "https://db10-games.vercel.app/launcher/"
       }
     ]
   }
