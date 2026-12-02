@@ -16,9 +16,21 @@ need everyone on the same language.
   - *Minecraft*: dig through a blocky world, past ores, the Deep Dark, bedrock and the Nether, down to the End.
   - *Roblox*: climb a giant obby tower, stage by stage, to the winner's room.
   - *GTA*: go from broke to owning the galaxy, in dollars, over a neon city.
+  - *Football*: from the local park to the World Cup final and the Ballon d'Or, counted in fans.
   - *Abyss*: dive through the ocean zones to Challenger Deep, then through the Earth's core.
   - *Time Machine*: travel back through history, past the dinosaurs, to the Big Bang.
   The themed lists are in `build/worlds/*.txt` (fan trivia, not affiliated with Mojang, Roblox or Rockstar).
+- **Side menu** (☰ on the home screen): worlds (with your best layer in each), skins, achievements, leaderboard,
+  settings and how to play.
+- **Boss rounds**: every 5th prompt in 10 Questions and Endless is a hard letter-rule prompt with 45 seconds,
+  worth double. A Rare-or-better answer beats the boss and earns a power-up.
+- **Power-ups** (earned every 3 in a row, up to 3 of each): ❄️ Freeze stops the timer, ×2 doubles one answer,
+  🔁 Second chance gives a wrong answer another try.
+- **Challenge a friend**: after 10 Questions, share a link with your prompts, answers and altitude; your friend
+  plays the same prompts and sees who went further.
+- **Daily streak** (🔥 on the home screen) and **skins** for each world's character (miner, obby runner, car,
+  footballer, submarine, balloon/rocket, time machine), unlocked by reaching layers 3, 6, 9 and 12, plus a golden
+  one for a 7-day streak.
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
 - **Play with friends**: *Party* (everyone gets the same 10 prompts, the rarest answer wins each round,
@@ -36,7 +48,7 @@ need everyone on the same language.
 - **Achievements**: 30 badges (first jackpot, 10 in a row, reaching the Multiverse, winning a party…).
 - **Collection** of every Legendary-or-better answer and jackpot you've found, and a **title** for the
   highest sky layer you've reached.
-- **Leaderboard** (`api/scores.js`): best altitudes for 10 Questions, Endless and each day's challenge, stored
+- **Leaderboard** (`api/scores.js`): best altitudes for 10 Questions, Endless and each day's challenge in every world, stored
   in a private Vercel Blob store (`BLOB_READ_WRITE_TOKEN`). This is the only server code; everything else,
   judging included, runs in the page with no AI and no keys.
 

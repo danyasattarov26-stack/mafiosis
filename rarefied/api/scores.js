@@ -2,14 +2,14 @@
   Rarefied leaderboards (adapted from STANDSTILL's).
     GET  /api/scores?board=ten            → { board, top: [{ name, value }], count }
     POST /api/scores { board, name, value } → { board, top, count, rank, best }
-  Boards: ten, endless, daily-YYYY-MM-DD, each optionally with a world suffix (-mine, -obby, -heist, -abyss, -time). Value = altitude in metres, higher is better; each name keeps its best.
+  Boards: ten, endless, daily-YYYY-MM-DD, each optionally with a world suffix (-mine, -obby, -heist, -football, -abyss, -time); stored under rarefied-v2/ (the v1 boards were retired when the climb was rebalanced). Value = altitude in metres, higher is better; each name keeps its best.
   One private Vercel Blob file per board, written with ETag checks so simultaneous posts can't overwrite each other.
   Without BLOB_READ_WRITE_TOKEN (local dev) scores live in memory.
 */
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 
 const KEEP = 200, SHOW = 10;
-const validBoard = b => typeof b === 'string' && /^(ten|endless|daily-\d{4}-\d{2}-\d{2})(-(mine|obby|heist|abyss|time))?$/.test(b);
+const validBoard = b => typeof b === 'string' && /^(ten|endless|daily-\d{4}-\d{2}-\d{2})(-(mine|obby|heist|football|abyss|time))?$/.test(b);
 const cleanName = n => String(n ?? '').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'ANON';
 const validValue = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e13;
 
@@ -24,12 +24,12 @@ function insert(list, name, value) {
 const memory = new Map();
 const store = process.env.BLOB_READ_WRITE_TOKEN ? {
   async read(board) {
-    const r = await get(`rarefied/${board}.json`, { access: 'private', useCache: false });
+    const r = await get(`rarefied-v2/${board}.json`, { access: 'private', useCache: false });
     if (!r || r.statusCode !== 200) return { list: [], etag: null };
     return { list: JSON.parse(await new Response(r.stream).text()), etag: r.blob.etag };
   },
   async write(board, list, etag) {
-    await put(`rarefied/${board}.json`, JSON.stringify(list), {
+    await put(`rarefied-v2/${board}.json`, JSON.stringify(list), {
       access: 'private', contentType: 'application/json', addRandomSuffix: false,
       allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}),
     });

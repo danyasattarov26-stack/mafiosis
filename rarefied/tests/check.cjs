@@ -238,7 +238,7 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
     await p5.waitForSelector('#toast:not([hidden])');
     check((await p5.textContent('#toast')).includes('First climb'), 'first correct answer unlocks an achievement');
     await p5.click('#quit'); await p5.click('#quit-yes');
-    await p5.click('#open-collection');
+    await p5.click('#open-menu'); await p5.click('#open-collection');
     check((await p5.textContent('#col-stats')).includes('Jackpots found'), 'collection screen opens');
     check(/Achievements · [1-9]/.test(await p5.textContent('#ach-title')), 'achievements list shows unlocked badges');
     await p5.click('#col-back');
