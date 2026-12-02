@@ -33,8 +33,8 @@ header .grow { flex: 1; }
 .launcher-shot img { display: block; width: 100%; }
 h2 { color: #fff; font-weight: 400; letter-spacing: .08em; font-size: 15px; margin: 50px 0 14px; text-transform: uppercase; }
 .games { display: grid; gap: 18px; }
-.game { display: grid; grid-template-columns: 1.3fr 1fr; background: var(--bg2); box-shadow: 0 0 10px rgba(0,0,0,.45); scroll-margin-top: 80px; }
-.game .shot { aspect-ratio: 16/9; background-size: cover; background-position: center; }
+.game { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); background: var(--bg2); box-shadow: 0 0 10px rgba(0,0,0,.45); scroll-margin-top: 80px; }
+.game .shot { min-height: 280px; background-size: cover; background-position: center; }
 .game .info { padding: 18px 20px; display: flex; flex-direction: column; }
 .game h3 { margin: 0; color: #fff; font-size: 24px; font-weight: 400; display: flex; align-items: center; gap: 10px; }
 .game h3 img { width: 34px; height: 34px; border-radius: 6px; }
@@ -53,7 +53,7 @@ h2 { color: #fff; font-weight: 400; letter-spacing: .08em; font-size: 15px; marg
 .changes div { padding: 6px 0; border-bottom: 1px solid #22303f; } .changes div:last-child { border: 0; }
 .changes b { color: var(--blue); font-weight: 400; margin-right: 10px; }
 footer { margin-top: 60px; padding: 26px 0 40px; background: var(--top); color: var(--ink2); font-size: 13px; }
-@media (max-width: 760px) { header nav { display: none; } .game { grid-template-columns: 1fr; } .platforms { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { header nav { display: none; } .game { grid-template-columns: 1fr; } .game .shot { min-height: 0; aspect-ratio: 16/9; } .platforms { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
