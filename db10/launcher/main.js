@@ -107,8 +107,8 @@ function launch(id, mode) {
   w.webContents.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3 && !offline) w.loadFile(path.join(__dirname, 'ui', 'offline.html'), { query: { name: g.name } }); });
   w.webContents.on('before-input-event', (ev, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F11') { w.setFullScreen(!w.isFullScreen()); ev.preventDefault(); }
-    else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) { w.loadURL(home); ev.preventDefault(); }
+    if ((input.key === 'F11' || (input.meta && input.control && input.key.toLowerCase() === 'f'))) { w.setFullScreen(!w.isFullScreen()); ev.preventDefault(); }
+    else if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) { w.loadURL(home); ev.preventDefault(); }
     else if (input.control && (input.key === '=' || input.key === '+')) { w.webContents.setZoomFactor(Math.min(3, w.webContents.getZoomFactor() + 0.1)); ev.preventDefault(); }
     else if (input.control && input.key === '-') { w.webContents.setZoomFactor(Math.max(0.5, w.webContents.getZoomFactor() - 0.1)); ev.preventDefault(); }
     else if (input.control && input.key === '0') { w.webContents.setZoomFactor(1); ev.preventDefault(); }
@@ -150,7 +150,7 @@ function createMain() {
     autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   mainWin.once('ready-to-show', () => mainWin.show());
   mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   mainWin.loadURL('db10://launcher/index.html');
@@ -172,7 +172,7 @@ ipcMain.handle('restartToUpdate', () => { if (autoUpdater) autoUpdater.quitAndIn
 app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
 app.whenReady().then(async () => {
   loadLib(); await loadCatalog(); serve(); createMain();
-  if (autoUpdater && app.isPackaged) {
+  if (autoUpdater && app.isPackaged && process.platform !== 'darwin') {
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-available', i => push('update', { state: 'downloading', version: i.version }));
     autoUpdater.on('update-downloaded', i => push('update', { state: 'ready', version: i.version }));

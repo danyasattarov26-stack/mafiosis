@@ -6,7 +6,8 @@
   "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe",
   "notes": [
    "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
-  ]
+  ],
+  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.0.0-mac-arm64.tar.xz"
  },
  "games": [
   {
