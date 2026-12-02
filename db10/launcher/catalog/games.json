@@ -2,13 +2,14 @@
  "store": "DB10",
  "updated": "2026-12-02",
  "launcher": {
-  "version": "1.1.0",
-  "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.1.0.exe",
+  "version": "1.2.0",
+  "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.2.0.exe",
   "notes": [
+   "New look, plus a Community tab: press F12 in any game to take a screenshot and share it, like and browse posts.",
    "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
    "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
   ],
-  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.1.0-mac-arm64.tar.xz"
+  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.2.0-mac-arm64.tar.xz"
  },
  "games": [
   {
