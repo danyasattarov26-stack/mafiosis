@@ -7,7 +7,7 @@ DB10's game store and launcher.
   launcher both read. `api/account.js` keeps DB10 accounts and friend lists in a private Vercel Blob store.
   `launcher/latest.yml` tells installed launchers about new versions.
 - **`launcher/`** is the DB10 Launcher (Electron, Windows), styled like Steam: STORE, LIBRARY and FRIENDS.
-  - *Install* downloads a game's zip from the GitHub release and unpacks it; *Play* runs that offline copy from
+  - *Install* downloads a game's zip from the site and unpacks it; *Play* runs that offline copy from
     `db10://<game>/` (its `/api/` calls go to the game's website), *Play online* opens the website in the window.
   - Play time, last played, installed versions and mods are kept in `library.json` in the app-data folder.
   - Mods: games with `mods` in the catalog get a Mods tab; enabled mods are written into the game's own storage
@@ -17,13 +17,13 @@ DB10's game store and launcher.
 
 ## Releasing
 
-1. Build the games (`npm run build` in each game folder) and zip each `dist/` as `<id>-<version>.zip`.
+1. Build the games (`npm run build` in each game folder) and zip each `dist/` as `site/downloads/<id>-<version>.zip`.
 2. Update `site/games.json` (version, zip URL, size, news) and copy it to `launcher/catalog/`.
 3. In `launcher/`: raise `version` in package.json, then `node build-win.mjs` (no Wine needed: it stamps the icon
    with resedit and compiles `installer.nsi` with makensis). It writes `dist/DB10-Launcher-Setup-<v>.exe` and
    `dist/latest.yml`.
-4. Create the GitHub release `db10-v<version>` with the installer and the game zips, copy `latest.yml` to
-   `site/launcher/`, and deploy the site.
+4. Copy the installer to `site/downloads/` and `latest.yml` to `site/launcher/`, commit and deploy the site.
+   (Downloads are served by the site itself; GitHub releases can't be created from Claude's sessions.)
 
 ## Domain
 

@@ -3,7 +3,7 @@
  "updated": "2026-12-02",
  "launcher": {
   "version": "1.0.0",
-  "windows": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/DB10-Launcher-Setup-1.0.0.exe",
+  "windows": "https://db10.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe",
   "notes": [
    "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
   ]
@@ -48,7 +48,7 @@
     }
    ],
    "version": "2026.12.2",
-   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/rarefied-2026.12.2.zip",
+   "zip": "https://db10.vercel.app/downloads/rarefied-2026.12.2.zip",
    "size": 3436225,
    "icon": "img/rarefied-icon.png",
    "image": "img/rarefied.jpg",
@@ -77,7 +77,7 @@
     }
    ],
    "version": "2026.12.2",
-   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/standstill-2026.12.2.zip",
+   "zip": "https://db10.vercel.app/downloads/standstill-2026.12.2.zip",
    "size": 643236,
    "icon": "img/standstill-icon.png",
    "image": "img/standstill.jpg",
@@ -146,7 +146,7 @@
     }
    ],
    "version": "2026.12.2",
-   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/make-your-earth-2026.12.2.zip",
+   "zip": "https://db10.vercel.app/downloads/make-your-earth-2026.12.2.zip",
    "size": 10706366,
    "icon": "img/make-your-earth-icon.png",
    "image": "img/make-your-earth.jpg",
@@ -175,7 +175,7 @@
     }
    ],
    "version": "2026.12.2",
-   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/game-store-together-2026.12.2.zip",
+   "zip": "https://db10.vercel.app/downloads/game-store-together-2026.12.2.zip",
    "size": 4229471,
    "icon": "img/game-store-together-icon.png",
    "image": "img/game-store-together.jpg",
@@ -204,7 +204,7 @@
     }
    ],
    "version": "2026.12.2",
-   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/crumple-zone-2026.12.2.zip",
+   "zip": "https://db10.vercel.app/downloads/crumple-zone-2026.12.2.zip",
    "size": 241770,
    "icon": "img/crumple-zone-icon.png",
    "image": "img/crumple-zone.jpg",
@@ -233,7 +233,7 @@
     }
    ],
    "version": "2026.12.2",
-   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/train-track-builder-2026.12.2.zip",
+   "zip": "https://db10.vercel.app/downloads/train-track-builder-2026.12.2.zip",
    "size": 359761,
    "icon": "img/train-track-builder-icon.png",
    "image": "img/train-track-builder.jpg",

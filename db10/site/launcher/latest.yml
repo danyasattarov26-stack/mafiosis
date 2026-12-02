@@ -1,8 +1,8 @@
 version: 1.0.0
 files:
-  - url: https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/DB10-Launcher-Setup-1.0.0.exe
-    sha512: 3tCXHSVPxbscCTbCb2Y3KtscNEQsjOeWavi8tws5lHWhVGezHqJuhh5msKu/l6S8c5i06e6sKVLN/BpEu8YLaw==
-    size: 84822228
-path: https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/DB10-Launcher-Setup-1.0.0.exe
-sha512: 3tCXHSVPxbscCTbCb2Y3KtscNEQsjOeWavi8tws5lHWhVGezHqJuhh5msKu/l6S8c5i06e6sKVLN/BpEu8YLaw==
-releaseDate: '2026-12-02T18:27:30.370Z'
+  - url: https://db10.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe
+    sha512: gQZNMvfZUCsy2hLIgZ70xESNn5Pj/WAVuDlQhsCekTlOrVNmpjEUc9SXZWGKmLqaCMQ6wQvoNShR2Qqy0KVvGw==
+    size: 84838813
+path: https://db10.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe
+sha512: gQZNMvfZUCsy2hLIgZ70xESNn5Pj/WAVuDlQhsCekTlOrVNmpjEUc9SXZWGKmLqaCMQ6wQvoNShR2Qqy0KVvGw==
+releaseDate: '2026-12-02T18:31:50.540Z'
