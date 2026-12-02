@@ -631,6 +631,7 @@ body.reduce-motion .drawer { transition: none; }
   <div class="card">
     <h2 id="settings-title">Settings</h2>
     <div class="setting"><span>Sound<small>Chimes, louder for rarer tiers</small></span><button class="switch" role="switch" data-key="sound" aria-label="Sound"></button></div>
+    <div class="setting"><span>Background sounds<small>Music and ambience for each world</small></span><button class="switch" role="switch" data-key="music" aria-label="Background sounds"></button></div>
     <div class="setting"><span>Reduced motion<small>Fades instead of shakes and bursts</small></span><button class="switch" role="switch" data-key="reduced" aria-label="Reduced motion"></button></div>
     <div class="setting"><span>Auto-advance<small>Next prompt after 4 seconds</small></span><button class="switch" role="switch" data-key="auto" aria-label="Auto-advance"></button></div>
     <div class="setting"><span>Language / Язык<small>Reloads the game</small></span><div class="seg" style="width:140px;flex:0 0 140px" role="group" aria-label="Language"><button id="lang-en">EN</button><button id="lang-ru">RU</button></div></div>
@@ -1303,19 +1304,20 @@ function tone(freq, start, dur, gain, type = 'sine') {
 }
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1568, 1760, 2093];
 function chime(ti) {
+  if (typeof sfxChime === 'function' && sfxChime(ti)) return;
   const notes = 2 + Math.floor(ti * 0.75), vol = Math.min(0.06 + ti * 0.03, 0.42);
   for (let k = 0; k < notes; k++) tone(SCALE[Math.min(k + Math.floor(ti / 3), SCALE.length - 1)], k * 0.085, 0.6 + ti * 0.05, vol * (k === notes - 1 ? 1 : 0.7), ti >= 6 ? 'triangle' : 'sine');
   if (ti >= 9) tone(130.8, 0, 1.6, vol * 0.6, 'sawtooth');
   if (ti >= 11) for (let k = 0; k < 8 + (ti - 11) * 2; k++) tone(SCALE[Math.min(k + 2, SCALE.length - 1)], 0.7 + k * 0.07, 1.2, 0.18, 'triangle');
 }
-function missSound() { tone(330, 0, 0.25, 0.08, 'triangle'); tone(247, 0.14, 0.4, 0.08, 'triangle'); }
-function tick() { tone(1400, 0, 0.05, 0.03, 'square'); }
+function missSound() { if (typeof play === 'function' && play('miss', 0.55)) return; tone(330, 0, 0.25, 0.08, 'triangle'); tone(247, 0.14, 0.4, 0.08, 'triangle'); }
+function tick() { if (typeof play === 'function' && play('tick', 0.5)) return; tone(1400, 0, 0.05, 0.03, 'square'); }
 
 /* =====================================================================
    STATE
    ===================================================================== */
 const state = {
-  settings: Object.assign({ sound: true, reduced: false, auto: true, diff: 'normal', name: '' }, store.get('settings', {})),
+  settings: Object.assign({ sound: true, music: true, reduced: false, auto: true, diff: 'normal', name: '' }, store.get('settings', {})),
   collection: store.get('collection', {}),
   seen: new Set(store.get('seen', [])),
   lastTopic: store.get('lastTopic', null),
@@ -1412,6 +1414,7 @@ function renderTopbar() {
 }
 function setAltitudeDisplay(m) {
   const layer = renderSky(m);
+  const li = layerIndexAt(m / 1000); if (li > lastLayerSeen && m > 0) play('whoosh', 0.45); lastLayerSeen = li;
   $('alt-now').textContent = fmtAlt(m);
   $('layer-now').textContent = layer;
 }
@@ -1459,6 +1462,7 @@ async function nextQuestion() {
   if (run.mode === 'daily') $('counter').textContent = `Daily ${run.items.length + 1}/${DAILY_COUNT}`;
   updateHelpers();
   document.querySelector('.prompt-card').classList.toggle('boss', bossNow);
+  if (bossNow) play('boss', 0.6);
   $('prompt-topic').textContent = bossNow ? `${bossName()} · ${tx('double climb', 'двойной подъём')}` : p.topic;
   $('prompt-text').textContent = p.text;
   $('reveal').hidden = true; $('judging').hidden = true;
@@ -1552,6 +1556,7 @@ function finishRound({ answer, verdict, timedOut }) {
   const rc = $('r-combo');
   rc.textContent = mult > 1 ? `Combo ×${mult} · ${run.combo} in a row` : (!valid && prevMult > 1 ? 'Combo lost' : run.combo >= 2 ? `${run.combo} in a row. ×1.1 at 3` : '');
   rc.classList.toggle('hot', mult > prevMult);
+  if (mult > prevMult) play('coin', 0.5, 0.35);
   const notes = [];
   if (boss) notes.push(valid && ti >= 2 ? tx(`${bossName()} beaten! ×2`, `${bossName()} побеждён! ×2`) : valid ? tx('Boss round ×2', 'Босс-раунд ×2') : tx(`${bossName()} wins this time`, `${bossName()} в этот раз сильнее`));
   if (valid && run.dbl) notes.push(tx('×2 power-up!', 'Двойной ×2!'));
@@ -1559,6 +1564,7 @@ function finishRound({ answer, verdict, timedOut }) {
     const got = [];
     if (valid && run.combo % 3 === 0) got.push(earnPower(run));
     if (boss && valid && ti >= 2) got.push(earnPower(run));
+    if (got.some(Boolean)) play('power', 0.6, 0.5);
     for (const k of got.filter(Boolean)) notes.push(tx(`New power-up: ${POWERS[k].icon} ${POWERS[k].name[0]}`, `Новая сила: ${POWERS[k].icon} ${POWERS[k].name[1]}`));
   }
   if (notes.length) { rc.textContent = [rc.textContent, ...notes].filter(Boolean).join(' · '); rc.classList.add('hot'); }
@@ -1732,7 +1738,7 @@ function openSettings() {
   $('reset-confirm').hidden = true;
   $('settings').hidden = false;
 }
-document.querySelectorAll('.switch').forEach(s => s.addEventListener('click', () => { state.settings[s.dataset.key] = !state.settings[s.dataset.key]; applySettings(); if (s.dataset.key === 'sound' && state.settings.sound) chime(1); }));
+document.querySelectorAll('.switch').forEach(s => s.addEventListener('click', () => { state.settings[s.dataset.key] = !state.settings[s.dataset.key]; applySettings(); loadSounds(); ambUpdate(); if (s.dataset.key === 'sound' && state.settings.sound) chime(1); }));
 $('open-settings').onclick = openSettings;
 $('close-settings').onclick = () => { $('settings').hidden = true; };
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').hidden = true; });
@@ -2362,7 +2368,7 @@ function nextToast() {
   const t = $('toast'), msg = toastQueue.shift();
   if (!msg) { t.hidden = true; toastTimer = 0; return; }
   t.textContent = msg; t.hidden = false;
-  tone(1568, 0, 0.25, 0.08, 'triangle'); tone(2093, 0.12, 0.35, 0.08, 'triangle');
+  if (!play('achieve', 0.55)) { tone(1568, 0, 0.25, 0.08, 'triangle'); tone(2093, 0.12, 0.35, 0.08, 'triangle'); }
   toastTimer = setTimeout(nextToast, 2600);
 }
 function achAnswer(v, ti, combo) {
@@ -2952,6 +2958,7 @@ window.Rarefied = { selfTest, judgeAnswer, sampleAnswer, tierIndexFor, normalize
    RUSSIAN INTERFACE: exact strings and patterns, applied to every text node as it appears.
    ===================================================================== */
 const RU_EXACT = {
+  'Background sounds': 'Фоновые звуки', 'Music and ambience for each world': 'Музыка и атмосфера каждого мира',
   'Worlds': 'Миры', 'Your stuff': 'Ваше', 'Skins': 'Скины', 'Menu': 'Меню', 'Close menu': 'Закрыть меню', 'Not now': 'Не сейчас', 'Accept': 'Принять',
   'World': 'Мир', 'Achievements': 'Достижения',
   'Name the answer nobody else thinks of. The rarer it is, the higher you climb.': 'Назовите ответ, до которого никто не додумается. Чем он реже, тем выше подъём.',
@@ -3269,7 +3276,7 @@ function usePower(k) {
   if (k === 'freeze') { if (r.frozen) return; r.frozen = true; cancelAnimationFrame(timerRAF); $('timer').classList.add('frozen'); $('timer-num').textContent = '❄️'; }
   if (k === 'double') { if (r.dbl) return; r.dbl = true; }
   if (k === 'retry') { if (r.retryArmed) return; r.retryArmed = true; }
-  r.power[k]--; updatePowers(); $('answer').focus({ preventScroll: true });
+  r.power[k]--; play(k === 'freeze' ? 'freeze' : 'coin', 0.6); updatePowers(); $('answer').focus({ preventScroll: true });
 }
 for (const k of Object.keys(POWERS)) $('pw-' + k).onclick = () => usePower(k);
 
@@ -3344,6 +3351,55 @@ $('open-leaders').onclick = renderLeaders;
 
 // How to play lives in the side menu now
 $('howto-box').append($('howto-src').content.cloneNode(true));
+/* =====================================================================
+   SOUNDS: real recordings from Freesound (CC0, see sounds/CREDITS.md), loaded after the first tap.
+   Effects follow the Sound switch; each world's background loop follows the Background sounds switch.
+   The synthesized chimes above stay as a fallback until the files have loaded.
+   ===================================================================== */
+const SFX = {}, AMB = {};
+let sfxBus = null, ambBus = null, soundsLoading = false;
+function audioCtx() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); return audio; } catch { return null; } }
+function loadSound(name) {
+  const a = audioCtx(); if (!a) return Promise.resolve(null);
+  return fetch(`sounds/${name}.mp3`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+    .then(b => new Promise((ok, no) => a.decodeAudioData(b, ok, no))).catch(() => null);
+}
+function loadSounds() {
+  if (soundsLoading) return; soundsLoading = true;
+  const a = audioCtx(); if (!a) return;
+  sfxBus = a.createGain(); sfxBus.connect(a.destination);
+  ambBus = a.createGain(); ambBus.gain.value = 0; ambBus.connect(a.destination);
+  const fx = ['correct', 'rare', 'jackpot', 'miss', 'tick', 'click', 'boss', 'power', 'freeze', 'achieve', 'whoosh', 'coin', 'w_' + WORLD];
+  for (const n of fx) loadSound(n).then(b => { if (b) SFX[n] = b; });
+  const loops = WORLD === 'sky' ? ['a_sky', 'a_space'] : ['a_' + WORLD];
+  for (const n of loops) loadSound(n).then(b => { if (!b) return; const s = a.createBufferSource(), g = a.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(ambBus); s.start(); AMB[n] = g; ambUpdate(); });
+}
+function play(name, vol = 1, delay = 0) {
+  if (!state.settings.sound || !SFX[name] || !sfxBus) return false;
+  const a = audio; if (a.state === 'suspended') a.resume();
+  const s = a.createBufferSource(), g = a.createGain(); s.buffer = SFX[name]; g.gain.value = vol;
+  s.connect(g).connect(sfxBus); s.start(a.currentTime + delay); return true;
+}
+function sfxChime(ti) { // a valid answer: the tier's sound plus a little sound from the world
+  const ok = play(ti >= 7 ? 'jackpot' : ti >= 3 ? 'rare' : 'correct', ti >= 7 ? 0.8 : 0.7);
+  if (ok) play('w_' + WORLD, 0.45, 0.12);
+  return ok && ti < 9; // the biggest tiers also get the old sparkle on top
+}
+function ambUpdate() {
+  if (!ambBus) return;
+  const on = state.settings.music && !document.hidden, t = audio.currentTime;
+  ambBus.gain.setTargetAtTime(on ? (WORLD === 'obby' ? 0.22 : 0.4) : 0, t, 0.6);
+  const x = climbAt(ambientM);
+  if (AMB.a_sky) AMB.a_sky.gain.setTargetAtTime(1 - smooth(3.4, 4.6, x), t, 0.8);
+  if (AMB.a_space) AMB.a_space.gain.setTargetAtTime(smooth(3.4, 4.6, x), t, 0.8);
+  const own = AMB['a_' + WORLD]; if (own && WORLD !== 'sky') own.gain.setTargetAtTime(1, t, 0.8);
+}
+setInterval(ambUpdate, 500);
+document.addEventListener('visibilitychange', ambUpdate);
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { loadSounds(); if (audio && audio.state === 'suspended') audio.resume(); }, { passive: true }));
+document.addEventListener('click', e => { if (e.target.closest('.btn, .world-item, .drawer-item, .pw, .seg button, .switch, .skin, .worlds button, .world-chip, .icon-btn')) play('click', 0.35); });
+let lastLayerSeen = 0;
+
 /* ---------- boot ---------- */
 applySettings();
 renderHome();

@@ -31,6 +31,11 @@ need everyone on the same language.
 - **Daily streak** (🔥 on the home screen) and **skins** for each world's character (miner, obby runner, car,
   footballer, submarine, balloon/rocket, time machine), unlocked by reaching layers 3, 6, 9 and 12, plus a golden
   one for a 7-day streak.
+- **Sounds**: 27 public-domain (CC0) recordings from [Freesound](https://freesound.org) in `sounds/` (credits in
+  `sounds/CREDITS.md`): answer chimes by tier, a buzzer, boss gong, power-ups, achievements, a whoosh for each new
+  layer, a sound for each world (pickaxe, boing, cash register, whistle, bubbles, bells), and a background loop per
+  world (birds and wind turning into a space drone in Sky, cave drips, 8-bit music, city, crowd, underwater, a ticking
+  clock). Settings has separate switches for effects and background sounds. They load after the first tap.
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
 - **Play with friends**: *Party* (everyone gets the same 10 prompts, the rarest answer wins each round,
@@ -70,6 +75,7 @@ need everyone on the same language.
 | File | What it is |
 |---|---|
 | `index.html` | The whole game: vanilla JS + CSS + the generated answer data. No build step needed to run it. |
+| `sounds/` | The sound files and their credits. |
 | `api/scores.js` | Vercel Function for the leaderboard (Vercel Blob storage). |
 | `build/banks/*.txt` | The answer lists. Edit these to add answers or topics. |
 | `build/worlds/*.txt` | The themed worlds' lists (same format, plus Russian prompt text and `!` jackpot lines). |
