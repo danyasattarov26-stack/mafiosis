@@ -73,6 +73,10 @@ function serve() {
       if (!file.startsWith(root) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
       return net.fetch(require('url').pathToFileURL(file).href);
     }
+    if (u.host === 'shots') { // screenshots taken with F12
+      const f = path.join(SHOTS(), path.basename(decodeURIComponent(u.pathname)));
+      return fs.existsSync(f) ? net.fetch(require('url').pathToFileURL(f).href) : new Response('Not found', { status: 404 });
+    }
     const g = gameOf(u.host);
     if (!g) return new Response('Unknown game', { status: 404 });
     if (u.pathname.startsWith('/api/')) {
@@ -109,6 +113,7 @@ async function launch(id, mode) {
   w.webContents.on('before-input-event', (ev, input) => {
     if (input.type !== 'keyDown') return;
     if ((input.key === 'F11' || (input.meta && input.control && input.key.toLowerCase() === 'f'))) { w.setFullScreen(!w.isFullScreen()); ev.preventDefault(); }
+    else if (input.key === 'F12') { ev.preventDefault(); takeShot(w, g); }
     else if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) { w.loadURL(home); ev.preventDefault(); }
     else if (input.control && (input.key === '=' || input.key === '+')) { w.webContents.setZoomFactor(Math.min(3, w.webContents.getZoomFactor() + 0.1)); ev.preventDefault(); }
     else if (input.control && input.key === '-') { w.webContents.setZoomFactor(Math.max(0.5, w.webContents.getZoomFactor() - 0.1)); ev.preventDefault(); }
@@ -149,6 +154,18 @@ async function apiGet(params) {
 /* ----- cloud saves: a game's storage is saved to the DB10 account when its window closes, and restored on
    another PC when the cloud copy is newer than what this PC last synced ----- */
 const pendingSave = new Map();
+/* ----- screenshots: F12 in a game window saves a PNG that can be shared in the Community tab ----- */
+const SHOTS = () => path.join(DATA(), 'screenshots');
+async function takeShot(w, g) {
+  try {
+    const im = await w.webContents.capturePage(); fs.mkdirSync(SHOTS(), { recursive: true });
+    const file = `${g.id}_${Date.now()}.png`; fs.writeFileSync(path.join(SHOTS(), file), im.toPNG());
+    push('shot', { id: g.id, file });
+  } catch { /* nothing to capture */ }
+}
+function listShots() {
+  try { return fs.readdirSync(SHOTS()).filter(f => /^[a-z0-9-]+_\d+\.png$/.test(f)).map(f => ({ file: f, game: f.split('_')[0], at: +f.split('_')[1].slice(0, -4) })).sort((a, b) => b.at - a.at).slice(0, 30); } catch { return []; }
+}
 async function fetchCloudSave(id) {
   if (!readToken()) return null;
   try { const r = await apiGet({ op: 'save', game: id }); const s = r && r.save; if (s && s.device !== lib.device && s.at > (entry(id).syncedAt || 0)) return s; } catch { /* offline */ }
@@ -183,6 +200,9 @@ function createMain() {
 
 ipcMain.on('db10-save', (ev, id) => { ev.returnValue = pendingSave.get(id) || null; pendingSave.delete(id); });
 ipcMain.handle('setFlag', (_e, f) => { if (['reviewed'].includes(f)) { lib[f] = true; saveLib(); } });
+ipcMain.handle('shots', () => listShots());
+ipcMain.handle('shotData', (_e, f) => { const p = path.join(SHOTS(), path.basename(String(f))); return fs.existsSync(p) ? 'data:image/png;base64,' + fs.readFileSync(p).toString('base64') : null; });
+ipcMain.handle('openShots', () => { fs.mkdirSync(SHOTS(), { recursive: true }); shell.openPath(SHOTS()); });
 ipcMain.handle('apiGet', (_e, params) => apiGet(params));
 ipcMain.handle('catalog', () => loadCatalog());
 ipcMain.handle('library', () => lib);

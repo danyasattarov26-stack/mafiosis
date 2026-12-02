@@ -22,6 +22,7 @@ function tab(name) {
   if (name === 'library') renderLibrary();
   if (name === 'friends') renderFriends();
   if (name === 'profile') renderProfile();
+  if (name === 'community') renderCommunity();
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 $('account-btn').onclick = () => tab('friends');
@@ -151,7 +152,7 @@ function renderGame() {
       pane.append(row);
     }
   }
-  if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
+  if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>F12</kbd><span>Screenshot (share it in Community)</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
   if (subtab === 'manage') {
     pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}<button class="btn dark" data-act="browser">Open in your browser</button></div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
     wireActions(pane, g);
@@ -257,6 +258,7 @@ const BADGES = [
   ['critic', '📝', 'Critic', 'Review a game', L => !!L.reviewed],
   ['modder', '🧩', 'Modder', 'Switch on a mod', L => Object.values(L.games).some(e => (e.mods || []).length)],
   ['cloud', '☁️', 'In the cloud', 'Sync a cloud save', L => Object.values(L.games).some(e => e.syncedAt)],
+  ['shutter', '📸', 'Shutterbug', 'Share a post in Community', () => { try { return !!localStorage.getItem('db10-posted'); } catch { return false; } }],
 ];
 const played = L => Object.values(L.games).filter(e => e.lastPlayed).length;
 const total = L => Object.values(L.games).reduce((t, e) => t + (e.playSeconds || 0), 0);
@@ -276,6 +278,69 @@ function checkNewBadges(got = BADGES.filter(b => b[4](lib))) {
   try { localStorage.setItem('db10-badges', JSON.stringify(got.map(b => b[0]))); } catch { /* fine */ }
 }
 
+/* ----- community: screenshots and posts from DB10 players ----- */
+const API_IMG = id => `${STORE}api/account?op=img&id=${id}`;
+let feedGame = '', composing = null; // composing = { image, w, h } while writing a post
+const gameName = id => (catalog.games.find(g => g.id === id) || {}).name || '';
+function timeAgo(t) { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; }
+function shrink(src, max = 1600) { // → a JPEG data: URL no wider/taller than max
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); ok({ image: c.toDataURL('image/jpeg', 0.86), w: c.width, h: c.height }); }; i.onerror = no; i.src = src; });
+}
+async function renderCommunity() {
+  const v = $('community-view'), games = catalog.games.filter(g => !g.comingSoon);
+  const opts = sel => `<option value="">All games</option>${games.map(g => `<option value="${g.id}" ${g.id === sel ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`;
+  v.innerHTML = `<div class="comm-head"><div><h2>Community</h2><p class="muted">Screenshots, high scores and builds from DB10 players. Press <kbd>F12</kbd> in any game to take a screenshot.</p></div>
+    <select id="feed-game">${opts(feedGame)}</select><button class="btn install small" id="share-btn">＋ Share</button></div>
+    <div id="composer"></div><div class="feed" id="feed"><p class="muted">Loading…</p></div>`;
+  $('feed-game').onchange = e => { feedGame = e.target.value; loadFeed(); };
+  $('share-btn').onclick = () => openComposer();
+  if (composing) openComposer();
+  loadFeed();
+}
+async function openComposer() {
+  const c = $('composer');
+  if (!me) { c.innerHTML = `<div class="panel">Sign in on the FRIENDS tab to post. <button class="btn" id="go-signin">Sign in</button></div>`; $('go-signin').onclick = () => tab('friends'); return; }
+  composing = composing || {};
+  const shots = await api.shots(), games = catalog.games.filter(g => !g.comingSoon);
+  c.innerHTML = `<div class="panel composer"><h3>Share with the community</h3>
+    <div class="pick">${shots.length ? shots.map(s => `<img src="db10://shots/${s.file}" data-f="${s.file}" data-g="${s.game}" title="${esc(gameName(s.game))} · ${ago(s.at)}">`).join('') : '<span class="muted">No screenshots yet: press F12 while playing.</span>'}
+      <label class="btn dark small">Choose a file…<input type="file" accept="image/png,image/jpeg,image/webp" hidden id="pick-file"></label><button class="btn dark small" id="open-shots">Screenshots folder</button></div>
+    <div class="preview" id="preview">${composing.image ? `<img src="${composing.image}">` : ''}</div>
+    <textarea class="rev" id="post-text" maxlength="500" placeholder="Say something about it…">${esc(composing.text || '')}</textarea>
+    <div class="addrow"><select id="post-game"><option value="">No game</option>${games.map(g => `<option value="${g.id}" ${g.id === composing.game ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select><span class="spacer"></span><button class="btn dark" id="post-cancel">Cancel</button><button class="btn play small" id="post-go">Post</button></div><p class="err" id="post-err"></p></div>`;
+  const setImg = async (src, game) => { try { Object.assign(composing, await shrink(src)); if (game) { composing.game = game; $('post-game').value = game; } $('preview').innerHTML = `<img src="${composing.image}"><button class="x" title="Remove">✕</button>`; $('preview').querySelector('.x').onclick = () => { delete composing.image; $('preview').innerHTML = ''; }; } catch { $('post-err').textContent = "That picture couldn't be opened."; } };
+  if (composing.image) setImg(composing.image);
+  c.querySelectorAll('.pick img').forEach(i => { i.onclick = async () => { c.querySelectorAll('.pick img').forEach(x => x.classList.toggle('on', x === i)); setImg(await api.shotData(i.dataset.f), i.dataset.g); }; });
+  $('pick-file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setImg(r.result); r.readAsDataURL(f); };
+  $('open-shots').onclick = () => api.openShots();
+  $('post-text').oninput = e => { composing.text = e.target.value; };
+  $('post-game').onchange = e => { composing.game = e.target.value; };
+  $('post-cancel').onclick = () => { composing = null; c.innerHTML = ''; };
+  $('post-go').onclick = async () => {
+    const b = $('post-go'); b.disabled = true; $('post-err').textContent = '';
+    try { await api.account('post', { text: $('post-text').value, game: $('post-game').value, image: composing.image, w: composing.w, h: composing.h }); composing = null; c.innerHTML = ''; toast('Posted to the community'); try { localStorage.setItem('db10-posted', '1'); } catch { /* fine */ } checkNewBadges(); loadFeed(); }
+    catch (e) { $('post-err').textContent = e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, ''); b.disabled = false; }
+  };
+  c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function loadFeed() {
+  const f = $('feed'); if (!f) return;
+  const r = await api.apiGet(feedGame ? { op: 'feed', game: feedGame } : { op: 'feed' });
+  if (!r || r.error) { f.innerHTML = `<p class="muted">${esc((r && r.error) || 'The community is unavailable right now.')}</p>`; return; }
+  if (!r.posts.length) { f.innerHTML = `<div class="empty"><div class="big">📸</div><b>Nothing here yet</b><p class="muted">Be the first: press F12 in a game, then Share.</p></div>`; return; }
+  f.innerHTML = r.posts.map(p => `<article class="post" data-id="${p.id}">${p.img ? `<img class="pic" loading="lazy" src="${API_IMG(p.id)}" ${p.w ? `style="aspect-ratio:${p.w}/${p.h}"` : ''} alt="">` : ''}
+    <div class="pbody">${p.text ? `<p>${esc(p.text)}</p>` : ''}<div class="pmeta"><span class="avatar sm">${esc(p.name[0].toUpperCase())}</span><b>${esc(p.name)}</b>${p.game && gameName(p.game) ? `<span class="tag" data-g="${p.game}">${esc(gameName(p.game))}</span>` : ''}<small>${timeAgo(p.at)}</small><span class="spacer"></span>
+    ${me && p.name.toLowerCase() === me.name.toLowerCase() ? '<button class="ico del" title="Delete">🗑</button>' : ''}<button class="ico like ${p.liked ? 'on' : ''}">♥ <span>${p.likes}</span></button></div></div></article>`).join('');
+  f.querySelectorAll('.post').forEach(el => {
+    const id = el.dataset.id, pic = el.querySelector('.pic');
+    if (pic) pic.onclick = () => lightbox(pic.src);
+    const t = el.querySelector('.tag'); if (t) t.onclick = () => { feedGame = t.dataset.g; $('feed-game').value = feedGame; loadFeed(); };
+    el.querySelector('.like').onclick = async () => { if (!me) { toast('Sign in on the FRIENDS tab to like posts'); return; } try { const r2 = await api.account('like', { id }); el.querySelector('.like').classList.toggle('on', r2.post.liked); el.querySelector('.like span').textContent = r2.post.likes; } catch (e) { toast(e.message); } };
+    const d = el.querySelector('.del'); if (d) d.onclick = async () => { if (!confirm('Delete this post?')) return; try { await api.account('delpost', { id }); el.remove(); } catch (e) { toast(e.message); } };
+  });
+}
+function lightbox(src) { const l = document.createElement('div'); l.className = 'lightbox'; l.innerHTML = `<img src="${src}">`; l.onclick = () => l.remove(); document.body.append(l); }
+
 /* ----- events from main.js ----- */
 function refresh() {
   if (document.querySelector('#library.on')) renderGame();
@@ -290,6 +355,7 @@ api.on('progress', p => {
   refresh();
 });
 api.on('cloud', c => { const g = catalog.games.find(x => x.id === c.id); if (g) toast(c.restored ? `☁️ Loaded your cloud save for ${g.name}` : `☁️ ${g.name} progress saved to the cloud`); });
+api.on('shot', s => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Share'; b.onclick = async () => { $('toast').hidden = true; composing = { game: s.id }; Object.assign(composing, await shrink(await api.shotData(s.file))); tab('community'); }; toast(`📸 Screenshot saved (${gameName(s.id)})`, b, 6000); });
 api.on('playing', p => { playing = p; beat(); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 

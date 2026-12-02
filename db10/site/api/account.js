@@ -8,6 +8,10 @@
     POST /api/account { op: 'review', game, up, text } (Bearer)        → { up, down, list }
     GET  /api/account?op=save&game=…       (Bearer)                    → { save: { data, at, device } | null }
     POST /api/account { op: 'save', game, data, device } (Bearer)      → { at }
+    GET  /api/account?op=feed[&game=…]                                 → { posts }   (community, newest first)
+    GET  /api/account?op=img&id=…                                      → the post's picture
+    POST /api/account { op: 'post', text, game?, image? (data: URL) } (Bearer) → { post }
+    POST /api/account { op: 'like' | 'delpost', id }  (Bearer)        → { post } | { ok }
   One private Vercel Blob file per account (db10/users/<name>.json), written with ETag checks.
   Passwords are stored as scrypt hashes, sign-in tokens as SHA-256 hashes. Online status doesn't touch the
   server: launchers announce it to friends peer-to-peer (Nostr relays), so the store is only used for accounts.
@@ -62,6 +66,27 @@ async function writeJson(p, v, etag) {
   await put(p, JSON.stringify(v), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
 }
 const GAME = /^[a-z0-9-]{2,40}$/;
+const POST_ID = /^[a-z0-9]{6,30}$/, FEED = 'db10/community/feed.json';
+const postView = (p, n) => ({ id: p.id, name: p.name, game: p.game, text: p.text, img: !!p.img, w: p.w, h: p.h, at: p.at, likes: p.likes.length, liked: !!n && p.likes.includes(key(n)) });
+// read → change → write the community feed, retried on a clash
+async function editFeed(fn) {
+  for (let i = 0; i < 5; i++) {
+    const { v, etag } = await readJson(FEED), list = v || [], out = fn(list);
+    try { await writeJson(FEED, list.slice(-500), etag); return out; }
+    catch (e) { if (e instanceof BlobPreconditionFailedError || /precondition/i.test(e && e.message)) continue; throw e; }
+  }
+  throw new Error('busy');
+}
+const imgPath = id => `db10/community/img/${id}`;
+async function readImg(id) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) { const v = memory.get(imgPath(id)); return v ? new Response(v.buf, { headers: { 'content-type': v.type } }) : null; }
+  const r = await get(imgPath(id), { access: 'private' });
+  return r && r.statusCode === 200 ? new Response(r.stream, { headers: { 'content-type': r.blob.contentType || 'image/jpeg' } }) : null;
+}
+async function writeImg(id, buf, type) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) { memory.set(imgPath(id), { buf, type }); return; }
+  await put(imgPath(id), buf, { access: 'private', contentType: type, addRandomSuffix: false });
+}
 const reviewView = list => ({ up: list.filter(r => r.up).length, down: list.filter(r => !r.up).length, list: list.slice().sort((a, b) => b.at - a.at).slice(0, 30) });
 const pub = u => ({ name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing });
 const without = (list, n) => list.filter(x => key(x) !== key(n));
@@ -84,6 +109,18 @@ export async function GET(request) {
   if (q.get('op') === 'reviews') {
     if (!GAME.test(game)) return json({ error: 'Unknown game.' }, 400);
     try { const { v } = await readJson(`db10/reviews/${game}.json`); return json(reviewView(v || [])); } catch { return json({ error: 'Reviews are unavailable right now.' }, 503); }
+  }
+  if (q.get('op') === 'img') {
+    const id = q.get('id') || ''; if (!POST_ID.test(id)) return json({ error: 'Not found.' }, 404);
+    try { const r = await readImg(id); if (!r) return json({ error: 'Not found.' }, 404); return new Response(r.body, { headers: { 'content-type': r.headers.get('content-type'), 'cache-control': 'public, max-age=31536000, immutable', ...CORS } }); } catch { return json({ error: 'Unavailable.' }, 503); }
+  }
+  if (q.get('op') === 'feed') {
+    try {
+      const me = await whoAmI(request).catch(() => null), n = me && me.user.name;
+      const { v } = await readJson(FEED);
+      const posts = (v || []).filter(p => !GAME.test(game) || p.game === game).slice(-80).reverse().map(p => postView(p, n));
+      return json({ posts });
+    } catch { return json({ error: 'The community is unavailable right now.' }, 503); }
   }
   if (q.get('op') === 'save') {
     if (!GAME.test(game)) return json({ error: 'Unknown game.' }, 400);
@@ -132,6 +169,31 @@ export async function POST(request) {
         catch (e) { if (e instanceof BlobPreconditionFailedError || /precondition/i.test(e && e.message)) continue; throw e; }
       }
       return json({ error: 'Busy, try again.' }, 503);
+    }
+    if (b.op === 'post') {
+      const text = String(b.text || '').trim().slice(0, 500), game = GAME.test(String(b.game || '')) ? b.game : '';
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ''));
+      if (b.image && !m) return json({ error: 'That picture type is not supported.' }, 400);
+      if (m && m[2].length > 3_000_000) return json({ error: 'That picture is too big (2 MB max).' }, 413);
+      if (!text && !m) return json({ error: 'Write something or add a picture.' }, 400);
+      const { v } = await readJson(FEED); const last = (v || []).filter(p => key(p.name) === key(myName)).pop();
+      if (last && Date.now() - last.at < 20_000) return json({ error: 'Wait a few seconds before posting again.' }, 429);
+      const id = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+      if (m) await writeImg(id, Buffer.from(m[2], 'base64'), m[1]);
+      const post = { id, name: myName, game, text, img: !!m, w: Math.round(+b.w || 0) || null, h: Math.round(+b.h || 0) || null, at: Date.now(), likes: [] };
+      await editFeed(list => { list.push(post); });
+      return json({ post: postView(post, myName) });
+    }
+    if (b.op === 'like' || b.op === 'delpost') {
+      const id = String(b.id || ''); if (!POST_ID.test(id)) return json({ error: 'Unknown post.' }, 400);
+      const out = await editFeed(list => {
+        const i = list.findIndex(p => p.id === id); if (i < 0) return { error: 'That post is gone.' };
+        const p = list[i];
+        if (b.op === 'delpost') { if (key(p.name) !== key(myName)) return { error: 'You can only delete your own posts.' }; list.splice(i, 1); return { ok: true }; }
+        p.likes = p.likes.includes(key(myName)) ? p.likes.filter(x => x !== key(myName)) : [...p.likes, key(myName)];
+        return { post: postView(p, myName) };
+      });
+      return json(out, out.error ? 400 : 200);
     }
     if (b.op === 'logout') { await update(myName, u => { u.tokens = (u.tokens || []).filter(h => h !== sha(me.token)); }); return json({ ok: true }); }
     if (!NAME.test(other) || key(other) === key(myName)) return json({ error: 'Check the name.' }, 400);
