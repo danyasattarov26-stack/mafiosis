@@ -12,6 +12,7 @@
   <nav>
     <button data-tab="store" class="on">STORE</button>
     <button data-tab="library">LIBRARY</button>
+    <button data-tab="profile">PROFILE</button>
     <button data-tab="friends">FRIENDS <span class="badge" id="req-badge" hidden></span></button>
   </nav>
   <div class="spacer"></div>
@@ -26,7 +27,7 @@
       <h2 class="shelf">FEATURED &amp; RECOMMENDED</h2>
       <div class="hero" id="hero"></div>
       <div class="dots" id="hero-dots"></div>
-      <h2 class="shelf">ALL DB10 GAMES</h2>
+      <div class="shelfrow"><h2 class="shelf">ALL DB10 GAMES</h2><div class="filters" id="store-filters"></div><select id="store-sort" aria-label="Sort"><option value="featured">Featured</option><option value="name">Name</option><option value="newest">Newest</option><option value="size">Smallest download</option></select></div>
       <div class="grid" id="store-grid"></div>
     </div>
     <div class="store-inner" id="store-page" hidden></div>
@@ -35,13 +36,16 @@
   <!-- LIBRARY -->
   <section id="library" class="tab">
     <aside class="side">
-      <div class="side-home">HOME</div>
+      <button class="side-home" id="lib-home">HOME</button>
       <input id="lib-search" placeholder="Search" autocomplete="off">
       <div class="side-title">ALL GAMES <span id="lib-count"></span></div>
       <ul id="lib-list"></ul>
     </aside>
     <div class="game" id="game-view"></div>
   </section>
+
+  <!-- PROFILE -->
+  <section id="profile" class="tab"><div class="friends-inner" id="profile-view"></div></section>
 
   <!-- FRIENDS -->
   <section id="friends" class="tab">

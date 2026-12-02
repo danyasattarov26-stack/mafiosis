@@ -4,6 +4,10 @@
     GET  /api/account?op=me                (Authorization: Bearer …)  → { me }
     POST /api/account { op: 'add' | 'accept' | 'decline' | 'remove', name } (Bearer) → { me }
     POST /api/account { op: 'logout' }     (Bearer)                    → { ok }
+    GET  /api/account?op=reviews&game=…                                → { up, down, list }
+    POST /api/account { op: 'review', game, up, text } (Bearer)        → { up, down, list }
+    GET  /api/account?op=save&game=…       (Bearer)                    → { save: { data, at, device } | null }
+    POST /api/account { op: 'save', game, data, device } (Bearer)      → { at }
   One private Vercel Blob file per account (db10/users/<name>.json), written with ETag checks.
   Passwords are stored as scrypt hashes, sign-in tokens as SHA-256 hashes. Online status doesn't touch the
   server: launchers announce it to friends peer-to-peer (Nostr relays), so the store is only used for accounts.
@@ -46,6 +50,19 @@ async function update(n, fn) {
   }
   throw new Error('busy');
 }
+// small JSON files beside the accounts: reviews per game, cloud saves per player and game
+async function readJson(p) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) { const v = memory.get(p); return { v: v ? structuredClone(v) : null, etag: v ? 'mem' : null }; }
+  const r = await get(p, { access: 'private', useCache: false });
+  if (!r || r.statusCode !== 200) return { v: null, etag: null };
+  return { v: JSON.parse(await new Response(r.stream).text()), etag: r.blob.etag };
+}
+async function writeJson(p, v, etag) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) { memory.set(p, structuredClone(v)); return; }
+  await put(p, JSON.stringify(v), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
+}
+const GAME = /^[a-z0-9-]{2,40}$/;
+const reviewView = list => ({ up: list.filter(r => r.up).length, down: list.filter(r => !r.up).length, list: list.slice().sort((a, b) => b.at - a.at).slice(0, 30) });
 const pub = u => ({ name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing });
 const without = (list, n) => list.filter(x => key(x) !== key(n));
 const has = (list, n) => list.some(x => key(x) === key(n));
@@ -63,6 +80,15 @@ async function whoAmI(request) {
 }
 
 export async function GET(request) {
+  const q = new URL(request.url).searchParams, game = q.get('game') || '';
+  if (q.get('op') === 'reviews') {
+    if (!GAME.test(game)) return json({ error: 'Unknown game.' }, 400);
+    try { const { v } = await readJson(`db10/reviews/${game}.json`); return json(reviewView(v || [])); } catch { return json({ error: 'Reviews are unavailable right now.' }, 503); }
+  }
+  if (q.get('op') === 'save') {
+    if (!GAME.test(game)) return json({ error: 'Unknown game.' }, 400);
+    try { const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401); const { v } = await readJson(`db10/saves/${key(me.user.name)}/${game}.json`); return json({ save: v }); } catch { return json({ error: 'Cloud saves are unavailable right now.' }, 503); }
+  }
   try {
     const me = await whoAmI(request);
     return me ? json({ me: pub(me.user) }) : json({ error: 'Please sign in again.' }, 401);
@@ -90,6 +116,23 @@ export async function POST(request) {
     }
     const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401);
     const myName = me.user.name, other = String(b.name || '').trim();
+    if (b.op === 'review' || b.op === 'save') {
+      const game = String(b.game || '');
+      if (!GAME.test(game)) return json({ error: 'Unknown game.' }, 400);
+      if (b.op === 'save') {
+        const data = String(b.data || ''); if (data.length > 1_500_000) return json({ error: 'That save is too big for the cloud.' }, 413);
+        const at = Date.now(), p = `db10/saves/${key(myName)}/${game}.json`, { etag } = await readJson(p);
+        await writeJson(p, { data, at, device: String(b.device || '').slice(0, 40) }, etag); return json({ at });
+      }
+      const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 400), p = `db10/reviews/${game}.json`;
+      for (let i = 0; i < 5; i++) {
+        const { v, etag } = await readJson(p), list = (v || []).filter(r => key(r.name) !== key(myName));
+        list.push({ name: myName, up: !!b.up, text, at: Date.now() });
+        try { await writeJson(p, list.slice(-500), etag); return json(reviewView(list)); }
+        catch (e) { if (e instanceof BlobPreconditionFailedError || /precondition/i.test(e && e.message)) continue; throw e; }
+      }
+      return json({ error: 'Busy, try again.' }, 503);
+    }
     if (b.op === 'logout') { await update(myName, u => { u.tokens = (u.tokens || []).filter(h => h !== sha(me.token)); }); return json({ ok: true }); }
     if (!NAME.test(other) || key(other) === key(myName)) return json({ error: 'Check the name.' }, 400);
     const { user: them } = await store.read(other);

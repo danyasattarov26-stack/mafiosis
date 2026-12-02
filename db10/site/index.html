@@ -111,7 +111,7 @@ fetch('games.json', { cache: 'no-store' }).then(r => r.json()).then(cat => {
     el.innerHTML = `<div class="shot" style="background-image:url('${esc(g.image)}')"></div><div class="info">
       <h3><img src="${esc(g.icon)}" alt="">${esc(g.name)}</h3><div class="genre">${esc(g.genre)} · ${esc(g.tagline)}</div>
       <div>${esc(g.description)}</div><ul>${g.features.slice(0, 4).map(f => `<li>${esc(f)}</li>`).join('')}</ul>
-      <div class="row"><a class="btn play" href="${esc(g.url)}" target="_blank" rel="noopener">▶ Play in browser</a><a class="btn" href="${esc(url)}">Get it in the launcher</a></div>
+      <div class="row">${g.comingSoon ? '<span class="btn" style="background:#6b4b10;color:#ffd27a!important">Coming soon</span>' : `<a class="btn play" href="${esc(g.url)}" target="_blank" rel="noopener">▶ Play in browser</a><a class="btn" href="${esc(url)}">Get it in the launcher</a>`}</div>
       ${g.news && g.news[0] ? `<div class="new"><b>${esc(g.news[0].date)}</b>${esc(g.news[0].text)}</div>` : ''}</div>`;
     box.append(el);
   }

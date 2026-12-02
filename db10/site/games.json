@@ -2,12 +2,13 @@
  "store": "DB10",
  "updated": "2026-12-02",
  "launcher": {
-  "version": "1.0.0",
-  "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe",
+  "version": "1.1.0",
+  "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.1.0.exe",
   "notes": [
+   "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
    "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
   ],
-  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.0.0-mac-arm64.tar.xz"
+  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.1.0-mac-arm64.tar.xz"
  },
  "games": [
   {
@@ -437,6 +438,32 @@
    "icon": "img/skyfarer-icon.png",
    "image": "img/skyfarer.jpg",
    "price": "Free"
+  },
+  {
+   "id": "moped-garage",
+   "name": "Moped Garage",
+   "comingSoon": true,
+   "tagline": "Fix them. Tune them. Ride them.",
+   "genre": "Building · Driving",
+   "color": "#FF8A3D",
+   "bg": "#1B1410",
+   "description": "A moped workshop game. Coming soon to DB10.",
+   "features": [
+    "Coming soon"
+   ],
+   "news": [
+    {
+     "date": "2026-12-02",
+     "text": "Announced: coming soon to DB10."
+    }
+   ],
+   "url": "",
+   "version": "",
+   "zip": "",
+   "size": 0,
+   "icon": "img/moped-garage-icon.png",
+   "image": "img/moped-garage.jpg",
+   "price": "Coming soon"
   }
  ]
 }

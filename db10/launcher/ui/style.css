@@ -143,3 +143,25 @@ main { flex: 1; min-height: 0; position: relative; }
 ::-webkit-scrollbar { width: 12px; } ::-webkit-scrollbar-thumb { background: #3d4450; border: 3px solid var(--bg2); border-radius: 6px; } ::-webkit-scrollbar-track { background: transparent; }
 @media (max-width: 1000px) { .hero, .page-top, .cols { grid-template-columns: 1fr; } .hero { height: auto; } .hero .shot { aspect-ratio: 16 / 9; } }
 .badge[hidden], .toast[hidden], .pill[hidden] { display: none !important; }
+
+.shelfrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .shelfrow .shelf { margin-right: auto; }
+.filters { display: flex; gap: 4px; flex-wrap: wrap; } .filters button { border: 0; border-radius: 2px; padding: 4px 10px; background: rgba(103,193,245,.12); color: var(--blue); font-size: 12px; }
+.filters button.on { background: var(--blue2); color: #fff; }
+#store-sort { background: #2a3a4d; color: var(--ink); border: 0; border-radius: 2px; padding: 5px 8px; }
+.cap .meta img { width: 22px; height: 22px; border-radius: 4px; }
+.soon { padding: 3px 8px; background: #6b4b10; color: #ffd27a; font-size: 12px; border-radius: 2px; }
+.cap.soon-cap .shot { filter: grayscale(.4) brightness(.8); }
+.side-home { border: 0; text-align: left; width: 100%; cursor: pointer; } .side-home.on { background: #3e5d7e; }
+.home { padding: 22px 28px 40px; } .home h3 { color: #fff; font-weight: 400; letter-spacing: .06em; font-size: 14px; margin: 18px 0 10px; }
+.row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.tile { flex: 0 0 220px; background: #16202d; cursor: pointer; box-shadow: 0 0 6px rgba(0,0,0,.4); }
+.tile .shot { aspect-ratio: 16/9; background-size: cover; background-position: center; }
+.tile div.t { padding: 8px 10px; color: #fff; font-size: 13px; } .tile small { display: block; color: var(--ink2); }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.badge-card { background: rgba(0,0,0,.25); border-radius: 4px; padding: 12px; text-align: center; } .badge-card .b { font-size: 30px; }
+.badge-card.off { opacity: .35; filter: grayscale(1); } .badge-card b { display: block; color: #fff; font-weight: 400; } .badge-card small { color: var(--ink2); }
+.stats { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 10px; }
+.review { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.06); } .review b { color: #fff; font-weight: 400; }
+.thumbs button { font-size: 20px; padding: 6px 14px; } .thumbs button.on { background: var(--blue2); }
+textarea.rev { width: 100%; min-height: 60px; margin: 8px 0; background: #32353c; color: #fff; border: 1px solid #000; border-radius: 3px; padding: 8px; font: inherit; }
+.invite-toast button { margin: 8px 6px 0 0; padding: 6px 14px; font-size: 13px; }

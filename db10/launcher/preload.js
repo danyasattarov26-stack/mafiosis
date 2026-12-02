@@ -2,6 +2,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('db10', {
   catalog: () => ipcRenderer.invoke('catalog'),
+  setFlag: f => ipcRenderer.invoke('setFlag', f),
+  apiGet: params => ipcRenderer.invoke('apiGet', params),
   library: () => ipcRenderer.invoke('library'),
   install: id => ipcRenderer.invoke('install', id),
   uninstall: id => ipcRenderer.invoke('uninstall', id),
@@ -13,5 +15,5 @@ contextBridge.exposeInMainWorld('db10', {
   hasToken: () => ipcRenderer.invoke('hasToken'),
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
-  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });

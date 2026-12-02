@@ -89,14 +89,15 @@ function serve() {
 }
 
 /* ----- playing ----- */
-function launch(id, mode) {
+async function launch(id, mode) {
   const g = gameOf(id); if (!g) return;
   if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); return; }
   const e = entry(id), offline = mode !== 'online' && e.installed;
+  const cloud = await fetchCloudSave(id); if (cloud) { pendingSave.set(id, cloud.data); e.syncedAt = cloud.at; push('cloud', { id, restored: true }); }
   const w = new BrowserWindow({
     width: 1280, height: 800, minWidth: 380, minHeight: 520, title: g.name, backgroundColor: g.bg || '#000000', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'ui', g.icon || 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload-game.js'), additionalArguments: [`--db10-mods=${JSON.stringify(g.mods ? { key: g.mods.storageKey, ids: e.mods || [] } : null)}`] },
+    webPreferences: { contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload-game.js'), additionalArguments: [`--db10-game=${id}`, `--db10-mods=${JSON.stringify(g.mods ? { key: g.mods.storageKey, ids: e.mods || [] } : null)}`] },
   });
   const state = e.window; if (state) { w.setBounds(state); if (state.maximized) w.maximize(); if (state.fullscreen) w.setFullScreen(true); }
   w.once('ready-to-show', () => w.show());
@@ -116,7 +117,14 @@ function launch(id, mode) {
   });
   const started = Date.now();
   const saveWin = () => { if (!w.isDestroyed()) e.window = { ...w.getNormalBounds(), maximized: w.isMaximized(), fullscreen: w.isFullScreen() }; };
-  w.on('close', saveWin);
+  let grabbed = false;
+  w.on('close', ev => {
+    saveWin();
+    if (grabbed || !readToken()) return;
+    ev.preventDefault(); grabbed = true;
+    w.webContents.executeJavaScript('JSON.stringify(Object.fromEntries(Object.entries(localStorage)))').catch(() => null)
+      .then(data => { uploadSave(id, data); if (!w.isDestroyed()) w.destroy(); });
+  });
   w.on('closed', () => {
     gameWins.delete(id);
     e.playSeconds = (e.playSeconds || 0) + Math.round((Date.now() - started) / 1000); e.lastPlayed = Date.now(); saveLib();
@@ -133,6 +141,23 @@ function launch(id, mode) {
 const tokenFile = () => path.join(DATA(), 'account.bin');
 function readToken() { try { const b = fs.readFileSync(tokenFile()); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : b.toString(); } catch { return null; } }
 function writeToken(t) { if (!t) { fs.rmSync(tokenFile(), { force: true }); return; } fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t) : Buffer.from(t)); }
+async function apiGet(params) {
+  const token = readToken();
+  const r = await net.fetch(ACCOUNT_API + '?' + new URLSearchParams(params), { headers: token ? { authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+  return r.json().catch(() => ({ error: 'Unavailable right now.' }));
+}
+/* ----- cloud saves: a game's storage is saved to the DB10 account when its window closes, and restored on
+   another PC when the cloud copy is newer than what this PC last synced ----- */
+const pendingSave = new Map();
+async function fetchCloudSave(id) {
+  if (!readToken()) return null;
+  try { const r = await apiGet({ op: 'save', game: id }); const s = r && r.save; if (s && s.device !== lib.device && s.at > (entry(id).syncedAt || 0)) return s; } catch { /* offline */ }
+  return null;
+}
+async function uploadSave(id, data) {
+  if (!readToken() || !data) return;
+  try { const r = await account('save', { game: id, data, device: lib.device }); if (r && r.at) { entry(id).syncedAt = r.at; saveLib(); push('cloud', { id, at: r.at }); } } catch { /* try next time */ }
+}
 async function account(op, body = {}) {
   const token = readToken(), headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const r = op === 'me' ? await net.fetch(ACCOUNT_API + '?op=me', { headers, cache: 'no-store' }) : await net.fetch(ACCOUNT_API, { method: 'POST', headers, body: JSON.stringify({ op, ...body }) });
@@ -156,6 +181,9 @@ function createMain() {
   mainWin.loadURL('db10://launcher/index.html');
 }
 
+ipcMain.on('db10-save', (ev, id) => { ev.returnValue = pendingSave.get(id) || null; pendingSave.delete(id); });
+ipcMain.handle('setFlag', (_e, f) => { if (['reviewed'].includes(f)) { lib[f] = true; saveLib(); } });
+ipcMain.handle('apiGet', (_e, params) => apiGet(params));
 ipcMain.handle('catalog', () => loadCatalog());
 ipcMain.handle('library', () => lib);
 ipcMain.handle('install', async (_e, id) => { try { await install(id); return { ok: true }; } catch (err) { push('progress', { id, phase: 'error', error: err.message }); return { error: err.message }; } });
@@ -171,7 +199,7 @@ ipcMain.handle('restartToUpdate', () => { if (autoUpdater) autoUpdater.quitAndIn
 
 app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
 app.whenReady().then(async () => {
-  loadLib(); await loadCatalog(); serve(); createMain();
+  loadLib(); if (!lib.device) { lib.device = require('crypto').randomUUID(); saveLib(); } await loadCatalog(); serve(); createMain();
   if (autoUpdater && app.isPackaged && process.platform !== 'darwin') {
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-available', i => push('update', { state: 'downloading', version: i.version }));
