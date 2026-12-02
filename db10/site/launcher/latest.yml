@@ -1,8 +1,8 @@
-version: 1.0.0
+version: 1.1.0
 files:
-  - url: https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe
-    sha512: zBYupaxHf+zZhL3HHplPO3anzdDRbBjaruMZnpSqjGC4jIZ1pzPLnKKEoSilD+LkCyFmqEY/WO64nxwIoxjlFw==
-    size: 84945564
-path: https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.0.0.exe
-sha512: zBYupaxHf+zZhL3HHplPO3anzdDRbBjaruMZnpSqjGC4jIZ1pzPLnKKEoSilD+LkCyFmqEY/WO64nxwIoxjlFw==
-releaseDate: '2026-12-02T18:35:41.166Z'
+  - url: https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.1.0.exe
+    sha512: cAIi6ybX8g2sjdDoG3/yD0xz9p5DQ1CQUsdwiLFBuMLnaJrXRCPmk7xJE2+NL0If/QVRV32kNcCXg6JfF2Epmg==
+    size: 78760223
+path: https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.1.0.exe
+sha512: cAIi6ybX8g2sjdDoG3/yD0xz9p5DQ1CQUsdwiLFBuMLnaJrXRCPmk7xJE2+NL0If/QVRV32kNcCXg6JfF2Epmg==
+releaseDate: '2026-12-02T21:29:42.406Z'
