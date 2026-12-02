@@ -36,6 +36,15 @@ need everyone on the same language.
   layer, a sound for each world (pickaxe, boing, cash register, whistle, bubbles, bells), and a background loop per
   world (birds and wind turning into a space drone in Sky, cave drips, 8-bit music, city, crowd, underwater, a ticking
   clock). Settings has separate switches for effects and background sounds. They load after the first tap.
+- **Levels**: every finished game gives XP (points + 50, +150 for the daily). Levels 5, 10, 20, 30 and 50 unlock
+  skins in every world.
+- **Weekly events** (a new one every Monday, UTC): Double XP, Jackpot Week (Ultimate-or-rarer answers climb ×3),
+  Boss Rush (a boss every 3rd prompt), Power Week (start with every power-up), Combo Week (combos twice as strong),
+  Speed Week (25 s timer, +25% climb). Each has a goal worth 1,500 XP and a trophy.
+- **Voice answers**: the mic button in the answer box uses the browser's speech recognition (English or Russian)
+  and picks whichever of its guesses the judge accepts.
+- **Install as an app** (free): `manifest.webmanifest`, `sw.js` (works offline after the first visit) and the icons in
+  `icons/` (made with Canva). Menu → Install app explains how on iPhone and Android.
 - **10 Questions**: exactly ten prompts, then a summary.
 - **Endless**: three hearts. Every miss costs one, and ten valid answers in a row win one back.
 - **Play with friends**: *Party* (everyone gets the same 10 prompts, the rarest answer wins each round,

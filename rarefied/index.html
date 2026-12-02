@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#5DB8F5">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Rarefied</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rarefied">
 <meta name="description" content="Name the rarest answer you can think of. Rare answers lift you from the meadow to the galaxy core.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -309,6 +316,21 @@ body.reduce-motion .drawer { transition: none; }
 .challenge-card { border: 2px solid #F2994A; }
 .challenge-btn { background: linear-gradient(135deg,#F2994A,#EB5757); color: #fff; margin-bottom: 10px; width: 100%; }
 #lb-worlds { margin-bottom: 4px; }
+.level-chip { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 2px solid var(--card-edge); color: var(--ink); font-weight: 800; font-size: 14px;
+  background: linear-gradient(90deg, rgba(47,128,237,.35) var(--p, 0%), var(--card) var(--p, 0%)); }
+.drawer-level { color: var(--ink2); font-family: var(--body, inherit); font-size: 13px; }
+.event-banner { position: relative; overflow: hidden; display: grid; gap: 2px; width: 100%; margin: 0 0 12px; padding: 10px 14px 12px; border-radius: 16px; border: 2px solid rgba(123,97,255,.55);
+  background: var(--card); color: var(--ink); text-align: left; box-shadow: 0 6px 20px rgba(60,40,140,.18); }
+.event-banner .ev-top { font-weight: 800; } .event-banner small { color: var(--ink2); font-size: 12.5px; }
+.event-banner i { position: absolute; left: 0; bottom: 0; height: 4px; background: linear-gradient(90deg,#7B61FF,#FF4FD8); }
+.event-banner.done { border-color: rgba(46,204,113,.6); } .event-banner.done i { background: #2ECC71; }
+.answer-wrap { position: relative; } .answer-wrap input { width: 100%; }
+.answer-wrap:has(#mic:not([hidden])) input { padding-right: 56px; }
+.mic { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(47,128,237,.12); color: #2F80ED; }
+.mic svg { width: 22px; height: 22px; }
+.mic.on { background: #EB5757; color: #fff; animation: micpulse 1s ease-in-out infinite; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 8px rgba(235,87,87,.25); } }
+body.reduce-motion .mic.on { animation: none; }
 </style>
 </head>
 <body>
@@ -389,7 +411,7 @@ body.reduce-motion .drawer { transition: none; }
 
   <!-- HOME -->
   <section class="screen" id="home" aria-labelledby="title">
-    <div class="home-top"><button class="icon-btn" id="open-menu" aria-label="Menu" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><button class="world-chip" id="world-chip" type="button"></button><span class="streak-chip" id="streak-chip" hidden></span></div>
+    <div class="home-top"><button class="icon-btn" id="open-menu" aria-label="Menu" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><button class="world-chip" id="world-chip" type="button"></button><button class="level-chip" id="level-chip" type="button"></button><span class="streak-chip" id="streak-chip" hidden></span></div>
     <div hidden><button class="icon-btn" id="old-settings-unused" aria-label="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button></div>
@@ -398,6 +420,7 @@ body.reduce-motion .drawer { transition: none; }
       <p>Name the answer nobody else thinks of. The rarer it is, the higher you climb.</p>
       <span class="title-badge" id="title-badge" hidden></span>
     </div>
+    <button class="event-banner" id="event-banner" type="button"></button>
     <div class="card challenge-card" id="challenge-card" hidden>
       <p id="ch-text" style="margin:0 0 12px;font-weight:600"></p>
       <div class="row2"><button class="btn secondary" id="ch-no">Not now</button><button class="btn" id="ch-go">Accept</button></div>
@@ -446,7 +469,7 @@ body.reduce-motion .drawer { transition: none; }
     </div>
     <form class="answer" id="answer-form" autocomplete="off">
       <label class="sr-only" for="answer">Your answer</label>
-      <input id="answer" name="answer" type="text" maxlength="100" placeholder="Type one answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+      <div class="answer-wrap"><input id="answer" name="answer" type="text" maxlength="100" placeholder="Type one answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button type="button" class="mic" id="mic" aria-label="Say your answer" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
       <button class="btn big" id="submit" type="submit">Submit</button>
       <div class="helpers" id="helpers"><button type="button" class="btn secondary" id="hint-btn">Hint</button><button type="button" class="btn secondary" id="skip-btn">Skip</button></div>
       <div class="powers" id="powers" hidden><button type="button" class="pw" id="pw-freeze"></button><button type="button" class="pw" id="pw-double"></button><button type="button" class="pw" id="pw-retry"></button></div>
@@ -605,16 +628,39 @@ body.reduce-motion .drawer { transition: none; }
 <!-- SIDE MENU -->
 <div class="drawer-scrim" id="drawer-scrim" hidden></div>
 <aside class="drawer" id="drawer" aria-label="Menu" aria-hidden="true">
-  <div class="drawer-head"><b>Rarefied</b><button class="icon-btn" id="close-menu" aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="drawer-head"><div style="display:grid"><b>Rarefied</b><small class="drawer-level" id="drawer-level"></small></div><button class="icon-btn" id="close-menu" aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <h3 class="drawer-title">Worlds</h3>
   <div class="world-list" id="worlds"></div>
   <h3 class="drawer-title">Your stuff</h3>
   <button class="drawer-item" id="open-skins" type="button"><span aria-hidden="true">🎨</span><b>Skins</b><small id="skins-sub"></small></button>
   <button class="drawer-item" id="open-collection" type="button"><span aria-hidden="true">🏆</span><b>Achievements</b></button>
   <button class="drawer-item" id="open-leaders" type="button"><span aria-hidden="true">📊</span><b>Leaderboard</b></button>
+  <button class="drawer-item" id="open-event" type="button"><span aria-hidden="true">📅</span><b>Weekly event</b></button>
+  <button class="drawer-item" id="open-install" type="button"><span aria-hidden="true">📲</span><b>Install app</b><small>Free</small></button>
   <button class="drawer-item" id="open-settings" type="button"><span aria-hidden="true">⚙️</span><b>Settings</b><small>EN / RU</small></button>
   <details class="drawer-howto"><summary><span aria-hidden="true">❓</span><b>How to play</b></summary><div id="howto-box"></div></details>
 </aside>
+
+<!-- WEEKLY EVENT -->
+<div class="modal" id="event-modal" hidden role="dialog" aria-modal="true" aria-labelledby="event-title">
+  <div class="card">
+    <h2 id="event-title"></h2>
+    <p id="event-effect" style="font-weight:600"></p>
+    <p id="event-goal"></p>
+    <p class="muted small" id="event-left"></p>
+    <p class="muted small" id="event-trophies"></p>
+    <div style="margin-top:14px"><button class="btn" id="close-event" style="width:100%">Done</button></div>
+  </div>
+</div>
+
+<!-- INSTALL -->
+<div class="modal" id="install-modal" hidden role="dialog" aria-modal="true" aria-labelledby="install-title">
+  <div class="card">
+    <h2 id="install-title">Install Rarefied</h2>
+    <p id="install-text"></p>
+    <div style="margin-top:14px"><button class="btn" id="close-install" style="width:100%">Got it</button></div>
+  </div>
+</div>
 
 <!-- SKINS -->
 <div class="modal" id="skins" hidden role="dialog" aria-modal="true" aria-labelledby="skins-title">
@@ -1373,7 +1419,7 @@ function renderHome() {
   const tb = $('title-badge');
   if (top > 0) { const li = layerIndexAt(top / 1000); tb.hidden = false; tb.textContent = `${TITLES[li]}${li < LAYERS.length - 1 ? ` · reach the ${LAYERS[li + 1].name.toLowerCase()} for “${TITLES[li + 1]}”` : ''}`; }
   else tb.hidden = true;
-  renderChallengeCard(); renderStreak();
+  renderChallengeCard(); renderStreak(); renderLevel(); renderEvent();
   renderSky(0);
   state.phase = 'home';
   show('home');
@@ -1430,7 +1476,7 @@ const RING_LEN = 2 * Math.PI * 52;
 function startRun(mode) {
   ac(); // unlock audio on a user gesture
   if (state.mp) mpLeave();
-  state.run = { mode, items: [], points: 0, climb: 0, hearts: 3, streak: 0, tiersHit: new Set(), current: null, hints: HINTS_PER_RUN, skips: SKIPS_PER_RUN, hinted: false, combo: 0, usedHelp: false, power: { freeze: 0, double: 0, retry: 0 } };
+  state.run = { mode, items: [], points: 0, climb: 0, hearts: 3, streak: 0, tiersHit: new Set(), current: null, hints: HINTS_PER_RUN, skips: SKIPS_PER_RUN, hinted: false, combo: 0, usedHelp: false, power: EV.id === 'power' ? { freeze: 1, double: 1, retry: 1 } : { freeze: 0, double: 0, retry: 0 } };
   if (mode === 'challenge') { state.run.fixed = state.challenge.ps; state.run.vs = state.challenge; }
   if (mode === 'daily') { state.run.day = todayKey(); state.run.daily = dailyPrompts(state.run.day); store.set('daily', { day: state.run.day, alt: 0, tiers: [] }); }
   $('counter').classList.remove('hearts');
@@ -1447,9 +1493,10 @@ async function nextQuestion() {
   clearAdvance();
   const run = state.run; if (!run) return;
   if (runOver()) return endRun();
-  const bossNow = (run.mode === 'ten' || run.mode === 'endless') && (run.items.length + 1) % 5 === 0;
+  const bossNow = (run.mode === 'ten' || run.mode === 'endless') && (run.items.length + 1) % (EV.id === 'boss' ? 3 : 5) === 0;
   const p = run.mode === 'daily' ? run.daily[run.items.length] : run.mode === 'challenge' ? run.fixed[run.items.length] : (bossNow && pickBoss()) || pickFor(state.settings.diff);
   if (!p) { state.run = null; return showExhausted(); }
+  if (listening) stopListening();
   run.hinted = false; run.bossNow = bossNow; run.dbl = false; run.frozen = false; run.retryArmed = false;
   // Seen the moment it's shown: no second tries, even after a reload.
   state.seen.add(p.id); saveSeen();
@@ -1475,7 +1522,7 @@ async function nextQuestion() {
 }
 function startTimer(onEnd = () => submitAnswer(true), ms) {
   cancelAnimationFrame(timerRAF);
-  if (ms == null) timerTotal = (state.run && state.run.bossNow && state.phase === 'asking' ? BOSS_SECONDS : ROUND_SECONDS) * 1000;
+  if (ms == null) timerTotal = (state.run && state.run.bossNow && state.phase === 'asking' ? BOSS_SECONDS : state.run && EV.id === 'speed' ? 25 : ROUND_SECONDS) * 1000;
   timerEnd = performance.now() + (ms ?? timerTotal); lastTickSec = Math.ceil((ms ?? timerTotal) / 1000) + 1;
   const ring = $('ring'); ring.style.strokeDasharray = RING_LEN; $('timer').classList.remove('low', 'paused', 'frozen');
   const loop = now => {
@@ -1524,6 +1571,7 @@ async function submitAnswer(timedOut) {
 }
 
 function finishRound({ answer, verdict, timedOut }) {
+  if (listening) stopListening();
   const run = state.run, p = run.current;
   const valid = !!(verdict && verdict.valid);
   const ti = valid ? tierIndexFor(verdict.one_in) : -1;
@@ -1531,7 +1579,8 @@ function finishRound({ answer, verdict, timedOut }) {
   const prevMult = comboMult(run.combo || 0);
   run.combo = valid ? (run.combo || 0) + 1 : 0;
   const mult = comboMult(run.combo);
-  const boss = !!run.bossNow, extra = (boss ? 2 : 1) * (run.dbl ? 2 : 1); // boss rounds and the ×2 power-up
+  const boss = !!run.bossNow, extra = (boss ? 2 : 1) * (run.dbl ? 2 : 1) // boss rounds and the ×2 power-up
+    * (EV.id === 'jackpot' && valid && ti >= 7 ? 3 : 1) * (EV.id === 'speed' && valid ? 1.25 : 1); // this week's event
   const pts = valid ? Math.round(TIERS[ti].pts * half * mult * extra) : 0;
   const before = altitudeFor(run.climb);
   run.points += pts;
@@ -1559,6 +1608,7 @@ function finishRound({ answer, verdict, timedOut }) {
   if (mult > prevMult) play('coin', 0.5, 0.35);
   const notes = [];
   if (boss) notes.push(valid && ti >= 2 ? tx(`${bossName()} beaten! ×2`, `${bossName()} побеждён! ×2`) : valid ? tx('Boss round ×2', 'Босс-раунд ×2') : tx(`${bossName()} wins this time`, `${bossName()} в этот раз сильнее`));
+  if (valid) { evProgress('correct'); if (ti >= 7) evProgress('ultimate'); if (run.combo === 10) evProgress('combo10'); if (boss && ti >= 2) evProgress('boss'); }
   if (valid && run.dbl) notes.push(tx('×2 power-up!', 'Двойной ×2!'));
   if (powersOn(run)) {
     const got = [];
@@ -1653,6 +1703,11 @@ function endRun() {
   $('s-record').textContent = daily ? 'Come back tomorrow for a new challenge.' : record ? 'New best altitude for this mode!' : `Best: ${fmtAlt(prevBest)}`;
   if (run.mode === 'challenge') $('s-record').textContent = challengeVerdict(run, alt);
   if (daily) { const st = bumpStreak(run.day); $('s-record').textContent += ' ' + tx(`🔥 ${st.n}-day streak!`, `🔥 Серия: ${st.n} дн.!`); }
+  if (run.items.length) {
+    const xp = Math.round((run.points + 50 + (daily ? 150 : 0)) * (EV.id === 'xp' ? 2 : 1));
+    $('s-points').textContent += ` · +${fmtInt(xp)} XP`;
+    addXp(xp); evProgress('games');
+  }
   $('lb-card').hidden = run.mode === 'challenge';
   if (run.mode !== 'challenge') lbPrepare(daily ? 'daily-' + run.day : run.mode, alt);
 
@@ -2304,7 +2359,7 @@ const SCENES = { mine: mineScene, obby: obbyScene, heist: heistScene, football: 
   if (note && W.fan) { note.hidden = false; note.textContent = tx('Fan-made quiz. Not affiliated with Mojang, Microsoft, Roblox Corporation or Rockstar Games.', 'Фанатская викторина. Не связана с Mojang, Microsoft, Roblox Corporation или Rockstar Games.'); }
 })();
 
-const comboMult = n => n >= 10 ? 1.5 : n >= 7 ? 1.35 : n >= 5 ? 1.2 : n >= 3 ? 1.1 : 1;
+const comboMult = n => { const m = n >= 10 ? 1.5 : n >= 7 ? 1.35 : n >= 5 ? 1.2 : n >= 3 ? 1.1 : 1; return EV.id === 'combo' ? 1 + (m - 1) * 2 : m; };
 const ACH = [
   ['first', 'First climb', 'Give a correct answer'],
   ['century', 'Century', '100 correct answers'],
@@ -2958,6 +3013,7 @@ window.Rarefied = { selfTest, judgeAnswer, sampleAnswer, tierIndexFor, normalize
    RUSSIAN INTERFACE: exact strings and patterns, applied to every text node as it appears.
    ===================================================================== */
 const RU_EXACT = {
+  'Weekly event': 'Событие недели', 'Install app': 'Установить приложение', 'Free': 'Бесплатно', 'Install Rarefied': 'Установить Rarefied', 'Got it': 'Понятно', 'Say your answer': 'Скажите ответ',
   'Background sounds': 'Фоновые звуки', 'Music and ambience for each world': 'Музыка и атмосфера каждого мира',
   'Worlds': 'Миры', 'Your stuff': 'Ваше', 'Skins': 'Скины', 'Menu': 'Меню', 'Close menu': 'Закрыть меню', 'Not now': 'Не сейчас', 'Accept': 'Принять',
   'World': 'Мир', 'Achievements': 'Достижения',
@@ -3203,9 +3259,14 @@ const SKINS = [
   { id: 'sapphire', name: ['Sapphire', 'Сапфир'], need: 9, c: ['#2F80ED', '#0B2E6B', '#A8D0FF'] },
   { id: 'galaxy', name: ['Galaxy', 'Галактика'], need: 12, c: ['#7B61FF', '#24124F', '#FF4FD8'] },
   { id: 'gold', name: ['Golden', 'Золотой'], streak: 7, c: ['#FFC93C', '#8A6200', '#FFF3B0'] },
+  { id: 'neon', name: ['Neon', 'Неон'], level: 5, c: ['#39FF14', '#101010', '#FF00E6'] },
+  { id: 'shadow', name: ['Shadow', 'Тень'], level: 10, c: ['#2B2B2B', '#0A0A0A', '#B36BFF'] },
+  { id: 'candy', name: ['Candy', 'Конфетка'], level: 20, c: ['#FF8FC8', '#8FE3FF', '#FFF3B0'] },
+  { id: 'lava', name: ['Lava', 'Лава'], level: 30, c: ['#FF5A1F', '#3A0A00', '#FFD34D'] },
+  { id: 'diamond', name: ['Diamond', 'Алмаз'], level: 50, c: ['#7FFFF4', '#1E6F8A', '#FFFFFF'] },
 ];
 const SKIN_DEFAULT = { sky: ['#FF5A5F', '#FFFFFF', '#FFD34D'], mine: ['#E0782A', '#2B4C9B', '#F2C200'], obby: ['#E53935', '#263238', '#FFD34D'], heist: ['#FF2D55', '#3A0A14', '#FFE66B'], football: ['#E53935', '#FFFFFF', '#FFD34D'], abyss: ['#FFC727', '#E09A00', '#7FD8FF'], time: ['#FFFFFF', '#B49A6A', '#FFF3C4'] };
-function skinUnlocked(s, id = WORLD) { return s.streak ? (store.get('streak', {}).max || 0) >= s.streak : bestLayerOf(id) >= s.need; }
+function skinUnlocked(s, id = WORLD) { if (s.level) return playerLevel() >= s.level; return s.streak ? (store.get('streak', {}).max || 0) >= s.streak : bestLayerOf(id) >= s.need; }
 let skinCache = null;
 function skinColors() {
   if (skinCache) return skinCache;
@@ -3223,7 +3284,7 @@ function renderSkins() {
     const sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = `linear-gradient(135deg, ${c[0]} 0 50%, ${c[1]} 50% 100%)`; sw.style.boxShadow = `inset 0 0 0 3px ${c[2]}`;
     const nm = document.createElement('b'); nm.textContent = tx(s.name[0], s.name[1]);
     const sub = document.createElement('small');
-    sub.textContent = ok ? (cur === s.id ? tx('Wearing', 'Надет') : tx('Tap to wear', 'Нажмите, чтобы надеть')) : s.streak ? tx(`🔒 ${s.streak}-day daily streak`, `🔒 Серия ${s.streak} дней`) : tx(`🔒 Reach ${worldLayers(WORLD)[s.need].name}`, `🔒 Доберитесь до: ${worldLayers(WORLD)[s.need].name}`);
+    sub.textContent = ok ? (cur === s.id ? tx('Wearing', 'Надет') : tx('Tap to wear', 'Нажмите, чтобы надеть')) : s.level ? tx(`🔒 Level ${s.level}`, `🔒 Уровень ${s.level}`) : s.streak ? tx(`🔒 ${s.streak}-day daily streak`, `🔒 Серия ${s.streak} дней`) : tx(`🔒 Reach ${worldLayers(WORLD)[s.need].name}`, `🔒 Доберитесь до: ${worldLayers(WORLD)[s.need].name}`);
     b.append(sw, nm, sub);
     b.onclick = () => { store.set('skin', s.id); skinCache = null; renderSkins(); renderSky(ambientM); };
     grid.append(b);
@@ -3276,7 +3337,7 @@ function usePower(k) {
   if (k === 'freeze') { if (r.frozen) return; r.frozen = true; cancelAnimationFrame(timerRAF); $('timer').classList.add('frozen'); $('timer-num').textContent = '❄️'; }
   if (k === 'double') { if (r.dbl) return; r.dbl = true; }
   if (k === 'retry') { if (r.retryArmed) return; r.retryArmed = true; }
-  r.power[k]--; play(k === 'freeze' ? 'freeze' : 'coin', 0.6); updatePowers(); $('answer').focus({ preventScroll: true });
+  r.power[k]--; evProgress('power'); play(k === 'freeze' ? 'freeze' : 'coin', 0.6); updatePowers(); $('answer').focus({ preventScroll: true });
 }
 for (const k of Object.keys(POWERS)) $('pw-' + k).onclick = () => usePower(k);
 
@@ -3399,6 +3460,134 @@ document.addEventListener('visibilitychange', ambUpdate);
 ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { loadSounds(); if (audio && audio.state === 'suspended') audio.resume(); }, { passive: true }));
 document.addEventListener('click', e => { if (e.target.closest('.btn, .world-item, .drawer-item, .pw, .seg button, .switch, .skin, .worlds button, .world-chip, .icon-btn')) play('click', 0.35); });
 let lastLayerSeen = 0;
+
+/* =====================================================================
+   LEVELS, WEEKLY EVENTS, VOICE ANSWERS, INSTALL AS APP
+   ===================================================================== */
+/* ----- player level: XP from every finished game, in any world ----- */
+function xpNeed(L) { return 300 + 200 * (L - 1); } // XP to go from level L to L+1
+function levelInfo(xp = store.get('xp', 0)) { let L = 1, left = xp; while (left >= xpNeed(L)) { left -= xpNeed(L); L++; } return { L, into: left, need: xpNeed(L), xp }; }
+function playerLevel() { return levelInfo().L; }
+function addXp(n) {
+  const before = levelInfo(), xp = before.xp + Math.max(0, Math.round(n)); store.set('xp', xp);
+  const after = levelInfo(xp);
+  if (after.L > before.L) {
+    say(tx(`⭐ Level up! You're now level ${after.L}`, `⭐ Новый уровень: ${after.L}!`)); play('jackpot', 0.5, 0.3);
+    const sk = SKINS.find(s => s.level && s.level > before.L && s.level <= after.L);
+    if (sk) { skinCache = null; say(tx(`New skin: ${sk.name[0]}! Menu ☰ → Skins`, `Новый скин: ${sk.name[1]}! Меню ☰ → Скины`)); }
+  }
+  renderLevel(); return after;
+}
+function renderLevel() {
+  const i = levelInfo(), c = $('level-chip');
+  c.textContent = tx(`Lv ${i.L}`, `Ур. ${i.L}`); c.style.setProperty('--p', (i.into / i.need * 100).toFixed(1) + '%');
+  c.title = `${fmtInt(i.into)} / ${fmtInt(i.need)} XP`;
+  $('drawer-level').textContent = tx(`Level ${i.L} · ${fmtInt(i.into)} / ${fmtInt(i.need)} XP`, `Уровень ${i.L} · ${fmtInt(i.into)} / ${fmtInt(i.need)} XP`);
+}
+$('level-chip').onclick = () => openMenu(true);
+
+/* ----- weekly events: a new twist every Monday (UTC), the same for everyone ----- */
+const EVENTS = [
+  { id: 'xp', icon: '⭐', name: ['Double XP Week', 'Неделя двойного опыта'], effect: ['Every game gives double XP.', 'Каждая игра даёт двойной опыт.'], goal: ['games', 5, ['Finish 5 games', 'Сыграйте 5 игр до конца']] },
+  { id: 'jackpot', icon: '💎', name: ['Jackpot Week', 'Неделя джекпотов'], effect: ['Ultimate-or-rarer answers climb three times as far.', 'Ответы уровня «Предельный» и реже поднимают втрое выше.'], goal: ['ultimate', 2, ['Find 2 Ultimate-or-rarer answers', 'Найдите 2 ответа уровня «Предельный» или реже']] },
+  { id: 'boss', icon: '👹', name: ['Boss Rush', 'Нашествие боссов'], effect: ['A boss every 3rd question instead of every 5th.', 'Босс каждый 3-й вопрос, а не каждый 5-й.'], goal: ['boss', 5, ['Beat 5 bosses', 'Победите 5 боссов']] },
+  { id: 'power', icon: '⚡', name: ['Power Week', 'Неделя суперсил'], effect: ['Every game starts with one of each power-up.', 'Каждая игра начинается с набором суперсил.'], goal: ['power', 6, ['Use 6 power-ups', 'Используйте 6 суперсил']] },
+  { id: 'combo', icon: '🔥', name: ['Combo Week', 'Неделя комбо'], effect: ['Combos are twice as strong.', 'Комбо вдвое сильнее.'], goal: ['combo10', 1, ['Get 10 right in a row', 'Ответьте верно 10 раз подряд']] },
+  { id: 'speed', icon: '⏱️', name: ['Speed Week', 'Неделя скорости'], effect: ['25 seconds per question, but every answer climbs 25% further.', '25 секунд на вопрос, но каждый ответ поднимает на 25% выше.'], goal: ['correct', 30, ['Get 30 answers right', 'Дайте 30 верных ответов']] },
+];
+const EVENT_XP = 1500;
+const weekNo = () => Math.floor((Date.now() / 864e5 + 3) / 7); // weeks counted from a Monday
+const EV = EVENTS[weekNo() % EVENTS.length];
+function evState() { const s = store.get('event', null); return s && s.w === weekNo() ? s : { w: weekNo(), n: 0, done: false }; }
+function evProgress(kind, n = 1) {
+  if (EV.goal[0] !== kind) return;
+  const s = evState(); if (s.done) return;
+  s.n = Math.min(EV.goal[1], s.n + n);
+  if (s.n >= EV.goal[1]) {
+    s.done = true; store.set('event', s);
+    const tr = store.get('trophies', []); tr.push({ w: s.w, id: EV.id }); store.set('trophies', tr);
+    say(tx(`🏅 Event complete: ${EV.name[0]}! +${fmtInt(EVENT_XP)} XP`, `🏅 Событие пройдено: ${EV.name[1]}! +${fmtInt(EVENT_XP)} XP`));
+    addXp(EVENT_XP);
+  } else store.set('event', s);
+  renderEvent();
+}
+function evTimeLeft() {
+  const ms = ((weekNo() + 1) * 7 - 3) * 864e5 - Date.now(), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
+  return d >= 1 ? tx(`${d}d ${h}h left`, `осталось ${d} д ${h} ч`) : tx(`${h}h left`, `осталось ${h} ч`);
+}
+function renderEvent() {
+  const s = evState(), b = $('event-banner'), [, target, text] = EV.goal;
+  b.textContent = '';
+  const top = document.createElement('span'); top.className = 'ev-top';
+  top.textContent = `${EV.icon} ${tx(EV.name[0], EV.name[1])}`;
+  const sub = document.createElement('small');
+  sub.textContent = s.done ? tx(`Done! Reward collected · ${evTimeLeft()}`, `Готово! Награда получена · ${evTimeLeft()}`) : `${tx(text[0], text[1])}: ${s.n}/${target} · ${evTimeLeft()}`;
+  const bar = document.createElement('i'); bar.style.width = `${(s.n / target * 100).toFixed(0)}%`;
+  b.append(top, sub, bar); b.classList.toggle('done', s.done);
+}
+function openEvent() {
+  const s = evState(), [, target, text] = EV.goal;
+  $('event-title').textContent = `${EV.icon} ${tx(EV.name[0], EV.name[1])}`;
+  $('event-effect').textContent = tx(EV.effect[0], EV.effect[1]);
+  $('event-goal').textContent = s.done ? tx('Goal complete! You got the reward.', 'Цель выполнена! Награда получена.') : tx(`Goal: ${text[0]} (${s.n}/${target}). Reward: ${fmtInt(EVENT_XP)} XP and a trophy.`, `Цель: ${text[1]} (${s.n}/${target}). Награда: ${fmtInt(EVENT_XP)} XP и трофей.`);
+  $('event-left').textContent = tx(`A new event starts every Monday. This one: ${evTimeLeft()}.`, `Новое событие каждый понедельник. Это: ${evTimeLeft()}.`);
+  const tr = store.get('trophies', []);
+  $('event-trophies').textContent = tr.length ? tx('Your trophies: ', 'Ваши трофеи: ') + tr.map(t => (EVENTS.find(e => e.id === t.id) || EV).icon).join(' ') : tx('No trophies yet. Finish an event goal to get one!', 'Трофеев пока нет. Выполните цель события!');
+  $('event-modal').hidden = false;
+}
+$('event-banner').onclick = openEvent;
+$('open-event').onclick = () => { openMenu(false); openEvent(); };
+$('close-event').onclick = () => { $('event-modal').hidden = true; };
+$('event-modal').addEventListener('click', e => { if (e.target === $('event-modal')) $('event-modal').hidden = true; });
+
+/* ----- voice answers (Web Speech API, where the browser has it) ----- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+function stopListening() { if (rec) { try { rec.abort(); } catch { /* already stopped */ } } rec = null; listening = false; $('mic').classList.remove('on'); }
+if (SR) $('mic').hidden = false;
+$('mic').onclick = () => {
+  if (listening) { stopListening(); return; }
+  if ($('answer').disabled) return;
+  rec = new SR(); rec.lang = RU ? 'ru-RU' : 'en-US'; rec.interimResults = true; rec.maxAlternatives = 5; rec.continuous = false;
+  listening = true; $('mic').classList.add('on');
+  $('hint').textContent = tx('🎤 Listening… say one answer', '🎤 Слушаю… скажите один ответ');
+  rec.onresult = e => {
+    const res = e.results[e.results.length - 1], alts = Array.from(res).map(a => a.transcript.trim()).filter(Boolean);
+    if (!alts.length) return;
+    $('answer').value = alts[0];
+    if (!res.isFinal) return;
+    // try every guess the recogniser heard, so "lion" isn't lost to "lying"
+    const p = state.mp ? state.mp.cur : state.run && state.run.current;
+    const ok = p && alts.find(a => judgeAnswer(p, a).valid);
+    $('answer').value = ok || alts[0];
+    stopListening(); $('hint').textContent = '';
+    $('answer-form').requestSubmit();
+  };
+  rec.onerror = ev => {
+    stopListening();
+    $('hint').textContent = ev.error === 'not-allowed' || ev.error === 'service-not-allowed' ? tx('The microphone is blocked. Allow it in your browser settings.', 'Микрофон заблокирован. Разрешите его в настройках браузера.')
+      : ev.error === 'no-speech' ? tx("Didn't hear anything. Tap the mic and try again.", 'Ничего не слышно. Нажмите на микрофон и попробуйте ещё раз.') : '';
+  };
+  rec.onend = () => { listening = false; $('mic').classList.remove('on'); };
+  try { rec.start(); } catch { stopListening(); }
+};
+
+/* ----- install as an app (free: it's the website, added to the home screen) ----- */
+let installPrompt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+if (standalone()) $('open-install').hidden = true;
+$('open-install').onclick = async () => {
+  openMenu(false);
+  if (installPrompt) { installPrompt.prompt(); try { await installPrompt.userChoice; } catch { /* dismissed */ } installPrompt = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('install-text').textContent = ios
+    ? tx('In Safari, tap the Share button (the square with an arrow), then “Add to Home Screen”. Rarefied gets its own icon and opens full screen, like an app. It is free.', 'В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран «Домой»». У Rarefied появится иконка, и он будет открываться на весь экран, как приложение. Это бесплатно.')
+    : tx('Open your browser menu (⋮) and tap “Install app” or “Add to Home screen”. Rarefied gets its own icon and opens full screen, like an app. It is free.', 'Откройте меню браузера (⋮) и нажмите «Установить приложение» или «Добавить на главный экран». У Rarefied появится иконка, и он будет открываться на весь экран. Это бесплатно.');
+  $('install-modal').hidden = false;
+};
+$('close-install').onclick = () => { $('install-modal').hidden = true; };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is optional */ });
 
 /* ---------- boot ---------- */
 applySettings();
