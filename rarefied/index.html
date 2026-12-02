@@ -1114,15 +1114,20 @@ function findHit(b, ans, slack) {
     }
     if (bestD <= max) return hit;
   }
-  // one word left out or added ("Los Santos Rock" = "Los Santos Rock Radio"), only when it points to one answer
-  if (w.length >= 2) {
-    const found = new Map();
+  // part of a longer answer ("Cristiano" = "Cristiano Ronaldo", "Los Santos Rock" = "Los Santos Rock Radio"),
+  // or one word added; only when it points to exactly one answer on the list
+  if (w.length && (w.length >= 2 || w[0].length >= 4)) {
+    const found = new Map(), add = h => found.set(h[0] >= 0 ? h[0] : 'j' + h[1], h);
     for (const [aw, h] of WI.list) {
-      if (Math.abs(aw.length - w.length) !== 1) continue;
-      const [small, big] = aw.length < w.length ? [aw, w] : [w, aw];
-      if (small.length >= 2 && small.every(x => big.includes(x))) found.set(h[0] >= 0 ? h[0] : 'j' + h[1], h);
+      if (aw.length > w.length && w.every(x => aw.includes(x))) add(h);
+      else if (aw.length >= 2 && aw.length === w.length - 1 && aw.every(x => w.includes(x))) add(h);
     }
     if (found.size === 1) return [...found.values()][0];
+    if (!found.size && w.length === 1 && w[0].length >= 5) { // a single word with a typo: "Christiano"
+      const tmax = w[0].length >= 8 ? 2 : 1;
+      for (const [aw, h] of WI.list) if (aw.length > 1 && aw.some(x => x.length >= 4 && levenshtein(w[0], x, tmax) <= tmax)) add(h);
+      if (found.size === 1) return [...found.values()][0];
+    }
   }
   return null;
 }
@@ -3009,7 +3014,7 @@ function selfTest() {
   const t = a => { const v = judgeAnswer(fruit, a); return v.valid ? TIERS[tierIndexFor(v.one_in)].name : 'invalid'; };
   ok(t('Apple') === t('apple ') && t('apple ') === t('the apple') && t('Apple') === 'Common', `"Apple", "apple ", "the apple" → ${t('Apple')}`);
   { const h = a => { const x = findHit(BANKS.gta_radio, normalize(a), 0); return x ? x[1] : null; };
-    ok(h('Los Santos Radio') === 'Radio Los Santos' && h('the radio los santos') === 'Radio Los Santos' && h('Los Santos Rock') === 'Los Santos Rock Radio' && h('santos') === null && h('radio') === null,
+    ok(h('Los Santos Radio') === 'Radio Los Santos' && h('the radio los santos') === 'Radio Los Santos' && h('Los Santos Rock') === 'Los Santos Rock Radio' && h('santos') === null && h('radio') === null && findHit(BANKS.fb_player, 'cristiano', 0)?.[1] === 'Cristiano Ronaldo',
       `word order, filler and missing words are forgiven ("Los Santos Radio" → ${h('Los Santos Radio')}, "Los Santos Rock" → ${h('Los Santos Rock')})`); }
   ok(t('apples') === 'Common' && t('bananna') !== 'invalid', `plural and typo accepted ("apples" ${t('apples')}, "bananna" ${t('bananna')})`);
   ok(TIERS.findIndex(x => x.name === t('rambutan')) >= 4, `"rambutan" → ${t('rambutan')}`);

@@ -76,7 +76,8 @@ need everyone on the same language.
 - **Word prompts** ("Name a word that starts with 'bl'", "...rhymes with cat") use a 45,000-word dictionary with
   real-world word frequencies, so rare words score higher. Rhymes come from the CMU pronouncing dictionary.
 - Typos (1–2 letters), plurals, aliases ("hippo" = "hippopotamus"), another word order ("Los Santos Radio" =
-  "Radio Los Santos"), a "the" and one missing word ("Los Santos Rock" = "Los Santos Rock Radio") count. Letter and length rules are
+  "Radio Los Santos"), a "the", missing words ("Los Santos Rock" = "Los Santos Rock Radio") and a single word of a longer answer
+  ("Cristiano" = "Cristiano Ronaldo") count, as long as they point to one answer on the list. Letter and length rules are
   checked exactly. An answer that isn't on the list is a miss, and the reveal suggests one that would have counted.
 - Every prompt has at least 20 valid answers. There are 5,296 prompts in all.
 
