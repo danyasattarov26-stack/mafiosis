@@ -3584,7 +3584,7 @@ $('event-modal').addEventListener('click', e => { if (e.target === $('event-moda
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, listening = false;
 function stopListening() { if (rec) { try { rec.abort(); } catch { /* already stopped */ } } rec = null; listening = false; $('mic').classList.remove('on'); }
-if (SR) $('mic').hidden = false;
+if (SR && !/Electron/i.test(navigator.userAgent)) $('mic').hidden = false; // Electron has no speech service
 $('mic').onclick = () => {
   if (listening) { stopListening(); return; }
   if ($('answer').disabled) return;

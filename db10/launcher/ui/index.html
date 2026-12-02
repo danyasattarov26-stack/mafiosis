@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DB10</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="img/db10-icon.png" alt=""><span>DB10</span></div>
+  <nav>
+    <button data-tab="store" class="on">STORE</button>
+    <button data-tab="library">LIBRARY</button>
+    <button data-tab="friends">FRIENDS <span class="badge" id="req-badge" hidden></span></button>
+  </nav>
+  <div class="spacer"></div>
+  <button class="pill update" id="update-pill" hidden></button>
+  <button class="account" id="account-btn"><span class="avatar" id="me-avatar">?</span><span id="me-name">Sign in</span></button>
+</header>
+
+<main>
+  <!-- STORE -->
+  <section id="store" class="tab on">
+    <div class="store-inner" id="store-home">
+      <h2 class="shelf">FEATURED &amp; RECOMMENDED</h2>
+      <div class="hero" id="hero"></div>
+      <div class="dots" id="hero-dots"></div>
+      <h2 class="shelf">ALL DB10 GAMES</h2>
+      <div class="grid" id="store-grid"></div>
+    </div>
+    <div class="store-inner" id="store-page" hidden></div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="library" class="tab">
+    <aside class="side">
+      <div class="side-home">HOME</div>
+      <input id="lib-search" placeholder="Search" autocomplete="off">
+      <div class="side-title">ALL GAMES <span id="lib-count"></span></div>
+      <ul id="lib-list"></ul>
+    </aside>
+    <div class="game" id="game-view"></div>
+  </section>
+
+  <!-- FRIENDS -->
+  <section id="friends" class="tab">
+    <div class="friends-inner" id="friends-view"></div>
+  </section>
+</main>
+
+<footer class="downloads" id="downloads"><span id="dl-text">No downloads</span><div class="dl-bar"><i id="dl-fill"></i></div><span class="ver" id="ver"></span></footer>
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

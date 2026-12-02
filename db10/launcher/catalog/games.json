@@ -1,0 +1,243 @@
+{
+ "store": "DB10",
+ "updated": "2026-12-02",
+ "launcher": {
+  "version": "1.0.0",
+  "windows": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/DB10-Launcher-Setup-1.0.0.exe",
+  "notes": [
+   "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
+  ]
+ },
+ "games": [
+  {
+   "id": "rarefied",
+   "name": "Rarefied",
+   "url": "https://rarefied-sigma.vercel.app/",
+   "tagline": "Name the answer nobody else thinks of.",
+   "genre": "Trivia",
+   "color": "#2F80ED",
+   "bg": "#1A0B3D",
+   "description": "A trivia climb where rare answers lift you higher. Name a fruit, a mob or a GTA car: the more obscure your answer, the further you climb, from the meadow to the Multiverse.",
+   "features": [
+    "7 worlds: Sky, Minecraft, Roblox, GTA, Football, Abyss and Time Machine",
+    "20,000+ answers and 3,700 hidden jackpots",
+    "Boss rounds, power-ups, levels and weekly events",
+    "Party with up to 8 friends online, or 4 on one phone",
+    "English and Russian"
+   ],
+   "keys": [
+    {
+     "key": "F1",
+     "label": "Hint",
+     "js": "document.getElementById('hint-btn')?.click()"
+    },
+    {
+     "key": "F2",
+     "label": "Skip",
+     "js": "document.getElementById('skip-btn')?.click()"
+    }
+   ],
+   "news": [
+    {
+     "date": "2026-12-02",
+     "text": "Football world, boss rounds, power-ups, levels and weekly events, real sounds and voice answers."
+    },
+    {
+     "date": "2026-12-01",
+     "text": "Five themed worlds and Russian."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/rarefied-2026.12.2.zip",
+   "size": 3436225,
+   "icon": "img/rarefied-icon.png",
+   "image": "img/rarefied.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "standstill",
+   "name": "STANDSTILL",
+   "url": "https://standstill-omega.vercel.app/",
+   "tagline": "Time moves only when you move.",
+   "genre": "Action",
+   "color": "#E21B1B",
+   "bg": "#FFFFFF",
+   "description": "A first-person action game in white rooms: red crystal gunmen shatter, bullets crawl through the air, and one hit kills. Stand still and the world freezes.",
+   "features": [
+    "Five rooms ranked S to C, with replays",
+    "Gauntlet: endless, harder waves",
+    "Pistol, rifle, katana and anything you can throw",
+    "Online leaderboards",
+    "Works in VR on Meta Quest"
+   ],
+   "news": [
+    {
+     "date": "2026-11-19",
+     "text": "Katana, rifles and throwable bottles; Gauntlet mode."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/standstill-2026.12.2.zip",
+   "size": 643236,
+   "icon": "img/standstill-icon.png",
+   "image": "img/standstill.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "make-your-earth",
+   "name": "Make Your Earth",
+   "url": "https://make-your-earth.vercel.app/",
+   "tagline": "A whole planet. Any life you want.",
+   "genre": "Survival · Sandbox",
+   "color": "#4F8A32",
+   "bg": "#0B1A10",
+   "description": "A blocky planet you can shape however you like. Wake up holding an axe, then chop, mine, craft, build, hunt and survive, alone or with up to four friends.",
+   "features": [
+    "Endless procedural Earth with eight biomes",
+    "92 blocks, 257 items, 180 recipes, 30 animals",
+    "Blueprints and a Block Maker",
+    "Play with up to 5 players",
+    "Mods: switch them on in the launcher"
+   ],
+   "mods": {
+    "storageKey": "mye-mods",
+    "list": [
+     {
+      "id": "fireflies",
+      "name": "Fireflies",
+      "description": "Glowing fireflies drift around you on warm nights.",
+      "version": "1.0.0",
+      "author": "Make Your Earth"
+     },
+     {
+      "id": "tasty-foods",
+      "name": "Tasty Foods",
+      "description": "Pizza, sushi, chocolate, cookies and honey toast, with recipes.",
+      "version": "1.0.0",
+      "author": "Make Your Earth"
+     },
+     {
+      "id": "gem-blocks",
+      "name": "Gem Blocks",
+      "description": "Ruby, sapphire and amethyst blocks, crystal bricks and a gem lamp.",
+      "version": "1.0.0",
+      "author": "Make Your Earth"
+     },
+     {
+      "id": "starter-kit",
+      "name": "Starter Kit",
+      "description": "Every new life starts with bread, torches, a wooden sword and a water bottle.",
+      "version": "1.0.0",
+      "author": "Make Your Earth"
+     },
+     {
+      "id": "lucky-miner",
+      "name": "Lucky Miner",
+      "description": "Mining ore sometimes gives a bonus drop, with a sparkle.",
+      "version": "1.0.0",
+      "author": "Make Your Earth"
+     }
+    ]
+   },
+   "news": [
+    {
+     "date": "2026-11-26",
+     "text": "Mods, structures and the admin panel."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/make-your-earth-2026.12.2.zip",
+   "size": 10706366,
+   "icon": "img/make-your-earth-icon.png",
+   "image": "img/make-your-earth.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "game-store-together",
+   "name": "Game Store Together",
+   "url": "https://game-store-together.vercel.app/",
+   "tagline": "Run the best LAN café in the city.",
+   "genre": "Management · Co-op",
+   "color": "#FFD166",
+   "bg": "#2B2D42",
+   "description": "A cozy first-person gaming-shop management game. Rent out PCs and consoles, stock snacks, hire staff and grow a laptop corner into a 7-floor LAN café, alone or with 3 friends.",
+   "features": [
+    "Co-op with up to 4 players",
+    "Build up to 7 floors, with rebirths",
+    "Staff that learn skills",
+    "Accounts, cloud saves and friends",
+    "Works on phones too"
+   ],
+   "news": [
+    {
+     "date": "2026-11-20",
+     "text": "Floors, the elevator, rebirth and the new office."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/game-store-together-2026.12.2.zip",
+   "size": 4229471,
+   "icon": "img/game-store-together-icon.png",
+   "image": "img/game-store-together.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "crumple-zone",
+   "name": "Crumple Zone",
+   "url": "https://crumple-zone-lyart.vercel.app/",
+   "tagline": "Every panel dents. Every window shatters.",
+   "genre": "Driving · Sandbox",
+   "color": "#FFB400",
+   "bg": "#15171C",
+   "description": "A soft-body driving and crash sandbox. Cars bend, dent and snap apart: wheels come off, glass shatters and engines die. Drive the valley, crash-test in the lab or race the ridge.",
+   "features": [
+    "Soft-body cars that really crumple",
+    "Hillside Valley, Crash Lab and Ridge Raceway",
+    "Five vehicles, including a flying supercar",
+    "Slow motion and drop tests",
+    "Gamepad, phone and VR"
+   ],
+   "news": [
+    {
+     "date": "2026-11-23",
+     "text": "Zephyr X can fly, and Ridge Raceway has AI rivals."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/crumple-zone-2026.12.2.zip",
+   "size": 241770,
+   "icon": "img/crumple-zone-icon.png",
+   "image": "img/crumple-zone.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "train-track-builder",
+   "name": "Train Track Builder 3D",
+   "url": "https://train-track-builder-3d.vercel.app/",
+   "tagline": "Build crazy tracks, then ride them.",
+   "genre": "Building · Casual",
+   "color": "#E63946",
+   "bg": "#1D3557",
+   "description": "Snap together loops, flips, spirals and boosts in four worlds, then ride your track from behind the train or from the driver’s seat. Low gravity on the Moon!",
+   "features": [
+    "Four worlds, including a Moon Base",
+    "Loops, flips, spirals and boosts",
+    "Three trains",
+    "Ride from behind or the front",
+    "Great on phones"
+   ],
+   "news": [
+    {
+     "date": "2026-11-23",
+     "text": "Moon Base with low gravity."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://github.com/danyasattarov26-stack/mafiosis/releases/download/db10-v1.0.0/train-track-builder-2026.12.2.zip",
+   "size": 359761,
+   "icon": "img/train-track-builder-icon.png",
+   "image": "img/train-track-builder.jpg",
+   "price": "Free"
+  }
+ ]
+}

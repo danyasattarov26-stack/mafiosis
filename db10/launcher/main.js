@@ -1,0 +1,183 @@
+/*
+  DB10 Launcher: a Steam-style home for DB10 games.
+  - Store, library, friends and downloads live in ui/ (one window).
+  - Each game opens in its own window: from the installed offline copy (served on db10://<game>/, with /api/
+    calls passed on to the game's website) or straight from the website ("Play online").
+  - Offline copies are zip files from the DB10 GitHub releases, unpacked into the user's app-data folder.
+  - Play time, installed versions, enabled mods and settings are kept in library.json; the account token is
+    encrypted with the OS keychain (safeStorage) when available.
+  - The launcher updates itself with electron-updater from the GitHub releases.
+*/
+const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const AdmZip = require('adm-zip');
+let autoUpdater = null; try { ({ autoUpdater } = require('electron-updater')); } catch { /* dev runs without it */ }
+
+const STORE = 'https://db10.vercel.app/';
+const ACCOUNT_API = STORE + 'api/account';
+app.setAppUserModelId('fun.db10.launcher');
+if (!app.requestSingleInstanceLock()) app.quit();
+protocol.registerSchemesAsPrivileged([{ scheme: 'db10', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+
+const DATA = () => app.getPath('userData');
+const GAMES_DIR = () => path.join(DATA(), 'games');
+const libFile = () => path.join(DATA(), 'library.json');
+let lib = { games: {}, settings: { closeToLibrary: true } };
+function loadLib() { try { lib = Object.assign(lib, JSON.parse(fs.readFileSync(libFile(), 'utf8'))); } catch { /* first run */ } }
+function saveLib() { try { fs.writeFileSync(libFile(), JSON.stringify(lib, null, 1)); } catch { /* disk full */ } push('library', lib); }
+const entry = id => (lib.games[id] = lib.games[id] || { installed: null, playSeconds: 0, lastPlayed: 0, mods: [] });
+
+let catalog = null, mainWin = null;
+const gameWins = new Map();
+const push = (ch, data) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send(ch, data); };
+
+/* ----- catalog: from the store, with the copy that ships in the launcher as a fallback ----- */
+async function loadCatalog() {
+  try { const r = await net.fetch(STORE + 'games.json', { cache: 'no-store' }); if (r.ok) catalog = await r.json(); } catch { /* offline */ }
+  if (!catalog) catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'catalog', 'games.json'), 'utf8'));
+  catalog.offline = !catalog.store;
+  return catalog;
+}
+const gameOf = id => catalog && catalog.games.find(g => g.id === id);
+
+/* ----- install / update / uninstall ----- */
+const installDir = id => path.join(GAMES_DIR(), id);
+async function install(id) {
+  const g = gameOf(id); if (!g || !g.zip) throw new Error('This game has no download yet.');
+  const tmp = path.join(DATA(), `${id}.download.zip`);
+  push('progress', { id, phase: 'download', done: 0, total: g.size || 0 });
+  const r = await net.fetch(g.zip); if (!r.ok) throw new Error(`Download failed (${r.status}).`);
+  const total = +r.headers.get('content-length') || g.size || 0, out = fs.createWriteStream(tmp), reader = r.body.getReader();
+  let done = 0, last = 0;
+  for (;;) {
+    const { value, done: end } = await reader.read(); if (end) break;
+    done += value.length; out.write(Buffer.from(value));
+    if (Date.now() - last > 120) { last = Date.now(); push('progress', { id, phase: 'download', done, total }); }
+  }
+  await new Promise(ok => out.end(ok));
+  push('progress', { id, phase: 'install', done: total, total });
+  const dir = installDir(id); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  new AdmZip(tmp).extractAllTo(dir, true); fs.rmSync(tmp, { force: true });
+  Object.assign(entry(id), { installed: g.version, installedAt: Date.now() }); saveLib();
+  push('progress', { id, phase: 'done' });
+}
+function uninstall(id) { fs.rmSync(installDir(id), { recursive: true, force: true }); entry(id).installed = null; saveLib(); }
+
+/* ----- db10://<game>/… serves the offline copy; /api/… goes to the game's website ----- */
+function serve() {
+  protocol.handle('db10', async req => {
+    const u = new URL(req.url);
+    if (u.host === 'launcher') { // the launcher's own pages
+      const root = path.join(__dirname, 'ui'), file = path.normalize(path.join(root, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
+      if (!file.startsWith(root) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
+      return net.fetch(require('url').pathToFileURL(file).href);
+    }
+    const g = gameOf(u.host);
+    if (!g) return new Response('Unknown game', { status: 404 });
+    if (u.pathname.startsWith('/api/')) {
+      const init = { method: req.method, headers: req.headers };
+      if (!['GET', 'HEAD'].includes(req.method)) { init.body = await req.arrayBuffer(); }
+      return net.fetch(new URL(u.pathname + u.search, g.url).href, init);
+    }
+    const root = installDir(g.id);
+    let file = path.normalize(path.join(root, decodeURIComponent(u.pathname)));
+    if (!file.startsWith(root)) return new Response('No', { status: 403 });
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = fs.existsSync(path.join(file, 'index.html')) ? path.join(file, 'index.html') : path.join(root, 'index.html');
+    return net.fetch(require('url').pathToFileURL(file).href);
+  });
+}
+
+/* ----- playing ----- */
+function launch(id, mode) {
+  const g = gameOf(id); if (!g) return;
+  if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); return; }
+  const e = entry(id), offline = mode !== 'online' && e.installed;
+  const w = new BrowserWindow({
+    width: 1280, height: 800, minWidth: 380, minHeight: 520, title: g.name, backgroundColor: g.bg || '#000000', autoHideMenuBar: true, show: false,
+    icon: path.join(__dirname, 'ui', g.icon || 'icon.png'),
+    webPreferences: { contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload-game.js'), additionalArguments: [`--db10-mods=${JSON.stringify(g.mods ? { key: g.mods.storageKey, ids: e.mods || [] } : null)}`] },
+  });
+  const state = e.window; if (state) { w.setBounds(state); if (state.maximized) w.maximize(); if (state.fullscreen) w.setFullScreen(true); }
+  w.once('ready-to-show', () => w.show());
+  const home = offline ? `db10://${id}/` : g.url;
+  const same = u => { try { const a = new URL(u); return offline ? a.protocol === 'db10:' : a.host === new URL(g.url).host; } catch { return false; } };
+  w.webContents.setWindowOpenHandler(({ url }) => { if (same(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
+  w.webContents.on('will-navigate', (ev, url) => { if (!same(url)) { ev.preventDefault(); shell.openExternal(url); } });
+  w.webContents.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3 && !offline) w.loadFile(path.join(__dirname, 'ui', 'offline.html'), { query: { name: g.name } }); });
+  w.webContents.on('before-input-event', (ev, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') { w.setFullScreen(!w.isFullScreen()); ev.preventDefault(); }
+    else if (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r')) { w.loadURL(home); ev.preventDefault(); }
+    else if (input.control && (input.key === '=' || input.key === '+')) { w.webContents.setZoomFactor(Math.min(3, w.webContents.getZoomFactor() + 0.1)); ev.preventDefault(); }
+    else if (input.control && input.key === '-') { w.webContents.setZoomFactor(Math.max(0.5, w.webContents.getZoomFactor() - 0.1)); ev.preventDefault(); }
+    else if (input.control && input.key === '0') { w.webContents.setZoomFactor(1); ev.preventDefault(); }
+    else { const k = (g.keys || []).find(x => x.key === input.key); if (k) { w.webContents.executeJavaScript(k.js).catch(() => {}); ev.preventDefault(); } }
+  });
+  const started = Date.now();
+  const saveWin = () => { if (!w.isDestroyed()) e.window = { ...w.getNormalBounds(), maximized: w.isMaximized(), fullscreen: w.isFullScreen() }; };
+  w.on('close', saveWin);
+  w.on('closed', () => {
+    gameWins.delete(id);
+    e.playSeconds = (e.playSeconds || 0) + Math.round((Date.now() - started) / 1000); e.lastPlayed = Date.now(); saveLib();
+    push('playing', null);
+    if (mainWin && !mainWin.isDestroyed()) mainWin.show();
+  });
+  gameWins.set(id, w);
+  e.lastPlayed = Date.now(); saveLib();
+  push('playing', { id, name: g.name });
+  w.loadURL(home);
+}
+
+/* ----- account token (encrypted at rest when the OS allows it) ----- */
+const tokenFile = () => path.join(DATA(), 'account.bin');
+function readToken() { try { const b = fs.readFileSync(tokenFile()); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : b.toString(); } catch { return null; } }
+function writeToken(t) { if (!t) { fs.rmSync(tokenFile(), { force: true }); return; } fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t) : Buffer.from(t)); }
+async function account(op, body = {}) {
+  const token = readToken(), headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  const r = op === 'me' ? await net.fetch(ACCOUNT_API + '?op=me', { headers, cache: 'no-store' }) : await net.fetch(ACCOUNT_API, { method: 'POST', headers, body: JSON.stringify({ op, ...body }) });
+  const j = await r.json().catch(() => ({ error: 'Accounts are unavailable right now.' }));
+  if (j.token) writeToken(j.token);
+  if (op === 'logout' || r.status === 401) writeToken(null);
+  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+
+/* ----- the launcher window ----- */
+function createMain() {
+  mainWin = new BrowserWindow({
+    width: 1280, height: 800, minWidth: 900, minHeight: 600, title: 'DB10', backgroundColor: '#1b2838', icon: path.join(__dirname, 'ui', 'icon.png'),
+    autoHideMenuBar: true, show: false,
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
+  });
+  Menu.setApplicationMenu(null);
+  mainWin.once('ready-to-show', () => mainWin.show());
+  mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  mainWin.loadURL('db10://launcher/index.html');
+}
+
+ipcMain.handle('catalog', () => loadCatalog());
+ipcMain.handle('library', () => lib);
+ipcMain.handle('install', async (_e, id) => { try { await install(id); return { ok: true }; } catch (err) { push('progress', { id, phase: 'error', error: err.message }); return { error: err.message }; } });
+ipcMain.handle('uninstall', (_e, id) => { uninstall(id); return lib; });
+ipcMain.handle('launch', (_e, id, mode) => { launch(id, mode); if (lib.settings.closeToLibrary && mainWin) mainWin.minimize(); });
+ipcMain.handle('setMods', (_e, id, ids) => { entry(id).mods = ids; saveLib(); return lib; });
+ipcMain.handle('openFolder', (_e, id) => shell.openPath(installDir(id)));
+ipcMain.handle('openExternal', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+ipcMain.handle('account', async (_e, op, body) => { try { return await account(op, body); } catch (err) { return { error: err.message }; } });
+ipcMain.handle('hasToken', () => !!readToken());
+ipcMain.handle('version', () => app.getVersion());
+ipcMain.handle('restartToUpdate', () => { if (autoUpdater) autoUpdater.quitAndInstall(); });
+
+app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
+app.whenReady().then(async () => {
+  loadLib(); await loadCatalog(); serve(); createMain();
+  if (autoUpdater && app.isPackaged) {
+    autoUpdater.autoDownload = true;
+    autoUpdater.on('update-available', i => push('update', { state: 'downloading', version: i.version }));
+    autoUpdater.on('update-downloaded', i => push('update', { state: 'ready', version: i.version }));
+    autoUpdater.checkForUpdates().catch(() => {});
+    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3);
+  }
+});
+app.on('window-all-closed', () => app.quit());
