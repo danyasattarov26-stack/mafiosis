@@ -39,7 +39,10 @@ const store = process.env.BLOB_READ_WRITE_TOKEN ? {
   async write(board, list) { memory.set(board, list); },
 };
 
-const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+// Open to any origin so the one-file version of the game (opened from a phone or computer) can use the boards too.
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store', ...CORS } });
+export function OPTIONS() { return new Response(null, { status: 204, headers: CORS }); }
 const view = (board, list) => ({ board, top: list.slice(0, SHOW).map(({ name, value }) => ({ name, value })), count: list.length });
 
 export async function GET(request) {

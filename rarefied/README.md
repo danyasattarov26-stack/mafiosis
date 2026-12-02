@@ -92,6 +92,7 @@ need everyone on the same language.
 | `build/worlds/*.txt` | The themed worlds' lists (same format, plus Russian prompt text and `!` jackpot lines). |
 | `build/banks_ru/*.txt` | Russian lists (`@id \| noun \| prompt`, then answers most common first). |
 | `build/build.py` | Rebuilds the answer data inside `index.html` (instructions at the top of the file). |
+| `tools/make-standalone.cjs` | Builds a one-file version of the game (sounds and online play inlined, leaderboard on the live site). |
 | `tests/check.cjs` | Playwright smoke test: `NODE_PATH=$(npm root -g) node tests/check.cjs`. |
 
 Open `index.html?selftest` (with the language set to EN) to run the built-in checks: tier mapping, prompt count, 1,000 picks with no repeats
