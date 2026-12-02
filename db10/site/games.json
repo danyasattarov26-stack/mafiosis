@@ -238,6 +238,204 @@
    "icon": "img/train-track-builder-icon.png",
    "image": "img/train-track-builder.jpg",
    "price": "Free"
+  },
+  {
+   "id": "cliff-climber",
+   "name": "Cliff Climber",
+   "url": "https://cliff-climber-game-v1-danya.vercel.app/",
+   "tagline": "A man. A cauldron. A sledgehammer. A very tall pile of junk.",
+   "genre": "Platformer · Climbing",
+   "color": "#FF9A3C",
+   "bg": "#160B22",
+   "description": "Climb a towering junk mountain as a man in a cauldron with nothing but a sledgehammer. Swing the hammer with your mouse or finger, hook it on things and pull yourself up. One slip and down you go.",
+   "features": [
+    "Easy (with checkpoints), Normal and Brutal",
+    "Daily level, weekly challenge and an endless mountain",
+    "Play with friends",
+    "Customize your climber, plus a Create mode",
+    "Achievements"
+   ],
+   "news": [
+    {
+     "date": "2026-11-14",
+     "text": "Added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/cliff-climber-2026.12.2.zip",
+   "size": 279010,
+   "icon": "img/cliff-climber-icon.png",
+   "image": "img/cliff-climber.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "aura-farming",
+   "name": "Aura Farming Simulator",
+   "url": "https://aurafarmingsimulator.vercel.app/",
+   "tagline": "Every trick is aura.",
+   "genre": "Sports · Tricks",
+   "color": "#FFD166",
+   "bg": "#000000",
+   "description": "Danya’s Game Studio: 31 3D trick modes, from football and downhill MTB to FMX, boxing, BMX and surf. Pull off tricks to farm aura, claim daily gifts, spin the lucky wheel and play online with friends.",
+   "features": [
+    "31 3D trick modes: football, bikes, fights, hoops, boards and more",
+    "Online play, friends, chat and trading",
+    "Aura Pass seasons, daily gifts and a lucky wheel",
+    "Casino Hub multiplayer lobby",
+    "Accounts keep your aura on every device"
+   ],
+   "news": [
+    {
+     "date": "2026-11-04",
+     "text": "Version 2.3 added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/aura-farming-2026.12.2.zip",
+   "size": 723539,
+   "icon": "img/aura-farming-icon.png",
+   "image": "img/aura-farming.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "road-dodger",
+   "name": "Road Dodger 3D",
+   "url": "https://road-dodger-3d-v3.vercel.app/",
+   "tagline": "Weave through traffic and keep it on the road.",
+   "genre": "Driving · Arcade",
+   "color": "#3FA9F5",
+   "bg": "#0B1320",
+   "description": "Weave through traffic, outrun the police and keep it on the road. Nine modes, from pure dodging to races, takedowns and a speed bomb that goes off if you slow down.",
+   "features": [
+    "Rush, Highway, Race and Police chase",
+    "Takedown, Speed bomb, Checkpoint, Coin rush and Elimination",
+    "Unlock cars in the garage",
+    "Rain, night and day roads"
+   ],
+   "news": [
+    {
+     "date": "2026-10-08",
+     "text": "Added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/road-dodger-2026.12.2.zip",
+   "size": 164807,
+   "icon": "img/road-dodger-icon.png",
+   "image": "img/road-dodger.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "sombras-de-lisboa",
+   "name": "Sombras de Lisboa",
+   "url": "https://acsdlv4.vercel.app/",
+   "tagline": "A Irmandade dos Corvos.",
+   "genre": "Action · Stealth",
+   "color": "#C9A24A",
+   "bg": "#14110D",
+   "description": "A stealth-assassination game set in Lisbon on the eve of the 1755 earthquake. Five days before All Saints, the richest city in Europe is being bought by a secret order. You are Duarte Rebelo, a thief from Alfama.",
+   "features": [
+    "Open-world 18th-century Lisbon",
+    "Fully voiced story with hundreds of lines",
+    "Stealth, chases, horses and rooftops",
+    "Fan-made, inspired by Assassin’s Creed (not affiliated with Ubisoft)"
+   ],
+   "news": [
+    {
+     "date": "2026-10-02",
+     "text": "Version 4 added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/sombras-de-lisboa-2026.12.2.zip",
+   "size": 12215705,
+   "icon": "img/sombras-de-lisboa-icon.png",
+   "image": "img/sombras-de-lisboa.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "zombie-survivors",
+   "name": "Rot Patrol",
+   "url": "https://zombie-survivors-super.vercel.app/",
+   "tagline": "Zombie Survivors: survive the horde.",
+   "genre": "Action · Roguelite",
+   "color": "#B6FF3B",
+   "bg": "#0B1008",
+   "description": "Survive the horde. Pick a character, fight through stages or an endless run, earn coins and buy permanent upgrades. Team up in co-op, or learn the ropes in the practice arena.",
+   "features": [
+    "Stages and an endless run",
+    "Characters and permanent upgrades",
+    "Co-op with friends",
+    "Bestiary, records and a practice arena"
+   ],
+   "news": [
+    {
+     "date": "2026-08-27",
+     "text": "Added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/zombie-survivors-2026.12.2.zip",
+   "size": 91064,
+   "icon": "img/zombie-survivors-icon.png",
+   "image": "img/zombie-survivors.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "touchline",
+   "name": "Touchline",
+   "url": "https://touchline-1.vercel.app/",
+   "tagline": "Arcade football. Build your squad, win the league.",
+   "genre": "Sports · Football",
+   "color": "#FFD34D",
+   "bg": "#0B1F12",
+   "description": "Arcade football with a club to run. Take Lumiar Athletic through an 11-matchday season: play the matches, build your squad, buy players in the transfer market and chase the cups.",
+   "features": [
+    "Arcade football matches",
+    "Season, cups and friendlies",
+    "Squad, store and transfers",
+    "Coins to build your club"
+   ],
+   "news": [
+    {
+     "date": "2026-08-04",
+     "text": "Added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/touchline-2026.12.2.zip",
+   "size": 55207,
+   "icon": "img/touchline-icon.png",
+   "image": "img/touchline.jpg",
+   "price": "Free"
+  },
+  {
+   "id": "skyfarer",
+   "name": "Skyfarer",
+   "url": "https://skyfarer-five.vercel.app/",
+   "tagline": "Fly through the rings. Watch your altitude.",
+   "genre": "Flying · Arcade",
+   "color": "#7FD8FF",
+   "bg": "#0C2547",
+   "description": "A 3D plane game: fly through glowing rings, weave between mountains and soar over an endless landscape. Pick from dozens of planes and terrains, break orbit for space travel, and don’t hit the ground.",
+   "features": [
+    "Dozens of aircraft and terrains",
+    "Endless procedural landscapes",
+    "Space travel above 1,600 m",
+    "Shop and hangar"
+   ],
+   "news": [
+    {
+     "date": "2026-07-11",
+     "text": "Added to DB10."
+    }
+   ],
+   "version": "2026.12.2",
+   "zip": "https://db10-games.vercel.app/downloads/skyfarer-2026.12.2.zip",
+   "size": 212365,
+   "icon": "img/skyfarer-icon.png",
+   "image": "img/skyfarer.jpg",
+   "price": "Free"
   }
  ]
 }
