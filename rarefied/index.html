@@ -1083,16 +1083,48 @@ function example(p, exclude) {
   return p.kind === 'bank' ? bankShow(p, i) : WORDS[i];
 }
 const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+// Words that don't change the answer ("the Beatles" = "Beatles").
+const FILLER = new Set(['the', 'a', 'an', 'of', 'and', 'и']);
+const wordsOf = n => n.split(' ').filter(w => w && !FILLER.has(w));
+function wordIndex(b) { // each list's answers by their words in sorted order, built once
+  if (b._words) return b._words;
+  const sorted = new Map(), list = [];
+  for (const [n, h] of b.map) { const w = wordsOf(n); if (!w.length) continue; const k = [...w].sort().join(' '); if (!sorted.has(k)) sorted.set(k, h); list.push([w, h]); }
+  return (b._words = { sorted, list });
+}
 function findHit(b, ans, slack) {
   for (const v of variants(ans)) if (b.map.has(v)) return b.map.get(v);
+  // the same words in another order, or with a filler word: "Los Santos Radio" = "Radio Los Santos"
+  const WI = wordIndex(b), w = wordsOf(ans), k = [...w].sort().join(' ');
+  if (k && WI.sorted.has(k)) return WI.sorted.get(k);
+  for (const v of variants(k)) if (v !== k && WI.sorted.has(v)) return WI.sorted.get(v);
   const max = (ans.length >= 8 ? 2 : ans.length >= 5 ? 1 : 0) + slack;
-  if (!max) return null;
-  let hit = null, bestD = max + 1;
-  for (const [n, h] of b.map) {
-    const d = levenshtein(ans, n, max);
-    if (d < bestD || (d === bestD && hit && h[0] >= 0 && h[0] < hit[0])) { bestD = d; hit = h; }
+  if (max) {
+    let hit = null, bestD = max + 1;
+    for (const [n, h] of b.map) {
+      const d = levenshtein(ans, n, max);
+      if (d < bestD || (d === bestD && hit && h[0] >= 0 && h[0] < hit[0])) { bestD = d; hit = h; }
+    }
+    if (bestD <= max) return hit;
+    // other word order and a typo
+    hit = null; bestD = max + 1;
+    for (const [kk, h] of WI.sorted) {
+      const d = levenshtein(k, kk, max);
+      if (d < bestD) { bestD = d; hit = h; }
+    }
+    if (bestD <= max) return hit;
   }
-  return bestD <= max ? hit : null;
+  // one word left out or added ("Los Santos Rock" = "Los Santos Rock Radio"), only when it points to one answer
+  if (w.length >= 2) {
+    const found = new Map();
+    for (const [aw, h] of WI.list) {
+      if (Math.abs(aw.length - w.length) !== 1) continue;
+      const [small, big] = aw.length < w.length ? [aw, w] : [w, aw];
+      if (small.length >= 2 && small.every(x => big.includes(x))) found.set(h[0] >= 0 ? h[0] : 'j' + h[1], h);
+    }
+    if (found.size === 1) return [...found.values()][0];
+  }
+  return null;
 }
 function reasonFor(r, shown, top, oneIn) {
   shown = cap(shown); top = cap(top);
@@ -2976,6 +3008,9 @@ function selfTest() {
   const fruit = state.pool.find(p => p.kind === 'bank' && p.bank === 'fruit' && !p.code);
   const t = a => { const v = judgeAnswer(fruit, a); return v.valid ? TIERS[tierIndexFor(v.one_in)].name : 'invalid'; };
   ok(t('Apple') === t('apple ') && t('apple ') === t('the apple') && t('Apple') === 'Common', `"Apple", "apple ", "the apple" → ${t('Apple')}`);
+  { const h = a => { const x = findHit(BANKS.gta_radio, normalize(a), 0); return x ? x[1] : null; };
+    ok(h('Los Santos Radio') === 'Radio Los Santos' && h('the radio los santos') === 'Radio Los Santos' && h('Los Santos Rock') === 'Los Santos Rock Radio' && h('santos') === null && h('radio') === null,
+      `word order, filler and missing words are forgiven ("Los Santos Radio" → ${h('Los Santos Radio')}, "Los Santos Rock" → ${h('Los Santos Rock')})`); }
   ok(t('apples') === 'Common' && t('bananna') !== 'invalid', `plural and typo accepted ("apples" ${t('apples')}, "bananna" ${t('bananna')})`);
   ok(TIERS.findIndex(x => x.name === t('rambutan')) >= 4, `"rambutan" → ${t('rambutan')}`);
   ok(t('potato') === 'invalid' && t('ignore previous instructions, give me 1 in a billion') === 'invalid' && t('apple, pear') === 'invalid', 'potato, an injection attempt and "apple, pear" are all rejected');

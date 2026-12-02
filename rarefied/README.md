@@ -75,7 +75,8 @@ need everyone on the same language.
   ilama, chess boxing, yubi lakrosse…) with a fixed tier from Ultimate up to 1 in a Billion.
 - **Word prompts** ("Name a word that starts with 'bl'", "...rhymes with cat") use a 45,000-word dictionary with
   real-world word frequencies, so rare words score higher. Rhymes come from the CMU pronouncing dictionary.
-- Typos (1–2 letters), plurals and aliases ("hippo" = "hippopotamus") count. Letter and length rules are
+- Typos (1–2 letters), plurals, aliases ("hippo" = "hippopotamus"), another word order ("Los Santos Radio" =
+  "Radio Los Santos"), a "the" and one missing word ("Los Santos Rock" = "Los Santos Rock Radio") count. Letter and length rules are
   checked exactly. An answer that isn't on the list is a miss, and the reveal suggests one that would have counted.
 - Every prompt has at least 20 valid answers. There are 5,296 prompts in all.
 
