@@ -37,6 +37,8 @@ async function loadCatalog() {
   try { const r = await net.fetch(STORE + 'games.json', { cache: 'no-store' }); if (r.ok) catalog = await r.json(); } catch { /* offline */ }
   if (!catalog) catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'catalog', 'games.json'), 'utf8'));
   catalog.offline = !catalog.store;
+  // builds an admin released from the launcher switch a game on without a new catalog
+  try { const r = await net.fetch(ACCOUNT_API + '?op=releases', { cache: 'no-store' }); const rel = (await r.json()).releases || {}; for (const g of catalog.games) if (rel[g.id]) Object.assign(g, { comingSoon: false, version: rel[g.id].version, size: rel[g.id].size, zip: g.zip || `${ACCOUNT_API}?op=download&game=${g.id}` }); } catch { /* offline */ }
   return catalog;
 }
 const gameOf = id => catalog && catalog.games.find(g => g.id === id);
@@ -47,7 +49,8 @@ async function install(id) {
   const g = gameOf(id); if (!g || !g.zip) throw new Error('This game has no download yet.');
   const tmp = path.join(DATA(), `${id}.download.zip`);
   push('progress', { id, phase: 'download', done: 0, total: g.size || 0 });
-  const r = await net.fetch(g.zip); if (!r.ok) throw new Error(`Download failed (${r.status}).`);
+  const r = await net.fetch(g.zip, g.zip.startsWith(ACCOUNT_API) ? { headers: { authorization: `Bearer ${readToken()}` } } : undefined);
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Download failed (${r.status}).`); }
   const total = +r.headers.get('content-length') || g.size || 0, out = fs.createWriteStream(tmp), reader = r.body.getReader();
   let done = 0, last = 0;
   for (;;) {
@@ -128,7 +131,7 @@ async function launch(id, mode) {
     if (grabbed || !readToken()) return;
     ev.preventDefault(); grabbed = true;
     w.webContents.executeJavaScript('JSON.stringify(Object.fromEntries(Object.entries(localStorage)))').catch(() => null)
-      .then(data => { uploadSave(id, data); if (!w.isDestroyed()) w.destroy(); });
+      .then(data => { uploadSave(id, data); trackStats(g, data); if (!w.isDestroyed()) w.destroy(); });
   });
   w.on('closed', () => {
     gameWins.delete(id);
@@ -154,6 +157,55 @@ async function apiGet(params) {
 /* ----- cloud saves: a game's storage is saved to the DB10 account when its window closes, and restored on
    another PC when the cloud copy is newer than what this PC last synced ----- */
 const pendingSave = new Map();
+/* ----- the DB10 game kit: games call window.DB10.submitScore / unlock (see preload-game.js); games that don't
+   are tracked from their saved data when their window closes, using "track" in the catalog ----- */
+async function sdk(id, op, a = {}) {
+  if (!readToken()) return { error: 'Sign in to DB10 to save scores and achievements.' };
+  try {
+    if (op === 'score') return await account('score', { game: id, board: String(a.board), score: +a.score });
+    if (op === 'achieve') { const r = await account('achieve', { game: id, ids: [].concat(a.ids || []) }); if (r.added && r.added.length) push('achieved', { id, added: r.added, me: r.me }); return { added: r.added }; }
+    if (op === 'player') { const r = await account('me'); return { name: r.me.name }; }
+  } catch (err) { return { error: err.message }; }
+  return { error: 'Unknown request.' };
+}
+async function trackStats(g, data) {
+  const t = g.track; if (!t || !data) return;
+  let o; try { o = JSON.parse(data); } catch { return; }
+  let best = 0, keys = 0;
+  for (const [k, v] of Object.entries(o)) {
+    if (k !== t.prefix && !k.startsWith(t.prefix + '@')) continue;
+    let j; try { j = JSON.parse(v); } catch { continue; }
+    const sc = Math.max(0, ...t.fields.map(f => +(j && j[f]) || 0)); if (sc > 0) { keys++; best = Math.max(best, sc); }
+  }
+  if (best > 0 && t.board) await sdk(g.id, 'score', { board: t.board, score: best });
+  const ids = Object.entries(t.achievements || {}).filter(([, [kind, n]]) => (kind === 'score' ? best : keys) >= n).map(([x]) => x);
+  if (ids.length) await sdk(g.id, 'achieve', { ids });
+}
+/* ----- admins release a game build from the launcher: a folder with index.html, or a zip of one ----- */
+async function release(id, kind) {
+  const g = gameOf(id); if (!g) return { error: 'Unknown game.' };
+  const pick = await dialog.showOpenDialog(mainWin, kind === 'zip' ? { title: `Pick the ${g.name} build (.zip)`, filters: [{ name: 'Zip', extensions: ['zip'] }], properties: ['openFile'] } : { title: `Pick the ${g.name} folder (the one with index.html)`, properties: ['openDirectory'] });
+  if (pick.canceled || !pick.filePaths[0]) return { cancelled: true };
+  const src = pick.filePaths[0]; let buf;
+  try {
+    if (kind === 'zip') { buf = fs.readFileSync(src); if (!new AdmZip(buf).getEntry('index.html')) return { error: 'The zip needs index.html at its top level (zip the files, not the folder).' }; }
+    else { if (!fs.existsSync(path.join(src, 'index.html'))) return { error: 'That folder has no index.html.' }; const z = new AdmZip(); z.addLocalFolder(src); buf = z.toBuffer(); }
+  } catch (err) { return { error: `Couldn't read that: ${err.message}` }; }
+  const d = new Date(), pad = n => String(n).padStart(2, '0'), version = `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}.${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const PART = 4_000_000, total = Math.ceil(buf.length / PART), token = readToken();
+  for (let i = 0; i < total; i++) {
+    push('progress', { id, phase: 'upload', done: i * PART, total: buf.length });
+    let r = null, j = {};
+    for (let t = 0; t < 3; t++) {
+      try { r = await net.fetch(`${ACCOUNT_API}?${new URLSearchParams({ op: 'upload', game: id, version, part: i, total, size: buf.length })}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, body: buf.subarray(i * PART, (i + 1) * PART) }); j = await r.json().catch(() => ({})); } catch { r = null; }
+      if (r && (r.ok || r.status < 500)) break;
+    }
+    if (!r || !r.ok) { const error = j.error || 'The upload failed. Check your internet and try again.'; push('progress', { id, phase: 'error', error }); return { error }; }
+  }
+  catalog = null; await loadCatalog();
+  push('progress', { id, phase: 'released', version });
+  return { ok: true, version, size: buf.length };
+}
 /* ----- screenshots: F12 in a game window saves a PNG that can be shared in the Community tab ----- */
 const SHOTS = () => path.join(DATA(), 'screenshots');
 async function takeShot(w, g) {
@@ -180,7 +232,7 @@ async function account(op, body = {}) {
   const r = op === 'me' ? await net.fetch(ACCOUNT_API + '?op=me', { headers, cache: 'no-store' }) : await net.fetch(ACCOUNT_API, { method: 'POST', headers, body: JSON.stringify({ op, ...body }) });
   const j = await r.json().catch(() => ({ error: 'Accounts are unavailable right now.' }));
   if (j.token) writeToken(j.token);
-  if (op === 'logout' || r.status === 401) writeToken(null);
+  if (op === 'logout' || (op === 'deleteaccount' && r.ok) || r.status === 401) writeToken(null);
   if (!r.ok) throw new Error(j.error || 'Something went wrong.');
   return j;
 }
@@ -201,6 +253,11 @@ function createMain() {
 ipcMain.on('db10-save', (ev, id) => { ev.returnValue = pendingSave.get(id) || null; pendingSave.delete(id); });
 ipcMain.handle('setFlag', (_e, f) => { if (['reviewed'].includes(f)) { lib[f] = true; saveLib(); } });
 ipcMain.handle('shots', () => listShots());
+ipcMain.handle('sdk', (e, id, op, a) => { const w = gameWins.get(id); return w && !w.isDestroyed() && w.webContents === e.sender ? sdk(id, op, a) : { error: 'Not a DB10 game window.' }; });
+ipcMain.handle('buy', async (_e, id) => { try { const r = await account('buy', { game: id }); if (r.url) shell.openExternal(r.url); return r; } catch (err) { return { error: err.message }; } });
+ipcMain.handle('release', (_e, id, kind) => release(id, kind));
+ipcMain.handle('fullscreen', (_e, on) => { if (mainWin && !mainWin.isDestroyed()) mainWin.setFullScreen(!!on); });
+ipcMain.handle('reloadCatalog', async () => { catalog = null; return loadCatalog(); });
 ipcMain.handle('shotData', (_e, f) => { const p = path.join(SHOTS(), path.basename(String(f))); return fs.existsSync(p) ? 'data:image/png;base64,' + fs.readFileSync(p).toString('base64') : null; });
 ipcMain.handle('openShots', () => { fs.mkdirSync(SHOTS(), { recursive: true }); shell.openPath(SHOTS()); });
 ipcMain.handle('apiGet', (_e, params) => apiGet(params));

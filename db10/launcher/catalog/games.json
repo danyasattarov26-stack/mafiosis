@@ -2,14 +2,15 @@
  "store": "DB10",
  "updated": "2026-12-02",
  "launcher": {
-  "version": "1.2.0",
-  "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.2.0.exe",
+  "version": "1.3.0",
+  "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.3.0.exe",
   "notes": [
+   "Profile pictures, bios and account settings; chat with friends; leaderboards and achievements; wishlist; paid games; themes and a big-screen mode for TVs and controllers; reporting and moderation in Community.",
    "New look, plus a Community tab: press F12 in any game to take a screenshot and share it, like and browse posts.",
    "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
    "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
   ],
-  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.2.0-mac-arm64.tar.xz"
+  "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.3.0-mac-arm64.tar.xz"
  },
  "games": [
   {
@@ -55,7 +56,77 @@
    "size": 3436225,
    "icon": "img/rarefied-icon.png",
    "image": "img/rarefied.jpg",
-   "price": "Free"
+   "price": "Free",
+   "boards": [
+    {
+     "id": "best",
+     "name": "Highest climb",
+     "unit": "m",
+     "order": "desc"
+    }
+   ],
+   "achievements": [
+    {
+     "id": "first",
+     "icon": "🧗",
+     "name": "First climb",
+     "desc": "Finish a climb in any world"
+    },
+    {
+     "id": "km1",
+     "icon": "⛰️",
+     "name": "One kilometre",
+     "desc": "Climb 1 km in one run"
+    },
+    {
+     "id": "km10",
+     "icon": "🏔️",
+     "name": "Above the clouds",
+     "desc": "Climb 10 km in one run"
+    },
+    {
+     "id": "km50",
+     "icon": "🚀",
+     "name": "Edge of space",
+     "desc": "Climb 50 km in one run"
+    },
+    {
+     "id": "worlds3",
+     "icon": "🌍",
+     "name": "World traveller",
+     "desc": "Set a best in 3 different worlds"
+    }
+   ],
+   "track": {
+    "prefix": "Rarefied:best",
+    "fields": [
+     "ten",
+     "endless"
+    ],
+    "board": "best",
+    "achievements": {
+     "first": [
+      "score",
+      1
+     ],
+     "km1": [
+      "score",
+      1000
+     ],
+     "km10": [
+      "score",
+      10000
+     ],
+     "km50": [
+      "score",
+      50000
+     ],
+     "worlds3": [
+      "keys",
+      3
+     ]
+    }
+   }
   },
   {
    "id": "standstill",
@@ -454,17 +525,24 @@
    ],
    "news": [
     {
+     "date": "2026-12-03",
+     "text": "Moped Garage will cost €3.00. Wishlist it to hear the moment it is out."
+    },
+    {
      "date": "2026-12-02",
      "text": "Announced: coming soon to DB10."
     }
    ],
    "url": "",
    "version": "",
-   "zip": "",
+   "zip": "https://db10-games.vercel.app/api/account?op=download&game=moped-garage",
    "size": 0,
    "icon": "img/moped-garage-icon.png",
    "image": "img/moped-garage.jpg",
-   "price": "Coming soon"
+   "price": "€3.00",
+   "paid": true,
+   "priceCents": 300,
+   "currency": "eur"
   }
  ]
 }
