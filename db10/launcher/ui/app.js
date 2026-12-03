@@ -66,7 +66,6 @@ function tab(name) {
   if (name === 'friends') renderFriends();
   if (name === 'profile') renderProfile();
   if (name === 'community') renderCommunity();
-  if (name === 'store' && !$('store-page').hidden && $('store-page').dataset.id) openStorePage($('store-page').dataset.id);
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
 $('account-btn').onclick = () => tab('friends');
@@ -132,7 +131,7 @@ function openStorePage(id) {
   p.innerHTML = `<button class="back" id="store-back">‹ All games</button>
     <h1 class="page-title">${esc(g.name)}</h1><div class="page-genre">${esc(g.genre)} · ${esc(g.tagline)}</div>
     <div class="page-top"><div class="shot"></div><div class="page-side"><img alt=""><p>${esc(g.description)}</p><div class="tags">${esc(g.genre).split(' · ').map(t => `<span class="tag">${t}</span>`).join(' ')}</div></div></div>
-    <div class="buybox"><h4>${g.paid && !ownsGame(g) && !g.comingSoon ? 'Buy' : 'Play'} ${esc(g.name)}</h4><span class="price" style="margin:0">${g.paid && ownsGame(g) ? 'In your library' : esc(g.price || 'Free')}</span><span class="acts"></span></div>
+    <div class="buybox"><h4>${g.paid && !ownsGame(g) && !g.comingSoon ? 'Buy' : 'Play'} ${esc(g.name)}</h4><span class="price" style="margin:0">${g.paid && ownsGame(g) && !g.comingSoon ? 'In your library' : esc(g.price || 'Free')}</span><span class="acts"></span></div>
     ${me && me.admin ? `<div class="box admin-box"><h5>Admin</h5><p class="muted">Put a build of ${esc(g.name)} in place: pick the game's folder (with index.html) or a zip of it. It goes live for ${g.paid ? 'everyone who owns it' : 'everyone'} straight away${g.comingSoon ? ' and the game stops being "Coming soon"' : ''}.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn install small" data-act="release-folder">⬆ Upload game folder…</button><button class="btn dark small" data-act="release-zip">Upload .zip…</button>${g.paid ? '<button class="btn dark small" data-act="gift">🎁 Gift to a player…</button>' : ''}${g.released ? '<button class="btn dark small" data-act="unrelease">Take this build down</button>' : ''}</div></div>` : ''}
     <div class="cols"><div class="box"><h5>About this game</h5><ul>${g.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>
     <div class="box"><h5>What's new</h5>${(g.news || []).map(n => `<div class="news-item"><small>${esc(n.date)}</small>${esc(n.text)}</div>`).join('')}${g.comingSoon ? '<p class="muted" style="margin-top:10px">Not out yet. Check back soon!</p>' : `<p class="muted" style="margin-top:10px">Download: ${mb(g.size)} · Version ${esc(g.version)}</p>`}</div></div>${g.comingSoon ? '' : '<div class="box" style="margin-top:16px" id="reviews"><h5>Player reviews</h5><p class="muted">Loading…</p></div>'}`;

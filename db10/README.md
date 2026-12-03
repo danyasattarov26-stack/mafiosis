@@ -30,3 +30,18 @@ DB10's game store and launcher.
 The site runs on db10-games.vercel.app. When you buy db10.fun (or another domain), add it to the `db10` project and
 each game's project (`rarefied.db10.fun`, …), then change `STORE` in `launcher/main.js` and `ui/app.js` and the
 url in `build-win.mjs` / `package.json`.
+
+## Paid games, releases and admins (1.3)
+
+- **Admins** are the DB10 account names in the Vercel env var `DB10_ADMINS` (comma separated). Admins see an Admin box on store pages,
+  a "⚑ Reported" view in Community, and Ban / Gift buttons on player profiles. Admins own every paid game.
+- **Releasing a game ("drop it in")**: open the game's store page in the launcher as an admin and press **Upload game folder…**
+  (the folder with `index.html`) or **Upload .zip…**. The build is uploaded in 4 MB parts to private Blob storage, the game stops
+  being "Coming soon" right away for everyone, and buyers can install it. **Take this build down** undoes it.
+- **Buying** uses Stripe Checkout. Set `STRIPE_SECRET_KEY` on the Vercel project (Settings → Environment Variables) to switch it on.
+  The price comes from `priceCents`/`currency` in `games.json` (Moped Garage: 300 = €3.00). No webhook is needed: the launcher
+  asks the API to check the Checkout session after the player pays.
+- **Gifting**: admins press 🎁 on a paid game's store page or on a player's profile.
+- **Game kit**: games running in the launcher get `window.DB10` with `submitScore(board, score)`, `unlock(ids)` and `player()`.
+  Boards and achievements are declared per game in `games.json` (`boards`, `achievements`). Games that don't use the kit can be
+  tracked from their saved data with `track` (see Rarefied).
