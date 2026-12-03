@@ -2,10 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.3",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.3.exe",
+    "version": "1.4.4",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.4.exe",
     "notes": [
-      "Rewards: every game in your library has three new daily quests each day. Finish them to earn points, then spend the points on frames, banners, name colours and titles to make your profile yours. Plus new covers for every game in your library.",
+      "Points are DB10's currency now: earn them with daily quests, buy games with them (Longshot, Moped Garage), gift them to friends, and spend them on frames, banners, name colours and titles from Common to Mythic. Plus new covers for every game in your library.",
       "Games work like Steam now: press Get to add a game to your library, Install it, then Play it offline or online. Your library follows your account to other PCs.",
       "A new look for the DB10 icon, and \"Join\" on a friend who's in an online match: jump straight into their game. Plus a new game, Longshot: a 1v1 sniper duel.",
       "Weekly challenges with a badge, a friend activity feed (and a heads-up when someone beats your score), downloads you can pause, resume and queue, Verify files, and community games: submit your own game and once an admin approves it, everyone can play it. Plus a new game, Moonhop, and leaderboards for Road Dodger.",
@@ -14,7 +14,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.3-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.4-mac-arm64.tar.xz"
   },
   "games": [
     {
@@ -45,7 +45,7 @@
       "size": 35192441,
       "icon": "img/longshot-icon.png",
       "image": "img/longshot.jpg",
-      "price": "Free",
+      "price": "🪙 1,500",
       "boards": [
         {
           "id": "wins",
@@ -80,7 +80,8 @@
           "desc": "Beat the bot on Hard"
         }
       ],
-      "cover": "img/longshot-cover.jpg"
+      "cover": "img/longshot-cover.jpg",
+      "pts": 1500
     },
     {
       "id": "moonhop",
@@ -778,9 +779,10 @@
       "size": 0,
       "icon": "img/moped-garage-icon.png",
       "image": "img/moped-garage.jpg",
-      "price": "Free",
+      "price": "🪙 4,000",
       "paid": false,
-      "cover": "img/moped-garage-cover.jpg"
+      "cover": "img/moped-garage-cover.jpg",
+      "pts": 4000
     }
   ]
 }

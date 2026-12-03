@@ -1,6 +1,12 @@
 /* DB10 Launcher UI: store, library, friends and downloads. Talks to main.js through window.db10 (preload.js). */
 const $ = id => document.getElementById(id);
-const api = window.db10;
+const api = Object.assign({}, window.db10);
+// analytics: what happens in the launcher goes to the account server in small batches (admins see it)
+let trackQ = []; const devId = (() => { try { let d = localStorage.getItem('db10-dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('db10-dev', d); } return d; } catch { return 'x'; } })();
+function track(t, data = {}) { trackQ.push({ t, ...data, at: Date.now() }); if (trackQ.length >= 30) flushTrack(); }
+function flushTrack() { if (!trackQ.length) return; const events = trackQ.splice(0); api.account('track', { events, dev: devId }).catch(() => {}); }
+setInterval(flushTrack, 20000); addEventListener('beforeunload', flushTrack);
+for (const [k, t] of [['install', 'install'], ['uninstall', 'uninstall'], ['launch', 'launch']]) { const f = api[k]; if (f) api[k] = (id, mode, ...r) => { track(t, { game: id, ...(t === 'launch' ? { mode } : {}) }); return f(id, mode, ...r); }; }
 const STORE = 'https://db10-games.vercel.app/';
 let catalog = { games: [] }, lib = { games: {} }, me = null, playing = null, presence = new Map(), selected = null, dl = null;
 
@@ -17,7 +23,7 @@ const NM = name => { const n = String(name || ''), lk = looks[n.toLowerCase()]; 
 let avatars = {}, buying = null, queued = [], paused = {}; // paused = { id: percent }
 // a player's picture (or their initial), clickable to open their profile
 const AV = (name, cls = '', style = '') => { const n = String(name || '?'), v = avatars[n.toLowerCase()], lk = looks[n.toLowerCase()]; return `<span class="avatar ${cls} ${lk && lk.f ? 'fr ' + lk.f : ''}" style="${style}" data-profile="${esc(n)}">${v ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}" alt="">` : esc(n[0].toUpperCase())}</span>`; };
-const ownsGame = g => !g.paid || (me && (me.admin || (me.owned || []).includes(g.id)));
+const ownsGame = g => !(g.paid || g.pts) || (me && (me.admin || (me.owned || []).includes(g.id)));
 // in your library: you pressed Get (or bought it); like Steam, Get → Install → Play
 const gotGame = g => { const e = entry(g.id); return !!(e.got || e.installed || (me && (me.owned || []).includes(g.id))); };
 async function getGame(g) {
@@ -48,7 +54,7 @@ async function showProfile(name) {
   const friend = me && me.friends.some(f => f.toLowerCase() === p.name.toLowerCase()), self = me && me.name.toLowerCase() === p.name.toLowerCase();
   m.innerHTML = `<div class="modal"><div class="prof-head ${(p.equip || {}).banner || ''}">${AV(p.name, '', 'width:84px;height:84px;font-size:38px')}<div><h2>${NM(p.name)}${p.look && p.look.t ? ` <span class="ptitle">${esc(p.look.t)}</span>` : ''}${p.admin ? ' <span class="tag">Admin</span>' : ''}${p.banned ? ' <span class="soon">Banned</span>' : ''}</h2><div class="muted">On DB10 since ${new Date(p.created).toLocaleDateString()} · ${p.friends} friends · ${p.ach} achievements</div></div></div>
     <p class="bio">${p.bio ? esc(p.bio) : '<span class="muted">No bio yet.</span>'}</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${friend ? '<button class="btn install small" data-m="chat">💬 Message</button>' : !self && me ? '<button class="btn install small" data-m="add">Add friend</button>' : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${friend ? '<button class="btn install small" data-m="chat">💬 Message</button><button class="btn dark small" data-m="pts">🪙 Gift points</button>' : !self && me ? '<button class="btn install small" data-m="add">Add friend</button>' : ''}
     ${me && me.admin && !self ? `<button class="btn dark small" data-m="gift">🎁 Gift a game</button><button class="btn dark small" data-m="${p.banned ? 'unban' : 'ban'}">${p.banned ? 'Unban' : '⛔ Ban'}</button>` : ''}<span class="spacer"></span><button class="btn dark small" data-m="close">Close</button></div></div>`;
   m.onclick = e => { if (e.target === m) m.remove(); };
   m.querySelectorAll('[data-m]').forEach(b => { b.onclick = async () => {
@@ -56,9 +62,29 @@ async function showProfile(name) {
     if (a === 'chat') { m.remove(); openChat(p.name); return; }
     if (a === 'add') { const x = await api.account('add', { name: p.name }); if (x.error) toast(x.error); else { me = x.me; renderMe(); toast(`Request sent to ${p.name}`); } m.remove(); return; }
     if (a === 'gift') { m.remove(); giftDialog(p.name); return; }
+    if (a === 'pts') { m.remove(); giftPoints(p.name); return; }
     if ((a === 'ban' || a === 'unban') && (a === 'unban' || confirm(`Ban ${p.name}? They are signed out and their posts are hidden.`))) { const x = await api.account('mod', { action: a, name: p.name }); toast(x.error || `${p.name} is ${a === 'ban' ? 'banned' : 'unbanned'}.`); m.remove(); }
   }; });
   document.body.append(m);
+}
+// send points to a friend: how many, and an optional note
+function giftPoints(name) {
+  if (!me) return toast('Sign in first.');
+  const wrap = document.createElement('div'); wrap.className = 'invite-toast';
+  const n = document.createElement('input'); n.type = 'number'; n.min = 10; n.max = 1000; n.step = 10; n.value = Math.min(100, Math.max(10, me.pts || 0)); n.className = 'toast-input'; n.style.width = '90px';
+  const note = document.createElement('input'); note.placeholder = 'Note (optional)'; note.maxLength = 80; note.className = 'toast-input';
+  const b = document.createElement('button'); b.className = 'btn play small'; b.textContent = 'Send 🪙';
+  b.onclick = async () => { b.disabled = true; const r = await api.account('giftpts', { name, amount: +n.value, note: note.value }).catch(e => ({ error: e.message })); if (r.error) { toast(r.error); return; } me = r.me; renderMe(); toast(`🎁 Sent ${r.amount} points to ${r.to}`); if (document.querySelector('#rewards.on')) renderRewards(); };
+  n.onkeydown = note.onkeydown = e => { if (e.key === 'Enter') b.click(); };
+  wrap.append(n, note, b); toast(`Gift points to ${name} (you have ${(me.pts || 0).toLocaleString()}, up to 1,000 a day):`, wrap, 30000); setTimeout(() => n.focus(), 50);
+}
+// points friends sent you since you last looked
+function checkGifts() {
+  if (!me) return; let seen = 0; try { seen = +localStorage.getItem('db10-gifts-' + me.name.toLowerCase()) || 0; } catch { /* fine */ }
+  const fresh = (me.gifts || []).filter(g => g.at > seen); if (!fresh.length) return;
+  try { localStorage.setItem('db10-gifts-' + me.name.toLowerCase(), String(Math.max(...fresh.map(g => g.at)))); } catch { /* fine */ }
+  const tot = fresh.reduce((t, g) => t + g.amount, 0), who = [...new Set(fresh.map(g => g.from))];
+  toast(`🎁 ${who.join(', ')} gifted you ${tot.toLocaleString()} points${fresh.length === 1 && fresh[0].note ? `: “${fresh[0].note}”` : '!'}`, null, 8000);
 }
 function giftDialog(name, gameId) {
   const paid = catalog.games.filter(g => g.paid);
@@ -81,6 +107,8 @@ function tab(name) {
   if (name === 'friends') renderFriends();
   if (name === 'profile') renderProfile();
   if (name === 'rewards') renderRewards();
+  if (name === 'analytics') renderAnalytics();
+  track('tab', { tab: name });
   if (name === 'community') renderCommunity();
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
@@ -120,6 +148,7 @@ function actionButtons(g, big = true) {
   const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = g.url && e.installed ? '<button class="btn dark" data-act="online">🌐 Play online</button>' : '';
   if (busy) return `<button class="btn install" disabled>${dl.phase === 'install' ? 'Installing…' : `Downloading ${dl.total ? Math.round(dl.done / dl.total * 100) : 0}%`}</button>${dl.phase === 'install' ? '' : '<button class="btn dark" data-act="pause">❚❚ Pause</button>'}`;
   if (queued.includes(g.id)) return '<button class="btn install" disabled>Queued</button><button class="btn dark" data-act="pause">Cancel</button>';
+  if (g.pts && !ownsGame(g)) return `<button class="btn play" data-act="ptsbuy">Buy · 🪙 ${g.pts.toLocaleString()}</button>${me ? `<span class="muted" style="align-self:center">You have 🪙 ${(me.pts || 0).toLocaleString()}</span>` : ''}`;
   if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
   if (!ownsGame(g)) return buying && buying.id === g.id ? '<button class="btn install" disabled>Waiting for payment…</button><button class="btn dark" data-act="buy">Open checkout again</button>' : `<button class="btn install" data-act="buy">Buy · ${esc(g.price)}</button>`;
   if (!gotGame(g)) return `<button class="btn install" data-act="get">＋ Get${g.paid ? '' : ' · Free'}</button>`;
@@ -139,6 +168,7 @@ function wireActions(root, g) {
       if (a === 'wish') { const l = wishlist(), i = l.indexOf(g.id); if (i >= 0) l.splice(i, 1); else l.push(g.id); setWishlist(l); toast(i >= 0 ? `Removed ${g.name} from your wishlist` : `♥ ${g.name} is on your wishlist. We'll tell you the moment it's out.`); refresh(); renderStore(); }
       if (a === 'buy') buyGame(g);
       if (a === 'get') getGame(g);
+      if (a === 'ptsbuy') { if (!me) { toast('Sign in on the FRIENDS tab to buy games with points.'); return; } if ((me.pts || 0) < g.pts) { toast(`You need ${(g.pts - (me.pts || 0)).toLocaleString()} more points. Finish daily quests in REWARDS to earn them.`); return; } if (!confirm(`Buy ${g.name} for ${g.pts.toLocaleString()} points?`)) return; const r = await api.account('get', { game: g.id }).catch(e => ({ error: e.message })); if (r.error) { toast(r.error); return; } me = r.me; renderMe(); lib = await api.setGot(g.id, true); toast(`🎉 ${g.name} is yours! Install it to play.`); refresh(); openStorePage(g.id); }
       if (a === 'release-folder' || a === 'release-zip') { const r = await api.release(g.id, a === 'release-zip' ? 'zip' : 'folder'); if (r && r.error) toast(r.error); }
       if (a === 'gift') giftDialog(null, g.id);
       if (a === 'unrelease' && confirm(`Take the ${g.name} build down? Players can't download it until you upload one again.`)) { const x = await api.account('mod', { action: 'unrelease', game: g.id }); toast(x.error || `${g.name} build taken down`); catalog = await api.reloadCatalog(); renderStore(); openStorePage(g.id); }
@@ -151,7 +181,7 @@ function wireActions(root, g) {
 }
 function openStorePage(id) {
   const g = catalog.games.find(x => x.id === id); if (!g) return;
-  tab('store'); $('store-home').hidden = true; const p = $('store-page'); p.hidden = false;
+  tab('store'); track('page', { game: id }); $('store-home').hidden = true; const p = $('store-page'); p.hidden = false;
   p.innerHTML = `<button class="back" id="store-back">‹ All games</button>
     <h1 class="page-title">${esc(g.name)}</h1><div class="page-genre">${esc(g.genre)} · ${esc(g.tagline)}${g.community ? ` · <span class="tag">Community</span> made by <b data-profile="${esc(g.creator)}" style="cursor:pointer">${esc(g.creator)}</b>` : ''}</div>
     <div class="page-top"><div class="shot"></div><div class="page-side"><img alt=""><p>${esc(g.description)}</p><div class="tags">${esc(g.genre).split(' · ').map(t => `<span class="tag">${t}</span>`).join(' ')}</div></div></div>
@@ -252,6 +282,8 @@ function renderGame() {
 function renderMe() {
   $('me-name').textContent = me ? me.name : 'Sign in';
   $('me-avatar').innerHTML = me && avatars[me.name.toLowerCase()] ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(me.name)}&v=${avatars[me.name.toLowerCase()]}" alt="">` : esc(me ? me.name[0].toUpperCase() : '?');
+  checkGifts();
+  $('nav-ana').hidden = !(me && me.admin);
   $('me-pts').hidden = !me; if (me) { $('me-pts').textContent = `🪙 ${(me.pts || 0).toLocaleString()}`; $('me-pts').onclick = () => tab('rewards'); }
   const n = me ? me.incoming.length + unreadTotal() : 0; $('req-badge').hidden = !n; $('req-badge').textContent = n;
 }
@@ -384,7 +416,7 @@ function itemPreview(i) {
 function itemCards(list) {
   const eq = (me && me.equip) || {}, inv = (me && me.inv) || [];
   return `<div class="shop-grid">${list.map(i => { const own = inv.includes(i.id), on = eq[i.type] === i.id;
-    return `<div class="shop-item ${on ? 'on' : ''}"><div class="si-prev">${itemPreview(i)}</div><b>${esc(i.name)}</b><small class="muted">${SLOT_NAMES[i.type].replace(/s$/, '')}</small>
+    return `<div class="shop-item rb-${i.rarity} ${on ? 'on' : ''}"><div class="si-prev">${itemPreview(i)}</div><b>${esc(i.name)}</b><small class="rar r-${i.rarity}">${i.rarity}</small>
       ${on ? `<button class="btn dark small" data-unequip="${i.type}">✔ Wearing · take off</button>` : own ? `<button class="btn install small" data-equip="${i.id}" data-slot="${i.type}">Wear</button>` : `<button class="btn ${me && me.pts >= i.price ? 'play' : 'dark'} small" data-buy="${i.id}">🪙 ${i.price.toLocaleString()}</button>`}</div>`; }).join('')}</div>`;
 }
 function wireItems(root, redraw) {
@@ -403,10 +435,36 @@ async function renderRewards() {
   const ready = games.reduce((t, g) => t + quests.quests[g.id].filter(q => q.done && !q.claimed).length, 0);
   v.innerHTML = `<div class="panel rew-head"><div class="rew-pts">🪙 <b>${(me.pts || 0).toLocaleString()}</b><small>points</small></div><div><h3 style="margin:0">Daily quests</h3><div class="muted">Three quests a day for every game in your library. New ones in ${Math.floor(left / 36e5)}h ${Math.floor(left % 36e5 / 6e4)}m.${ready ? ` <b style="color:var(--blue)">${ready} ready to claim!</b>` : ''}</div></div></div>
     ${games.length ? games.map(g => `<div class="panel quest-game"><div class="qg-head"><img src="${esc(g.icon)}" alt=""><b>${esc(g.name)}</b><span class="spacer"></span><button class="btn install small" data-qplay="${esc(g.id)}">${api.web || entry(g.id).installed ? '▶ Play' : 'Install'}</button></div>${questBlock(g)}</div>`).join('') : '<div class="panel"><p class="muted">Get a game from the STORE and its daily quests show up here.</p></div>'}
+    <div class="panel"><h3>Gift points</h3><p class="muted" style="margin-top:0">Send points to a friend, up to 1,000 a day.</p>${me.friends.length ? `<div class="gift-row">${me.friends.map(f => `<button class="btn dark small" data-giftpts="${esc(f)}">${AV(f, 'sm').replace('data-profile=', 'data-n=')} ${NM(f)}</button>`).join('')}</div>` : '<p class="muted">Add friends on the FRIENDS tab to gift them points.</p>'}
+      ${(me.gifts || []).length ? `<h3 style="margin-top:16px;font-size:15px">Gifts you got</h3>${me.gifts.slice().reverse().slice(0, 5).map(g => `<div class="muted" style="margin:4px 0">🎁 <b data-profile="${esc(g.from)}">${NM(g.from)}</b> sent you 🪙 ${g.amount.toLocaleString()}${g.note ? ` · “${esc(g.note)}”` : ''} · ${ago(g.at).toLowerCase()}</div>`).join('')}` : ''}</div>
     <div class="panel"><h3>Points shop</h3><div class="subtabs">${Object.entries(SLOT_NAMES).map(([k, n]) => `<button data-slot-tab="${k}" class="${shopSlot === k ? 'on' : ''}">${n}</button>`).join('')}</div>${itemCards(shopItems.filter(i => i.type === shopSlot))}</div>`;
   wireQuests(v, renderRewards); wireItems(v, renderRewards);
   v.querySelectorAll('[data-slot-tab]').forEach(b => { b.onclick = () => { shopSlot = b.dataset.slotTab; renderRewards(); }; });
+  v.querySelectorAll('[data-giftpts]').forEach(b => { b.onclick = () => giftPoints(b.dataset.giftpts); });
   v.querySelectorAll('[data-qplay]').forEach(b => { b.onclick = () => { const g = catalog.games.find(x => x.id === b.dataset.qplay); if (api.web) api.launch(g.id, 'online'); else playOrInstall(g); }; });
+}
+
+/* ----- analytics (admins only): who plays what, and everything players did each day ----- */
+let anaDay = null, anaFilter = '';
+const EVT = { signup: '🆕 signed up', login: '🔑 signed in', logout: '🚪 signed out', deleteaccount: '🗑️ deleted their account', open: '🖥️ opened DB10', tab: '📑 opened tab', page: '🛒 looked at', get: '➕ got', buy: '💳 bought', install: '⬇️ installed', uninstall: '❌ uninstalled', launch: '▶️ launched', played: '⏱️ played', score: '📈 scored in', achieve: '🏆 unlocked in', claim: '🎯 claimed a quest in', shopbuy: '🛍️ bought', equip: '👕 wore', giftpts: '🎁 gifted points to', post: '📸 posted', review: '⭐ reviewed', like: '❤️ liked a post', add: '👋 sent a friend request to', accept: '🤝 became friends with', remove: '💔 unfriended', msg: '💬 messaged', submit: '📦 submitted a game', profile: '✏️ edited their profile', wish: '♡ wishlisted', big: '📺 big-screen mode' };
+function evText(e) {
+  const x = [e.game ? gameName(e.game) : '', e.tab || '', e.item || '', e.to || '', e.seconds != null ? `for ${Math.round(e.seconds / 60)} min` : '', e.score != null ? `(${Number(e.score).toLocaleString()})` : '', e.amount != null ? `🪙 ${e.amount}` : '', e.mode && e.mode !== 'offline' ? `(${e.mode})` : '', e.v ? `v${e.v}` : '', e.os || ''].filter(Boolean).join(' ');
+  return `${EVT[e.t] || e.t} ${esc(x)}`;
+}
+async function renderAnalytics() {
+  const v = $('analytics-view'); if (!me || !me.admin) { v.innerHTML = '<div class="panel">Admins only.</div>'; return; }
+  v.innerHTML = '<div class="panel"><p class="muted">Loading analytics…</p></div>';
+  const r = await api.apiGet({ op: 'analytics', ...(anaDay ? { day: anaDay } : {}) }); if (!r || r.error) { v.innerHTML = `<div class="panel">${esc((r && r.error) || 'Unavailable.')}</div>`; return; }
+  anaDay = r.day; const max = Math.max(1, ...r.days.map(d => d.players + d.guests)), dname = d => new Date(d * 864e5).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const f = anaFilter.toLowerCase(), log = r.log.filter(e => !f || [e.n, e.t, e.game, e.to, e.item].some(x => String(x || '').toLowerCase().includes(f)));
+  v.innerHTML = `<div class="stats ana-stats">${[['Accounts', r.accounts], ['Active today', r.active1], ['Active 7 days', r.active7], ['New 7 days', r.signups7], ['Play time 7 days', hours(r.mins7 * 60)], ['Launches 7 days', r.launches7]].map(([k, n]) => `<div class="stat">${k}<b>${n}</b></div>`).join('')}</div>
+    <div class="panel"><h3>Daily players · last 14 days</h3><div class="ana-chart">${r.days.map(d => `<div class="bar ${d.day === r.day ? 'on' : ''}" data-day="${d.day}" title="${dname(d.day)}: ${d.players} players, ${d.guests} guests, ${d.mins} min played, ${d.launches} launches, ${d.signups} sign-ups"><i style="height:${100 * d.players / max}%"></i><s style="height:${100 * d.guests / max}%"></s><small>${dname(d.day)}</small></div>`).join('')}</div><p class="muted">Blue: signed-in players. Grey: guests. Click a day to see its events.</p></div>
+    <div class="panel"><h3>Games · last 14 days</h3><table class="ana-t"><tr><th>Game</th><th>Players</th><th>Play time</th><th>Launches</th><th>Gets</th><th>Installs</th><th>Scores</th></tr>${r.games.map(g => `<tr><td>${esc(gameName(g.id))}</td><td>${g.players}</td><td>${hours(g.mins * 60)}</td><td>${g.launches}</td><td>${g.gets}</td><td>${g.installs}</td><td>${g.scores}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing yet.</td></tr>'}</table></div>
+    <div class="panel"><h3>Players · last 14 days</h3><table class="ana-t"><tr><th>Player</th><th>Actions</th><th>Play time</th><th>Last seen</th></tr>${r.players.map(p => `<tr><td><b data-profile="${esc(p.name)}">${NM(p.name)}</b> <a href="#" data-pf="${esc(p.name)}" class="muted">events</a></td><td>${p.events}</td><td>${hours(p.mins * 60)}</td><td>${new Date(p.last).toLocaleString()}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nothing yet.</td></tr>'}</table></div>
+    <div class="panel"><h3>Everything on ${dname(r.day)} (${log.length})</h3><input id="ana-f" placeholder="Filter by player, game or action" value="${esc(anaFilter)}" class="ana-in"><div class="ana-log">${log.slice(0, 1500).map(e => `<div><small>${new Date(e.at).toLocaleTimeString()}</small> <b>${String(e.n).startsWith('guest-') ? `<span class="muted">${esc(e.n)}</span>` : `<span data-profile="${esc(e.n)}">${NM(e.n)}</span>`}</b> ${evText(e)}</div>`).join('') || '<p class="muted">No events.</p>'}</div></div>`;
+  v.querySelectorAll('[data-day]').forEach(b => { b.onclick = () => { anaDay = +b.dataset.day; renderAnalytics(); }; });
+  v.querySelectorAll('[data-pf]').forEach(b => { b.onclick = e => { e.preventDefault(); anaFilter = b.dataset.pf; renderAnalytics(); }; });
+  const inp = $('ana-f'); inp.onchange = () => { anaFilter = inp.value.trim(); renderAnalytics(); };
 }
 
 function renderProfile() {
@@ -472,6 +530,7 @@ function actText(e) {
   const mine = me && e.name.toLowerCase() === me.name.toLowerCase();
   if (e.type === 'achieve') { const a = (e.ids || []).map(id => ((g && g.achievements) || []).find(x => x.id === id)).filter(Boolean); return `🏆 ${who} unlocked ${a.length ? a.map(x => `${x.icon} ${esc(x.name)}`).join(', ') : 'an achievement'} in ${gn}`; }
   if (e.type === 'score') return `${(e.passed || []).some(n => me && n.toLowerCase() === me.name.toLowerCase()) && !mine ? '🏁' : '📈'} ${who} scored ${Number(e.score).toLocaleString()} in ${gn}${(e.passed || []).length ? ` and beat ${e.passed.map(n => me && n.toLowerCase() === me.name.toLowerCase() ? '<b>your</b>' : esc(n) + "'s").join(', ')} score` : ''}`;
+  if (e.type === 'gift') return `🎁 ${who} gifted ${me && String(e.to).toLowerCase() === me.name.toLowerCase() ? '<b>you</b>' : `<b data-profile="${esc(e.to)}">${NM(e.to)}</b>`} ${Number(e.amount).toLocaleString()} points`;
   if (e.type === 'event') return `🗓️ ${who} finished the weekly challenge: ${esc(e.text)}`;
   if (e.type === 'post') return `📸 ${who} shared a post${g ? ' about ' + gn : ''} in Community`;
   if (e.type === 'friend') return `🤝 ${who} and <b data-profile="${esc(e.other)}">${esc(e.other)}</b> are now friends`;
@@ -758,7 +817,7 @@ api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.stat
   applyTheme(); await loadAvatars().catch(() => {});
   renderStore();
   if (await api.hasToken()) { const r = await api.account('me'); if (r && r.me) { me = r.me; startPresence(); } }
-  renderMe();
+  renderMe(); track('open', { v: await api.version(), os: api.web ? 'web' : navigator.platform });
   // wishlisted games that came out since last time
   const out = wishlist().map(id => catalog.games.find(g => g.id === id)).filter(g => g && !g.comingSoon);
   for (const g of out) { const b = document.createElement('button'); b.className = 'btn install small'; b.textContent = 'Take a look'; b.onclick = () => { $('toast').hidden = true; openStorePage(g.id); }; toast(`🎉 ${g.name} from your wishlist is out now!`, b, 15000); }

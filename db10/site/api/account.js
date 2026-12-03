@@ -147,6 +147,9 @@ const WEEK_MS = 7 * 864e5, WEEK0 = Date.UTC(2026, 0, 5); // a Monday
 const weekNow = () => Math.floor((Date.now() - WEEK0) / WEEK_MS);
 const challengeOf = w => ({ week: w, ends: WEEK0 + (w + 1) * WEEK_MS, ...CHALLENGES[((w % CHALLENGES.length) + CHALLENGES.length) % CHALLENGES.length] });
 // points: earned with daily quests (three a day for each game you have), spent in the points shop on looks for your profile
+// rarer looks take real grinding: a good day of quests is a few hundred points
+const PRICE = { common: 300, rare: 1200, epic: 3500, legendary: 9000, mythic: 25000 };
+const RARITY = {"frame-silver": "common", "frame-gold": "rare", "frame-toxic": "rare", "frame-neon": "epic", "frame-ice": "epic", "frame-fire": "legendary", "frame-rainbow": "legendary", "frame-royal": "mythic", "banner-sunset": "common", "banner-ocean": "common", "banner-forest": "rare", "banner-carbon": "rare", "banner-desert": "epic", "banner-space": "epic", "banner-synthwave": "legendary", "banner-aurora": "mythic", "color-cyan": "common", "color-pink": "common", "color-lime": "common", "color-gold": "rare", "color-flame": "legendary", "color-rainbow": "mythic", "title-rookie": "common", "title-owl": "rare", "title-sharp": "rare", "title-speed": "epic", "title-collector": "epic", "title-og": "legendary", "title-legend": "mythic"};
 const SHOP = [
   ['frame-silver', 'frame', 'Silver frame', 150], ['frame-gold', 'frame', 'Gold frame', 400], ['frame-toxic', 'frame', 'Toxic frame', 500], ['frame-neon', 'frame', 'Neon frame', 600],
   ['frame-ice', 'frame', 'Ice frame', 700], ['frame-fire', 'frame', 'Fire frame', 900], ['frame-rainbow', 'frame', 'Rainbow frame', 1200], ['frame-royal', 'frame', 'Royal frame', 1500],
@@ -156,7 +159,7 @@ const SHOP = [
   ['color-flame', 'color', 'Flame name', 500], ['color-rainbow', 'color', 'Rainbow name', 1000],
   ['title-rookie', 'title', 'Rookie', 50], ['title-owl', 'title', 'Night owl', 200], ['title-sharp', 'title', 'Sharpshooter', 300], ['title-speed', 'title', 'Speedrunner', 300],
   ['title-collector', 'title', 'Collector', 400], ['title-og', 'title', 'DB10 OG', 800], ['title-legend', 'title', 'Legend', 1500],
-].map(([id, type, name, price]) => ({ id, type, name, price }));
+].map(([id, type, name]) => ({ id, type, name, rarity: RARITY[id], price: PRICE[RARITY[id]] })).sort((a, b) => a.price - b.price);
 const SLOTS = ['frame', 'banner', 'color', 'title'], LOOKS = 'db10/looks.json', START_PTS = 100;
 const DAY = 864e5, dayNow = () => Math.floor(Date.now() / DAY);
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
@@ -182,6 +185,37 @@ function questView(g, u) {
   return questsOf(g, q.d, u).map(x => ({ ...x, have: Math.min(x.goal, haveOf(x, p) || 0), done: (haveOf(x, p) || 0) >= x.goal, claimed: q.c.includes(x.id) }));
 }
 const lookOf = u => { const e = u.equip || {}; return { f: e.frame || '', c: e.color || '', t: e.title ? (SHOP.find(i => i.id === e.title) || {}).name || '' : '' }; };
+// analytics: what players do, one file a day; admins see it in the launcher's ANALYTICS tab.
+// Never message text, passwords or notes: only what was done, in which game, and when.
+const ANA = d => `db10/analytics/${d}.json`;
+const TRACK_OPS = new Set(['signup', 'login', 'logout', 'deleteaccount', 'get', 'buy', 'score', 'achieve', 'played', 'claim', 'shopbuy', 'equip', 'giftpts', 'post', 'review', 'like', 'add', 'accept', 'remove', 'msg', 'submit', 'profile']);
+const CLIENT_EV = new Set(['open', 'tab', 'page', 'install', 'uninstall', 'launch', 'wish', 'big']);
+const FIELDS = ['game', 'board', 'score', 'item', 'slot', 'amount', 'to', 'seconds', 'tab', 'mode', 'up', 'ids', 'v', 'os'];
+const pick = o => { const r = {}; for (const f of FIELDS) { let v = o[f]; if (v === undefined || v === null || v === '') continue; if (Array.isArray(v)) v = v.slice(0, 10).map(x => String(x).slice(0, 40)); else if (typeof v === 'string') v = v.slice(0, 60); else if (typeof v !== 'number' && typeof v !== 'boolean') continue; r[f] = v; } return r; };
+async function track(list) { if (!list.length) return; try { await editJson(ANA(dayNow()), l => { l.push(...list); if (l.length > 20000) l.splice(0, l.length - 20000); }); } catch { /* analytics never blocks */ } }
+async function analytics(day) {
+  const today = dayNow(), days = Array.from({ length: 14 }, (_, i) => today - 13 + i);
+  const files = await Promise.all(days.map(d => readJson(ANA(d)).then(r => r.v || []).catch(() => [])));
+  const games = {}, players = {}, perDay = days.map((d, i) => {
+    const l = files[i], act = new Set(), guests = new Set(); let mins = 0, launches = 0, signups = 0;
+    for (const e of l) {
+      const guest = String(e.n).startsWith('guest-'); (guest ? guests : act).add(key(e.n));
+      if (e.t === 'played') mins += (e.seconds || 0) / 60; if (e.t === 'launch') launches++; if (e.t === 'signup') signups++;
+      if (e.game) { const g = (games[e.game] = games[e.game] || { mins: 0, launches: 0, gets: 0, installs: 0, scores: 0, players: new Set() }); g.players.add(key(e.n)); if (e.t === 'played') g.mins += (e.seconds || 0) / 60; if (e.t === 'launch') g.launches++; if (e.t === 'get') g.gets++; if (e.t === 'install') g.installs++; if (e.t === 'score') g.scores++; }
+      if (!guest) { const p = (players[key(e.n)] = players[key(e.n)] || { name: e.n, events: 0, mins: 0, last: 0, first: e.at }); p.events++; p.last = Math.max(p.last, e.at); if (e.t === 'played') p.mins += (e.seconds || 0) / 60; }
+    }
+    return { day: d, events: l.length, players: act.size, guests: guests.size, mins: Math.round(mins), launches, signups };
+  });
+  const pick7 = perDay.slice(-7), uniq = n => new Set(files.slice(-n).flat().filter(e => !String(e.n).startsWith('guest-')).map(e => key(e.n))).size;
+  const sel = days.includes(day) ? day : today, list = files[days.indexOf(sel)] || [];
+  return {
+    accounts: (await listPaths('db10/users/')).length, active1: perDay[13].players, active7: uniq(7), active14: uniq(14),
+    signups7: pick7.reduce((t, d) => t + d.signups, 0), mins7: pick7.reduce((t, d) => t + d.mins, 0), launches7: pick7.reduce((t, d) => t + d.launches, 0),
+    days: perDay, games: Object.entries(games).map(([id, g]) => ({ id, ...g, mins: Math.round(g.mins), players: g.players.size })).sort((a, b) => b.mins - a.mins || b.launches - a.launches),
+    players: Object.values(players).map(p => ({ ...p, mins: Math.round(p.mins) })).sort((a, b) => b.last - a.last).slice(0, 200),
+    day: sel, log: list.slice(-3000).reverse(),
+  };
+}
 // games made by players: submitted, reviewed by an admin, then in the store for everyone
 const CGAMES = 'db10/community-games.json', CID = /^c-[a-z0-9-]{2,40}$/;
 const cgameView = (c, origin) => ({ id: c.id, name: c.name, tagline: c.tagline, description: c.description, genre: c.genre, creator: c.creator, status: c.status, community: true,
@@ -203,7 +237,7 @@ async function deleteAccount(u) {
   if (!HAS_BLOB) memory.delete(k);
 }
 const reviewView = list => ({ up: list.filter(r => r.up).length, down: list.filter(r => !r.up).length, list: list.slice().sort((a, b) => b.at - a.at).slice(0, 30) });
-const pub = u => ({ events: u.events || [], name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing, bio: u.bio || '', avatar: u.avatar || 0, owned: u.owned || [], unread: u.unread || {}, ach: u.ach || {}, admin: isAdmin(u.name), pts: ptsOf(u), inv: u.inv || [], equip: u.equip || {} });
+const pub = u => ({ events: u.events || [], name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing, bio: u.bio || '', avatar: u.avatar || 0, owned: u.owned || [], unread: u.unread || {}, ach: u.ach || {}, admin: isAdmin(u.name), pts: ptsOf(u), inv: u.inv || [], equip: u.equip || {}, gifts: (u.gifts || []).slice(-20) });
 const without = (list, n) => list.filter(x => key(x) !== key(n));
 const has = (list, n) => list.some(x => key(x) === key(n));
 
@@ -246,8 +280,12 @@ export async function GET(request) {
     if (op === 'activity') {
       const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401);
       const mine = new Set([...me.user.friends, me.user.name].map(key));
-      const l = ((await readJson(ACT)).v || []).filter(e => mine.has(key(e.name)) || e.type === 'newgame' || (e.passed || []).some(n => key(n) === key(me.user.name)));
+      const l = ((await readJson(ACT)).v || []).filter(e => mine.has(key(e.name)) || e.type === 'newgame' || (e.passed || []).some(n => key(n) === key(me.user.name)) || key(e.to) === key(me.user.name));
       return json({ events: l.slice(-60).reverse() });
+    }
+    if (op === 'analytics') {
+      const me = await whoAmI(request); if (!me || !isAdmin(me.user.name)) return json({ error: 'Only admins can see analytics.' }, 403);
+      return json(await analytics(Number(q.get('day')) || dayNow()));
     }
     if (op === 'releases') return json({ releases: (await readJson(RELEASES)).v || {} });
     if (op === 'profile') {
@@ -310,7 +348,7 @@ export async function GET(request) {
   } catch { return json({ error: 'Accounts are unavailable right now.' }, 503); }
 }
 
-export async function POST(request) {
+async function handlePost(request) {
   const uq = new URL(request.url).searchParams;
   if (uq.get('op') === 'upload') { // an admin releases a game build, in parts of up to 4 MB
     try {
@@ -434,6 +472,19 @@ export async function POST(request) {
       if (err) return json({ error: err }, 400);
       return json({ got, quests: questView(g, u), me: pub(u) });
     }
+    if (b.op === 'giftpts') { // send some of your points to a friend (up to 1,000 a day)
+      const to = String(b.name || ''), amount = Math.floor(Number(b.amount));
+      if (!has(me.user.friends, to)) return json({ error: 'You can only gift points to friends.' }, 400);
+      if (!(amount >= 10 && amount <= 1000)) return json({ error: 'Gift between 10 and 1,000 points.' }, 400);
+      const them = me.user.friends.find(f => key(f) === key(to)), note = clean(String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 80));
+      let err = null;
+      const u = await update(myName, x => { const d = dayNow(); if (!x.gave || x.gave.d !== d) x.gave = { d, n: 0 }; if (x.gave.n + amount > 1000) { err = `You can gift ${1000 - x.gave.n} more points today.`; return false; } if (ptsOf(x) < amount) { err = `You only have ${ptsOf(x)} points.`; return false; } x.pts = ptsOf(x) - amount; x.gave.n += amount; });
+      if (err) return json({ error: err }, 400);
+      const ok = await update(them, x => { x.pts = ptsOf(x) + amount; x.gifts = [...(x.gifts || []), { from: myName, amount, note, at: Date.now() }].slice(-20); });
+      if (!ok) { await update(myName, x => { x.pts = ptsOf(x) + amount; x.gave.n -= amount; }); return json({ error: 'There is no player with that name.' }, 404); }
+      await logEvent({ type: 'gift', name: myName, to: them, amount });
+      return json({ me: pub(u), to: them, amount });
+    }
     if (b.op === 'shopbuy') {
       const it = SHOP.find(i => i.id === b.item); if (!it) return json({ error: "That item isn't in the shop." }, 400);
       let err = null;
@@ -454,7 +505,9 @@ export async function POST(request) {
       if (!g && CID.test(String(b.game || ''))) g = ((await readJson(CGAMES)).v || []).find(x => x.id === b.game && x.status === 'live');
       if (!g || g.comingSoon) return json({ error: "That game isn't available." }, 400);
       if (g.paid && !owns(me.user, g.id)) return json({ error: 'Buy the game first.' }, 403);
-      const u = await update(myName, x => { x.owned = x.owned || []; if (x.owned.includes(g.id)) return false; x.owned.push(g.id); });
+      let err = null; // a game with a points price costs that many points (admins get it free)
+      const u = await update(myName, x => { x.owned = x.owned || []; if (x.owned.includes(g.id)) return false; if (g.pts && !isAdmin(myName)) { if (ptsOf(x) < g.pts) { err = `You need ${g.pts - ptsOf(x)} more points. Finish daily quests to earn them.`; return false; } x.pts = ptsOf(x) - g.pts; } x.owned.push(g.id); });
+      if (err) return json({ error: err }, 400);
       return json({ me: pub(u || me.user) });
     }
     if (b.op === 'buy' || b.op === 'verify') {
@@ -596,4 +649,23 @@ export async function POST(request) {
     }
     return json({ error: 'Unknown request.' }, 400);
   } catch { return json({ error: 'Accounts are unavailable right now. Try again in a moment.' }, 503); }
+}
+
+export async function POST(request) {
+  if (new URL(request.url).searchParams.get('op')) return handlePost(request);
+  let b = null; try { b = await request.clone().json(); } catch { /* handlePost answers it */ }
+  const tok = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (b && b.op === 'track') { // the launcher's own events: opened, tabs, store pages, installs, launches
+    const me = tok ? await whoAmI(request).catch(() => null) : null, dev = String(b.dev || '').replace(/[^a-z0-9]/gi, '').slice(0, 12);
+    const n = me ? me.user.name : dev ? `guest-${dev}` : null; if (!n) return json({ ok: true });
+    await track([].concat(b.events || []).slice(0, 40).filter(e => e && CLIENT_EV.has(e.t)).map(e => ({ n, t: e.t, ...pick(e), at: Math.min(Date.now(), Number(e.at) || Date.now()) })));
+    return json({ ok: true });
+  }
+  const res = await handlePost(request);
+  if (b && res.status === 200 && TRACK_OPS.has(b.op)) {
+    const n = b.op === 'signup' || b.op === 'login' ? String(b.name || '').trim() : tok.split('.')[0];
+    const extra = ['add', 'accept', 'remove', 'msg', 'giftpts'].includes(b.op) ? { to: b.name } : {};
+    if (NAME.test(n)) await track([{ n, t: b.op, ...pick({ ...b, ...extra }), at: Date.now() }]);
+  }
+  return res;
 }
