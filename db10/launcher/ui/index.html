@@ -29,8 +29,10 @@
       <h2 class="shelf">FEATURED &amp; RECOMMENDED</h2>
       <div class="hero" id="hero"></div>
       <div class="dots" id="hero-dots"></div>
+      <div class="challenge" id="challenge" hidden></div>
       <div class="shelfrow"><h2 class="shelf">ALL DB10 GAMES</h2><div class="filters" id="store-filters"></div><select id="store-sort" aria-label="Sort"><option value="featured">Featured</option><option value="name">Name</option><option value="newest">Newest</option><option value="size">Smallest download</option></select></div>
       <div class="grid" id="store-grid"></div>
+      <div class="submit-cta"><div><b>Made a game?</b><span class="muted">Submit it to DB10. Once an admin approves it, everyone can play it.</span></div><button class="btn install" id="submit-go">＋ Submit your game</button></div>
     </div>
     <div class="store-inner" id="store-page" hidden></div>
   </section>
@@ -58,7 +60,7 @@
   </section>
 </main>
 
-<footer class="downloads" id="downloads"><span id="dl-text">No downloads</span><div class="dl-bar"><i id="dl-fill"></i></div><span class="ver" id="ver"></span></footer>
+<footer class="downloads" id="downloads"><span id="dl-text">No downloads</span><button class="btn dark small" id="dl-ctl" hidden></button><div class="dl-bar"><i id="dl-fill"></i></div><span class="ver" id="ver"></span></footer>
 <div class="toast" id="toast" hidden></div>
 <script type="module" src="app.js"></script>
 </body>

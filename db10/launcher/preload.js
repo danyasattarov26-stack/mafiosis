@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('db10', {
   shots: () => ipcRenderer.invoke('shots'),
   shotData: f => ipcRenderer.invoke('shotData', f),
   openShots: () => ipcRenderer.invoke('openShots'),
+  pauseDownload: id => ipcRenderer.invoke('pauseDownload', id),
+  verify: id => ipcRenderer.invoke('verify', id),
+  uploadPart: (q, buf) => ipcRenderer.invoke('uploadPart', q, buf),
   buy: id => ipcRenderer.invoke('buy', id),
   release: (id, kind) => ipcRenderer.invoke('release', id, kind),
   fullscreen: on => ipcRenderer.invoke('fullscreen', on),
@@ -22,5 +25,5 @@ contextBridge.exposeInMainWorld('db10', {
   hasToken: () => ipcRenderer.invoke('hasToken'),
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
-  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });

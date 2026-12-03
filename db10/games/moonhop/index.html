@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Moonhop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23120a2e'/%3E%3Ccircle cx='32' cy='38' r='17' fill='%23c9c3ff'/%3E%3Ccircle cx='26' cy='34' r='4' fill='%239d95e6'/%3E%3Ccircle cx='38' cy='43' r='3' fill='%239d95e6'/%3E%3Ccircle cx='32' cy='14' r='6' fill='%23ffe066'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; background: #07051a; overflow: hidden; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+/* =====================================================================
+   MOONHOP — a one-button gravity platformer.
+   You run around a little moon. Press to hop. Other moons pull you in.
+   Climb as high as you can, grab stars for air, don't drift into the void.
+   ===================================================================== */
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+const KEY = 'Moonhop:';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* no storage */ } },
+};
+const settings = Object.assign({ volume: 0.7, music: 0.5, shake: true }, store.get('settings', {}));
+let quality = (window.patch && window.patch.quality) || 'high';
+if (window.patch && window.patch.addEventListener) window.patch.addEventListener('qualitychange', () => { quality = window.patch.quality || quality; resize(); });
+
+/* ---------- screen ---------- */
+let W = 0, H = 0, DPR = 1, SCALE = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  SCALE = Math.min(W / 760, H / 820) * 1.05;
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- audio (made in code: no files) ---------- */
+let ac = null, master = null, musicGain = null, sfxGain = null;
+function audio() {
+  if (!ac) {
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.connect(ac.destination);
+      sfxGain = ac.createGain(); sfxGain.connect(master);
+      musicGain = ac.createGain(); musicGain.connect(master);
+      applyVolume(); startMusic();
+    } catch { ac = null; }
+  }
+  if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+}
+function applyVolume() { if (!ac) return; sfxGain.gain.value = settings.volume; musicGain.gain.value = settings.music * 0.35; }
+function tone(f, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0) {
+  if (!ac) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(sfxGain); o.start(t); o.stop(t + dur + 0.05);
+}
+function noise(dur, vol = 0.2, hp = 400) {
+  if (!ac) return;
+  const n = Math.floor(ac.sampleRate * dur), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = b; f.type = 'highpass'; f.frequency.value = hp; g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(sfxGain); s.start();
+}
+const sfx = {
+  hop() { tone(320, 0.16, 'square', 0.12, 380); },
+  land() { tone(140, 0.12, 'triangle', 0.25, -60); noise(0.08, 0.08, 900); },
+  star(n) { const f = 660 * Math.pow(2, (n % 8) / 12); tone(f, 0.14, 'sine', 0.22); tone(f * 1.5, 0.2, 'sine', 0.14, 0, 0.06); },
+  bounce() { tone(220, 0.25, 'sine', 0.25, 500); },
+  crumble() { noise(0.4, 0.2, 200); tone(90, 0.3, 'sawtooth', 0.08, -40); },
+  hit() { noise(0.3, 0.3, 120); tone(110, 0.3, 'square', 0.12, -70); },
+  over() { [523, 440, 349, 262].forEach((f, i) => tone(f, 0.35, 'triangle', 0.2, 0, i * 0.16)); },
+  click() { tone(880, 0.05, 'square', 0.06); },
+  warn() { tone(980, 0.08, 'square', 0.07); },
+};
+let musicTimer = 0;
+function startMusic() { // a slow space arpeggio over a soft pad
+  const notes = [0, 7, 12, 15, 19, 15, 12, 7], roots = [57, 53, 60, 55];
+  let step = 0;
+  const pad = (midi, t) => { [0, 7, 12].forEach(iv => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 440 * Math.pow(2, (midi - 12 + iv - 69) / 12); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.8); g.gain.linearRampToValueAtTime(0.0001, t + 3.9); o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + 4); }); };
+  clearInterval(musicTimer);
+  musicTimer = setInterval(() => {
+    if (!ac || ac.state !== 'running') return;
+    const t = ac.currentTime + 0.05, root = roots[Math.floor(step / 16) % roots.length];
+    if (step % 16 === 0) pad(root, t);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (root + notes[step % 8] - 69) / 12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + 0.5);
+    step++;
+  }, 250);
+}
+
+/* ---------- input: keyboard, mouse/touch and controller feed one set of actions ---------- */
+const act = { hop: false, pause: false, up: false, down: false, left: false, right: false, confirm: false, back: false };
+const pressed = new Set(); // actions pressed this frame
+let lastDevice = 'keys', padPrev = [];
+function press(a) { pressed.add(a); }
+addEventListener('keydown', e => {
+  audio(); lastDevice = 'keys';
+  if (e.repeat) return;
+  const k = e.key;
+  if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') { press('hop'); }
+  if (k === 'Escape' || k === 'p' || k === 'P') press('pause');
+  if (k === 'Enter' || k === ' ') press('confirm');
+  if (k === 'ArrowUp' || k === 'w') press('up');
+  if (k === 'ArrowDown' || k === 's') press('down');
+  if (k === 'ArrowLeft' || k === 'a') press('left');
+  if (k === 'ArrowRight' || k === 'd') press('right');
+  if (k === 'Backspace') press('back');
+  if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
+});
+let pointerTarget = null;
+cv.addEventListener('pointerdown', e => { audio(); lastDevice = 'keys'; pointerTarget = { x: e.clientX, y: e.clientY }; press('click'); });
+addEventListener('blur', () => { if (state === 'play') openPause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') openPause(); });
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) {
+    if (!p || p.mapping !== 'standard') continue;
+    const b = i => !!(p.buttons[i] && p.buttons[i].pressed), was = i => !!padPrev[i];
+    const down = i => b(i) && !was(i);
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0, mag = Math.hypot(ax, ay);
+    const stick = mag > 0.5 ? (Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 'right' : 'left') : (ay > 0 ? 'down' : 'up')) : null;
+    if (p.buttons.some(x => x.pressed) || mag > 0.5) { if (lastDevice !== 'pad') lastDevice = 'pad'; audio(); }
+    if (down(0)) { press('hop'); press('confirm'); }
+    if (down(1)) press('back');
+    if (down(9)) press('pause');
+    if (down(12)) press('up'); if (down(13)) press('down'); if (down(14)) press('left'); if (down(15)) press('right');
+    if (stick && stick !== padPrev.stick) press(stick);
+    padPrev = p.buttons.map(x => x.pressed); padPrev.stick = stick;
+    return p;
+  }
+  return null;
+}
+function rumble(p, ms = 120, s = 0.6) { try { const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); pad && pad.vibrationActuator && pad.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: s, weakMagnitude: s / 2 }).catch(() => {}); } catch { /* no rumble */ } }
+
+/* ---------- world ---------- */
+const TYPES = {
+  rock:    { col: ['#cfc8ff', '#8f86d9'], label: '' },
+  crumble: { col: ['#ffb88a', '#c0623a'], label: 'crumbles' },
+  bounce:  { col: ['#8affc8', '#2aa877'], label: 'bouncy' },
+  fast:    { col: ['#ffe27a', '#c79a1d'], label: 'spins fast' },
+};
+let moons, stars, comets, parts, floats, player, cam, run, rng;
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = (a, b) => a + rng() * (b - a);
+function makeMoon(x, y, r, type) {
+  const craters = []; const n = 3 + Math.floor(r / 14);
+  for (let i = 0; i < n; i++) { const a = rng() * 6.28, d = rng() * r * 0.7; craters.push([Math.cos(a) * d, Math.sin(a) * d, R(r * 0.08, r * 0.22)]); }
+  return { x, y, r, type, craters, spin: (rng() < 0.5 ? -1 : 1), rot: 0, crumbleT: -1, gone: false, pulse: 0 };
+}
+function newRun() {
+  rng = mulberry((Math.random() * 1e9) | 0);
+  moons = []; stars = []; comets = []; parts = []; floats = [];
+  const first = makeMoon(0, 0, 64, 'rock'); first.spin = 1; moons.push(first);
+  run = { t: 0, height: 0, stars: 0, air: 100, top: 0, crumbles: 0, bounces: 0, hops: 0, over: false, reason: '', nextY: 0, lastX: 0, combo: 0, shake: 0, flash: 0, best: store.get('best', { score: 0 }) };
+  run.nextY = first.y; run.lastX = first.x;
+  while (run.nextY > -1400) addMoon();
+  player = { mode: 'land', moon: first, ang: -Math.PI / 2, x: 0, y: -70, vx: 0, vy: 0, ignore: null, ignoreT: 0, airT: 0, face: 1, squash: 0 };
+  cam = { x: 0, y: -100, zoom: 1 };
+}
+function addMoon() {
+  const h = -run.nextY, level = Math.min(1, h / 9000);
+  const gap = R(190, 250) + level * 50;
+  const y = run.nextY - gap;
+  let x = run.lastX + R(-260, 260); x = Math.max(-300, Math.min(300, x));
+  if (Math.abs(x - run.lastX) < 90) x += (x > 0 ? -1 : 1) * 120;
+  const r = R(34, 62) - level * 10;
+  const roll = rng(); let type = 'rock';
+  if (h > 600 && roll < 0.18 + level * 0.2) type = 'crumble';
+  else if (h > 1200 && roll < 0.32 + level * 0.2) type = 'bounce';
+  else if (h > 1800 && roll < 0.42 + level * 0.15) type = 'fast';
+  const m = makeMoon(x, y, r, type); moons.push(m);
+  // stars on the arc between this moon and the last
+  const n = 1 + Math.floor(rng() * 3);
+  for (let i = 1; i <= n; i++) {
+    const t = i / (n + 1), sx = run.lastX + (x - run.lastX) * t + R(-30, 30), sy = run.nextY + (y - run.nextY) * t - Math.sin(t * Math.PI) * 50;
+    stars.push({ x: sx, y: sy, got: false, a: rng() * 6.28 });
+  }
+  if (rng() < 0.25) stars.push({ x: x + R(-1, 1) * (r + 60), y: y - r - R(40, 90), got: false, a: 0 });
+  run.nextY = y; run.lastX = x;
+}
+
+/* ---------- game states ---------- */
+let state = 'title', menuI = 0, overT = 0;
+const PAUSE_ITEMS = ['Resume', 'Restart', 'Sound', 'Music', 'Screen shake', 'Quit to title'];
+function openPause() { if (state !== 'play') return; state = 'pause'; menuI = 0; sfx.click(); }
+function startGame() { newRun(); state = 'play'; overT = 0; sfx.click(); }
+function gameOver(reason) {
+  if (run.over) return;
+  run.over = true; run.reason = reason; state = 'over'; overT = 0; sfx.over(); rumble(null, 300, 0.8);
+  const score = runScore(), best = store.get('best', { score: 0, height: 0, stars: 0, runs: 0 });
+  run.newBest = score > (best.score || 0);
+  const nb = { score: Math.max(best.score || 0, score), height: Math.max(best.height || 0, Math.floor(run.top)), stars: Math.max(best.stars || 0, run.stars), runs: (best.runs || 0) + 1 };
+  store.set('best', nb); run.bestAfter = nb;
+  // DB10 game kit (only inside the DB10 launcher)
+  if (window.DB10) {
+    try {
+      window.DB10.submitScore('best', score);
+      const ids = ['first'];
+      if (run.top >= 500) ids.push('h500'); if (run.top >= 2000) ids.push('h2000'); if (run.top >= 5000) ids.push('h5000');
+      if (run.stars >= 30) ids.push('stars30'); if (run.crumbles >= 10) ids.push('crumble10');
+      window.DB10.unlock(ids);
+    } catch { /* fine */ }
+  }
+}
+const runScore = () => Math.floor(run.top) + run.stars * 25;
+
+/* ---------- physics ---------- */
+const PR = 11, RUN = 95, HOP = 470, RANGE = 230, PULL = 1150;
+function landOn(m, ang) {
+  player.mode = 'land'; player.moon = m; player.ang = ang; player.airT = 0; player.squash = 1;
+  run.hops++;
+  if (m.type === 'crumble' && m.crumbleT < 0) { m.crumbleT = 1.5; run.crumbles++; }
+  sfx.land(); burst(player.x, player.y, TYPES[m.type].col[0], 10, 120); run.shake = Math.max(run.shake, 4); rumble(null, 60, 0.3);
+}
+function hop() {
+  if (player.mode !== 'land') return;
+  const m = player.moon, nx = Math.cos(player.ang), ny = Math.sin(player.ang), dir = m.spin * (m.type === 'fast' ? 1.9 : 1);
+  player.mode = 'fly'; player.vx = nx * HOP - ny * RUN * dir; player.vy = ny * HOP + nx * RUN * dir;
+  player.ignore = m; player.ignoreT = 0.28; player.airT = 0;
+  sfx.hop(); burst(player.x, player.y, '#ffffff', 6, 80);
+}
+function step(dt) {
+  run.t += dt;
+  run.air -= dt * (4.2 + Math.min(4, run.top / 2500));
+  if (run.air <= 0) { run.air = 0; gameOver('Out of air'); return; }
+  if (run.air < 25 && Math.floor(run.t * 2) !== Math.floor((run.t - dt) * 2)) sfx.warn();
+  if (pressed.has('hop') || pressed.has('click')) hop();
+  for (const m of moons) {
+    m.rot += dt * m.spin * (m.type === 'fast' ? 1.9 : 1) * RUN / m.r;
+    if (m.crumbleT > 0) { m.crumbleT -= dt; if (m.crumbleT <= 0 && !m.gone) { m.gone = true; sfx.crumble(); burst(m.x, m.y, TYPES.crumble.col[0], 30, 220); if (player.mode === 'land' && player.moon === m) { player.mode = 'fly'; player.vx = Math.cos(player.ang) * 60; player.vy = Math.sin(player.ang) * 60; player.ignore = null; } } }
+  }
+  if (player.mode === 'land') {
+    const m = player.moon, dir = m.spin * (m.type === 'fast' ? 1.9 : 1);
+    player.ang += dt * dir * RUN / m.r; player.face = dir;
+    player.x = m.x + Math.cos(player.ang) * (m.r + PR); player.y = m.y + Math.sin(player.ang) * (m.r + PR);
+    if (m.type === 'bounce') { m.pulse = 1; hop(); player.vx *= 1.25; player.vy *= 1.25; run.bounces++; sfx.bounce(); }
+  } else {
+    player.airT += dt; player.ignoreT -= dt;
+    let ax = 0, ay = 0;
+    for (const m of moons) {
+      if (m.gone || (m === player.ignore && player.ignoreT > 0)) continue;
+      const dx = m.x - player.x, dy = m.y - player.y, d = Math.hypot(dx, dy), s = d - m.r;
+      if (d < m.r + PR) {
+        if (m.type === 'bounce') { const nx = -dx / d, ny = -dy / d, dot = player.vx * nx + player.vy * ny; player.vx = (player.vx - 2 * dot * nx) * 1.05; player.vy = (player.vy - 2 * dot * ny) * 1.05; player.x = m.x - nx * -(m.r + PR + 1); player.y = m.y - ny * -(m.r + PR + 1); player.ignore = m; player.ignoreT = 0.15; m.pulse = 1; run.bounces++; sfx.bounce(); burst(player.x, player.y, TYPES.bounce.col[0], 12, 160); continue; }
+        landOn(m, Math.atan2(-dy, -dx)); return;
+      }
+      if (s < RANGE) { const f = PULL * Math.pow(1 - s / RANGE, 1.4); ax += dx / d * f; ay += dy / d * f; }
+    }
+    player.vx += ax * dt; player.vy += ay * dt;
+    const sp = Math.hypot(player.vx, player.vy), max = 720; if (sp > max) { player.vx *= max / sp; player.vy *= max / sp; }
+    player.x += player.vx * dt; player.y += player.vy * dt;
+    if (Math.random() < 0.6) parts.push({ x: player.x, y: player.y, vx: R(-20, 20), vy: R(-20, 20), life: 0.4, max: 0.4, col: '#9ad8ff', s: 3 });
+    // lost: too far from every moon, or falling far below the camera
+    let near = 1e9; for (const m of moons) if (!m.gone) near = Math.min(near, Math.hypot(m.x - player.x, m.y - player.y) - m.r);
+    if (near > 520 || player.y > cam.y + 700 / cam.zoom || player.airT > 7) { gameOver('Lost in space'); return; }
+  }
+  // stars
+  for (const s of stars) {
+    if (s.got) continue; s.a += dt * 2;
+    if (Math.hypot(s.x - player.x, s.y - player.y) < PR + 16) {
+      s.got = true; run.stars++; run.air = Math.min(100, run.air + 11); run.combo++; sfx.star(run.combo); run.flash = 0.25;
+      burst(s.x, s.y, '#ffe066', 14, 160); floats.push({ x: s.x, y: s.y, t: 0, text: '+25' });
+    }
+  }
+  // comets
+  if (run.top > 900 && rng() < dt * (0.15 + Math.min(0.35, run.top / 20000))) {
+    const left = rng() < 0.5; comets.push({ x: left ? -620 : 620, y: player.y - R(120, 420), vx: (left ? 1 : -1) * R(200, 320), vy: R(-30, 30) });
+  }
+  for (const c of comets) {
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    if (Math.random() < 0.9) parts.push({ x: c.x, y: c.y, vx: -c.vx * 0.2 + R(-30, 30), vy: R(-30, 30), life: 0.5, max: 0.5, col: '#ff7a59', s: 4 });
+    if (!c.hit && Math.hypot(c.x - player.x, c.y - player.y) < PR + 14) {
+      c.hit = true; run.air = Math.max(0, run.air - 22); sfx.hit(); run.shake = 14; rumble(null, 220, 0.9);
+      if (player.mode === 'fly') { player.vx += c.vx * 0.8; player.vy -= 120; }
+      burst(player.x, player.y, '#ff7a59', 20, 220); floats.push({ x: player.x, y: player.y, t: 0, text: '-22 air' });
+    }
+  }
+  comets = comets.filter(c => Math.abs(c.x) < 800);
+  // height and more world above
+  const h = Math.max(0, -player.y) / 10; run.top = Math.max(run.top, h); run.height = h;
+  while (run.nextY > player.y - 1600) addMoon();
+  moons = moons.filter(m => m.y < player.y + 1400 || m === player.moon);
+  stars = stars.filter(s => s.y < player.y + 1400);
+  if (player.mode === 'land') run.combo = Math.min(run.combo, run.combo); // combo lasts through landings
+}
+function burst(x, y, col, n, sp) {
+  if (quality === 'low') n = Math.ceil(n / 2);
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = Math.random() * sp; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: R(0.3, 0.7), max: 0.7, col, s: R(2, 4.5) }); }
+}
+
+/* ---------- drawing ---------- */
+const bgStars = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() * 0.8 + 0.2, tw: Math.random() * 6 }));
+function toScreen(x, y) { return [(x - cam.x) * cam.zoom * SCALE + W / 2, (y - cam.y) * cam.zoom * SCALE + H / 2]; }
+function drawBg(t) {
+  const g = cx.createLinearGradient(0, 0, 0, H), h = run ? Math.min(1, run.top / 6000) : 0;
+  g.addColorStop(0, `hsl(${255 - h * 30},60%,${7 - h * 3}%)`); g.addColorStop(1, `hsl(${280 - h * 40},55%,${13 - h * 5}%)`);
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  const cy = cam ? cam.y : 0;
+  for (const s of bgStars) {
+    const y = ((s.y * H - cy * SCALE * s.z * 0.15) % H + H) % H, a = 0.35 + 0.35 * Math.sin(t * 1.5 + s.tw);
+    cx.fillStyle = `rgba(255,255,255,${a * s.z})`; cx.fillRect(s.x * W, y, s.z * 2, s.z * 2);
+  }
+  // a big planet far below, sinking as you climb
+  const py = H * 0.95 + (cam ? -cam.y : 0) * SCALE * 0.05;
+  if (py < H + 400) { const pg = cx.createRadialGradient(W * 0.3, py - 120, 50, W * 0.5, py + 300, 700); pg.addColorStop(0, '#5b3fb8'); pg.addColorStop(1, 'rgba(30,10,60,0)'); cx.fillStyle = pg; cx.beginPath(); cx.arc(W * 0.5, py + 420, 640, 0, 7); cx.fill(); }
+}
+function drawStar(x, y, r, a, col) {
+  cx.save(); cx.translate(x, y); cx.rotate(a); cx.beginPath();
+  for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, an = i * Math.PI / 5 - Math.PI / 2; cx.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+  cx.closePath(); cx.fillStyle = col; cx.shadowColor = col; cx.shadowBlur = quality === 'high' ? 14 : 0; cx.fill(); cx.restore();
+}
+function drawWorld(t) {
+  const z = cam.zoom * SCALE;
+  // gravity halos
+  for (const m of moons) {
+    if (m.gone) continue; const [sx, sy] = toScreen(m.x, m.y);
+    if (sy < -400 || sy > H + 400) continue;
+    cx.strokeStyle = 'rgba(160,150,255,0.07)'; cx.lineWidth = 1; cx.setLineDash([4, 8]); cx.beginPath(); cx.arc(sx, sy, (m.r + RANGE) * z, 0, 7); cx.stroke(); cx.setLineDash([]);
+  }
+  for (const m of moons) {
+    if (m.gone) continue; const [sx, sy] = toScreen(m.x, m.y); if (sy < -200 || sy > H + 200) continue;
+    let r = m.r * z * (1 + m.pulse * 0.08); m.pulse = Math.max(0, m.pulse - 0.05);
+    const shakeX = m.crumbleT > 0 ? (Math.random() - 0.5) * 4 * (1.6 - m.crumbleT) : 0;
+    const [c1, c2] = TYPES[m.type].col, g = cx.createRadialGradient(sx + shakeX - r * 0.35, sy - r * 0.35, r * 0.1, sx + shakeX, sy, r);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    if (quality === 'high') { cx.shadowColor = c1; cx.shadowBlur = 24; }
+    cx.fillStyle = g; cx.beginPath(); cx.arc(sx + shakeX, sy, r, 0, 7); cx.fill(); cx.shadowBlur = 0;
+    cx.save(); cx.translate(sx + shakeX, sy); cx.rotate(m.rot); cx.fillStyle = 'rgba(0,0,0,0.16)';
+    for (const [a, b, cr] of m.craters) { cx.beginPath(); cx.arc(a * z, b * z, cr * z, 0, 7); cx.fill(); }
+    if (m.type === 'crumble') { cx.strokeStyle = 'rgba(60,20,0,.45)'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(-r * .6, -r * .2); cx.lineTo(-r * .1, r * .1); cx.lineTo(r * .2, -r * .3); cx.lineTo(r * .6, r * .2); cx.stroke(); }
+    cx.restore();
+    if (m.type === 'fast') { cx.strokeStyle = 'rgba(255,226,122,.5)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(sx, sy, r + 6, m.rot, m.rot + 1.2); cx.stroke(); cx.beginPath(); cx.arc(sx, sy, r + 6, m.rot + 3.14, m.rot + 4.3); cx.stroke(); }
+  }
+  for (const s of stars) { if (s.got) continue; const [sx, sy] = toScreen(s.x, s.y); if (sy < -40 || sy > H + 40) continue; drawStar(sx, sy, 11 * z * (1 + 0.1 * Math.sin(t * 5 + s.a)), s.a * 0.3, '#ffe066'); }
+  for (const c of comets) { const [sx, sy] = toScreen(c.x, c.y); cx.fillStyle = '#ffd2b8'; cx.shadowColor = '#ff7a59'; cx.shadowBlur = 20; cx.beginPath(); cx.arc(sx, sy, 10 * z, 0, 7); cx.fill(); cx.shadowBlur = 0; }
+  for (const p of parts) { const [sx, sy] = toScreen(p.x, p.y); cx.globalAlpha = Math.max(0, p.life / p.max); cx.fillStyle = p.col; cx.fillRect(sx - p.s / 2, sy - p.s / 2, p.s * z, p.s * z); }
+  cx.globalAlpha = 1;
+  drawPlayer(t);
+  for (const f of floats) { const [sx, sy] = toScreen(f.x, f.y); cx.globalAlpha = Math.max(0, 1 - f.t); cx.fillStyle = f.text.startsWith('-') ? '#ff9b7a' : '#ffe066'; cx.font = `bold ${Math.round(16 * SCALE)}px Trebuchet MS, sans-serif`; cx.textAlign = 'center'; cx.fillText(f.text, sx, sy - f.t * 40); }
+  cx.globalAlpha = 1;
+}
+function drawPlayer(t) {
+  const [sx, sy] = toScreen(player.x, player.y), z = cam.zoom * SCALE, r = PR * z * 1.45;
+  let ang = player.mode === 'land' ? player.ang + Math.PI / 2 : Math.atan2(player.vy, player.vx) + Math.PI / 2;
+  player.squash = Math.max(0, player.squash - 0.08);
+  cx.save(); cx.translate(sx, sy); cx.rotate(ang); cx.scale(1 + player.squash * 0.3, 1 - player.squash * 0.25);
+  // aim guide while standing: where a hop goes first
+  cx.fillStyle = '#ffffff'; cx.beginPath(); cx.ellipse(0, 0, r, r * 1.1, 0, 0, 7); cx.fill();
+  cx.fillStyle = '#ff6b9a'; cx.fillRect(-r * 0.9, r * 0.2, r * 1.8, r * 0.35);
+  cx.fillStyle = '#1a1446'; cx.beginPath(); cx.ellipse(r * 0.25 * player.face, -r * 0.25, r * 0.6, r * 0.42, 0, 0, 7); cx.fill();
+  cx.fillStyle = 'rgba(140,220,255,.9)'; cx.beginPath(); cx.ellipse(r * 0.38 * player.face, -r * 0.35, r * 0.2, r * 0.12, 0, 0, 7); cx.fill();
+  cx.fillStyle = '#d6d0ff'; cx.fillRect(-r * 1.25 * player.face - (player.face < 0 ? 0 : 0), -r * 0.3, r * 0.4, r * 0.8);
+  cx.restore();
+  if (player.mode === 'land' && state === 'play') { // dotted aim line
+    const m = player.moon, dir = m.spin * (m.type === 'fast' ? 1.9 : 1), nx = Math.cos(player.ang), ny = Math.sin(player.ang);
+    let x = player.x, y = player.y, vx = nx * HOP - ny * RUN * dir, vy = ny * HOP + nx * RUN * dir;
+    cx.fillStyle = 'rgba(255,255,255,.35)';
+    for (let i = 0; i < 9; i++) { x += vx * 0.035; y += vy * 0.035; const [px, py] = toScreen(x, y); cx.beginPath(); cx.arc(px, py, 2 * SCALE, 0, 7); cx.fill(); }
+  }
+}
+function txt(s, x, y, size, col = '#fff', align = 'center', weight = 'bold') { cx.font = `${weight} ${Math.round(size)}px Trebuchet MS, Segoe UI, sans-serif`; cx.textAlign = align; cx.fillStyle = col; cx.fillText(s, x, y); }
+const btnName = (k, p) => (lastDevice === 'pad' ? p : k);
+function drawHud() {
+  const s = SCALE;
+  txt(`${Math.floor(run.top)} m`, 22 * s, 44 * s, 30 * s, '#fff', 'left');
+  txt(`★ ${run.stars}   ·   ${runScore()} pts`, 22 * s, 72 * s, 17 * s, '#ffe066', 'left', 'normal');
+  const bw = 200 * s, bx = W - bw - 22 * s, by = 26 * s;
+  txt('AIR', bx - 10 * s, by + 13 * s, 14 * s, '#9ad8ff', 'right');
+  cx.fillStyle = 'rgba(255,255,255,.12)'; cx.fillRect(bx, by, bw, 16 * s);
+  const low = run.air < 25; cx.fillStyle = low && Math.floor(run.t * 4) % 2 ? '#ff6b6b' : low ? '#ff9b7a' : '#6fd3ff'; cx.fillRect(bx, by, bw * run.air / 100, 16 * s);
+  if (run.t < 6) { cx.globalAlpha = Math.min(1, 6 - run.t); txt(lastDevice === 'pad' ? 'Bottom button to hop · Start to pause' : 'Space, click or tap to hop · Esc to pause', W / 2, H - 40 * s, 18 * s, '#d6d0ff', 'center', 'normal'); cx.globalAlpha = 1; }
+  if (run.flash > 0) { cx.fillStyle = `rgba(255,224,102,${run.flash * 0.25})`; cx.fillRect(0, 0, W, H); }
+}
+function panel(w, h) { const s = SCALE, x = W / 2 - w * s / 2, y = H / 2 - h * s / 2; cx.fillStyle = 'rgba(10,6,34,.82)'; cx.strokeStyle = 'rgba(200,190,255,.35)'; cx.lineWidth = 2; roundRect(x, y, w * s, h * s, 18 * s); cx.fill(); cx.stroke(); return [x, y]; }
+function roundRect(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+let menuRects = [];
+function drawMenu(items, top) {
+  const s = SCALE; menuRects = [];
+  items.forEach((it, i) => {
+    const y = top + i * 44 * s, on = i === menuI;
+    if (on) { cx.fillStyle = 'rgba(160,140,255,.28)'; roundRect(W / 2 - 150 * s, y - 28 * s, 300 * s, 38 * s, 10 * s); cx.fill(); }
+    txt(it, W / 2, y, 21 * s, on ? '#fff' : '#bdb6ee', 'center', on ? 'bold' : 'normal');
+    menuRects.push([W / 2 - 150 * s, y - 28 * s, 300 * s, 38 * s]);
+  });
+}
+function menuNav(n) {
+  if (pressed.has('up')) { menuI = (menuI - 1 + n) % n; sfx.click(); }
+  if (pressed.has('down')) { menuI = (menuI + 1) % n; sfx.click(); }
+  if (pressed.has('click') && pointerTarget) { const i = menuRects.findIndex(([x, y, w, h]) => pointerTarget.x >= x && pointerTarget.x <= x + w && pointerTarget.y >= y && pointerTarget.y <= y + h); if (i >= 0) { menuI = i; return true; } return false; }
+  return pressed.has('confirm');
+}
+const pct = v => `${Math.round(v * 100)}%`;
+function pauseLabels() { return ['Resume', 'Restart', `Sound: ${pct(settings.volume)}`, `Music: ${pct(settings.music)}`, `Screen shake: ${settings.shake ? 'On' : 'Off'}`, 'Quit to title']; }
+function cycle(v) { return v >= 1 ? 0 : Math.round((v + 0.25) * 100) / 100; }
+
+/* ---------- loop ---------- */
+let last = performance.now(), titleT = 0;
+function frame(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  pollPad();
+  const t = now / 1000;
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (state === 'title') {
+    titleT += dt; if (!run) newRun();
+    cam.y += (-100 - titleT * 40 - cam.y) * 0.02; drawBg(t); drawWorld(t);
+    const s = SCALE;
+    cx.fillStyle = 'rgba(7,5,26,.45)'; cx.fillRect(0, 0, W, H);
+    txt('MOONHOP', W / 2, H * 0.36, 86 * s, '#fff'); txt('Hop from moon to moon. Don\'t drift into the void.', W / 2, H * 0.36 + 46 * s, 20 * s, '#d6d0ff', 'center', 'normal');
+    const b = store.get('best', null); if (b && b.score) txt(`Best: ${b.score} pts · ${b.height} m`, W / 2, H * 0.36 + 80 * s, 18 * s, '#ffe066', 'center', 'normal');
+    cx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 3); txt(lastDevice === 'pad' ? 'Press the bottom button' : 'Press Space or click to start', W / 2, H * 0.62, 24 * s); cx.globalAlpha = 1;
+    txt('Yellow moons spin fast · orange ones crumble · green ones bounce · stars give air', W / 2, H * 0.62 + 40 * s, 15 * s, '#a9a2dd', 'center', 'normal');
+    txt('Works with a controller', W / 2, H - 28 * s, 14 * s, '#8f88c4', 'center', 'normal');
+    if (pressed.has('hop') || pressed.has('confirm') || pressed.has('click')) startGame();
+  } else {
+    const st = state; // handle only the state we started this frame in
+    if (st === 'play') {
+      if (pressed.has('pause')) openPause(); else step(dt);
+    }
+    if (st === 'pause') {
+      if (pressed.has('pause') || pressed.has('back')) { state = 'play'; sfx.click(); }
+      else if (menuNav(PAUSE_ITEMS.length)) {
+        sfx.click(); const it = PAUSE_ITEMS[menuI];
+        if (it === 'Resume') state = 'play';
+        if (it === 'Restart') startGame();
+        if (it === 'Sound') { settings.volume = cycle(settings.volume); applyVolume(); }
+        if (it === 'Music') { settings.music = cycle(settings.music); applyVolume(); }
+        if (it === 'Screen shake') settings.shake = !settings.shake;
+        if (it === 'Quit to title') { state = 'title'; titleT = 0; run = null; }
+        store.set('settings', settings);
+      }
+    }
+    if (st === 'over') {
+      overT += dt;
+      if (overT > 0.6) { if (menuNav(2)) { if (menuI === 0) startGame(); else { state = 'title'; titleT = 0; run = null; } } }
+    }
+    if (run) {
+      // camera: follow the player, zoom out a little while flying fast
+      const tz = player.mode === 'fly' ? 0.92 : 1; cam.zoom += (tz - cam.zoom) * 0.04;
+      cam.x += (player.x * 0.6 - cam.x) * 0.06; cam.y += (player.y - 120 - cam.y) * 0.07;
+      for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+      parts = parts.filter(p => p.life > 0); if (parts.length > 600) parts.splice(0, parts.length - 600);
+      for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < 1);
+      run.flash = Math.max(0, run.flash - dt); run.shake = Math.max(0, run.shake - dt * 30);
+      const sh = settings.shake ? run.shake : 0;
+      cx.save(); cx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+      drawBg(t); drawWorld(t); cx.restore(); drawHud();
+    }
+    const s = SCALE;
+    if (state === 'pause') {
+      const [, y] = panel(380, 420); txt('Paused', W / 2, y + 58 * s, 34 * s);
+      if (!['Resume', 'Restart', 'Quit to title'].includes(PAUSE_ITEMS[menuI])) txt(lastDevice === 'pad' ? 'Bottom button changes it' : 'Enter or click changes it', W / 2, y + 400 * s, 13 * s, '#a9a2dd', 'center', 'normal');
+      drawMenu(pauseLabels(), y + 118 * s);
+    }
+    if (state === 'over' && run) {
+      const [, y] = panel(420, 380);
+      txt(run.reason, W / 2, y + 58 * s, 32 * s, '#ff9b7a');
+      txt(`${runScore()} pts`, W / 2, y + 112 * s, 44 * s, '#fff');
+      txt(`${Math.floor(run.top)} m high · ★ ${run.stars} stars`, W / 2, y + 146 * s, 18 * s, '#d6d0ff', 'center', 'normal');
+      txt(run.newBest ? '★ New best! ★' : `Best: ${run.bestAfter.score} pts`, W / 2, y + 182 * s, 18 * s, '#ffe066');
+      drawMenu(['Hop again', 'Title screen'], y + 260 * s);
+    }
+  }
+  pressed.clear(); pointerTarget = null;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

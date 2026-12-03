@@ -11,7 +11,7 @@ const entry = id => lib.games[id] || { installed: null, playSeconds: 0, lastPlay
 const hours = s => (s < 3600 ? `${Math.max(0, Math.round(s / 60))} minutes` : `${(s / 3600).toFixed(1)} hours`);
 const ago = t => { if (!t) return 'Never'; const d = (Date.now() - t) / 864e5; return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : `${Math.floor(d)} days ago`; };
 const mb = b => `${(b / 1048576).toFixed(1)} MB`;
-let avatars = {}, buying = null;
+let avatars = {}, buying = null, queued = [], paused = {}; // paused = { id: percent }
 // a player's picture (or their initial), clickable to open their profile
 const AV = (name, cls = '', style = '') => { const n = String(name || '?'), v = avatars[n.toLowerCase()]; return `<span class="avatar ${cls}" style="${style}" data-profile="${esc(n)}">${v ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}" alt="">` : esc(n[0].toUpperCase())}</span>`; };
 const ownsGame = g => !g.paid || (me && (me.admin || (me.owned || []).includes(g.id)));
@@ -94,7 +94,7 @@ function renderStore() {
   $('store-grid').innerHTML = '';
   for (const g of list) {
     const c = document.createElement('div'); c.className = 'cap' + (g.comingSoon ? ' soon-cap' : '');
-    c.innerHTML = `<div class="shot"></div><div class="meta"><img alt=""><b>${esc(g.name)}</b><small>${esc(g.genre)}</small>${g.comingSoon ? `<span class="soon">Coming soon${g.paid ? ' · ' + esc(g.price) : ''}</span>` : `<span class="price" style="margin:0">${g.paid && ownsGame(g) ? 'Owned' : esc(g.price || 'Free')}</span>`}</div>`;
+    c.innerHTML = `<div class="shot"></div><div class="meta"><img alt=""><b>${esc(g.name)}</b><small>${esc(g.genre)}${g.community ? ` · by ${esc(g.creator)}` : ''}</small>${g.community && g.status !== 'live' ? `<span class="soon">${g.status === 'rejected' ? 'Not approved' : 'Waiting for review'}</span>` : g.comingSoon ? `<span class="soon">Coming soon${g.paid ? ' · ' + esc(g.price) : ''}</span>` : `<span class="price" style="margin:0">${g.paid && ownsGame(g) ? 'Owned' : esc(g.price || 'Free')}</span>`}</div>`;
     bgImg(c.querySelector('.shot'), g.image); fallbackImg(c.querySelector('img'), g.icon); c.onclick = () => openStorePage(g.id);
     $('store-grid').append(c);
   }
@@ -102,16 +102,22 @@ function renderStore() {
 function actionButtons(g, big = true) {
   if (g.comingSoon) return `<button class="btn install" disabled>Coming soon</button><button class="btn dark" data-act="wish">${wishlist().includes(g.id) ? '♥ On your wishlist' : '♡ Add to wishlist'}</button>`;
   const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = g.url && ownsGame(g) ? '<button class="btn dark" data-act="online">Play online</button>' : '';
-  if (busy) return `<button class="btn install" disabled>${dl.phase === 'install' ? 'Installing…' : `Downloading ${dl.total ? Math.round(dl.done / dl.total * 100) : 0}%`}</button>`;
+  if (busy) return `<button class="btn install" disabled>${dl.phase === 'install' ? 'Installing…' : `Downloading ${dl.total ? Math.round(dl.done / dl.total * 100) : 0}%`}</button>${dl.phase === 'install' ? '' : '<button class="btn dark" data-act="pause">❚❚ Pause</button>'}`;
+  if (queued.includes(g.id)) return '<button class="btn install" disabled>Queued</button><button class="btn dark" data-act="pause">Cancel</button>';
+  if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
   if (!ownsGame(g)) return buying && buying.id === g.id ? '<button class="btn install" disabled>Waiting for payment…</button><button class="btn dark" data-act="buy">Open checkout again</button>' : `<button class="btn install" data-act="buy">Buy · ${esc(g.price)}</button>`;
-  if (!e.installed) return `<button class="btn install" data-act="install">Install</button>${online}`;
+  if (!e.installed) return `<button class="btn install" data-act="install">${paused[g.id] != null ? `▶ Resume download (${paused[g.id]}%)` : 'Install'}</button>${online}`;
   return `<button class="btn play" data-act="play">▶ Play</button>${needsUpdate ? '<button class="btn install" data-act="install" style="font-size:15px;padding:9px 18px">Update</button>' : ''}${online}`;
 }
 function wireActions(root, g) {
   root.querySelectorAll('[data-act]').forEach(b => {
     b.onclick = async () => {
       const a = b.dataset.act;
-      if (a === 'install') { if (dl) return toast('Another download is running.'); dl = { id: g.id, phase: 'download', done: 0, total: g.size }; refresh(); const r = await api.install(g.id); if (r && r.error) toast(r.error); }
+      if (a === 'install') { const r = await api.install(g.id); if (r && r.error) toast(r.error); else if (r && r.queued) toast(`${g.name} is queued. It starts when the current download is done.`); }
+      if (a === 'pause') await api.pauseDownload(g.id);
+      if (a === 'verify') { const r = await api.verify(g.id); if (r.error) return toast(r.error); if (!r.bad) return toast(`✔ All ${r.checked} files of ${g.name} are fine.`); const fix = document.createElement('button'); fix.className = 'btn install small'; fix.textContent = 'Repair'; fix.onclick = () => { $('toast').hidden = true; api.install(g.id); }; toast(`${r.bad} of ${r.checked} files of ${g.name} are missing or damaged.`, fix, 15000); }
+      if (a === 'approve' || a === 'reject') { const x = await api.account('approve', { id: g.id, approve: a === 'approve' }); toast(x.error || (a === 'approve' ? `🎉 ${g.name} is live in the store` : `${g.name} was rejected`)); catalog = await api.reloadCatalog(); renderStore(); openStorePage(g.id); }
+      if (a === 'cbuild') uploadBuild(g);
       if (a === 'play') api.launch(g.id, 'offline');
       if (a === 'wish') { const l = wishlist(), i = l.indexOf(g.id); if (i >= 0) l.splice(i, 1); else l.push(g.id); setWishlist(l); toast(i >= 0 ? `Removed ${g.name} from your wishlist` : `♥ ${g.name} is on your wishlist. We'll tell you the moment it's out.`); refresh(); renderStore(); }
       if (a === 'buy') buyGame(g);
@@ -129,15 +135,16 @@ function openStorePage(id) {
   const g = catalog.games.find(x => x.id === id); if (!g) return;
   tab('store'); $('store-home').hidden = true; const p = $('store-page'); p.hidden = false;
   p.innerHTML = `<button class="back" id="store-back">‹ All games</button>
-    <h1 class="page-title">${esc(g.name)}</h1><div class="page-genre">${esc(g.genre)} · ${esc(g.tagline)}</div>
+    <h1 class="page-title">${esc(g.name)}</h1><div class="page-genre">${esc(g.genre)} · ${esc(g.tagline)}${g.community ? ` · <span class="tag">Community</span> made by <b data-profile="${esc(g.creator)}" style="cursor:pointer">${esc(g.creator)}</b>` : ''}</div>
     <div class="page-top"><div class="shot"></div><div class="page-side"><img alt=""><p>${esc(g.description)}</p><div class="tags">${esc(g.genre).split(' · ').map(t => `<span class="tag">${t}</span>`).join(' ')}</div></div></div>
     <div class="buybox"><h4>${g.paid && !ownsGame(g) && !g.comingSoon ? 'Buy' : 'Play'} ${esc(g.name)}</h4><span class="price" style="margin:0">${g.paid && ownsGame(g) && !g.comingSoon ? 'In your library' : esc(g.price || 'Free')}</span><span class="acts"></span></div>
-    ${me && me.admin ? `<div class="box admin-box"><h5>Admin</h5><p class="muted">Put a build of ${esc(g.name)} in place: pick the game's folder (with index.html) or a zip of it. It goes live for ${g.paid ? 'everyone who owns it' : 'everyone'} straight away${g.comingSoon ? ' and the game stops being "Coming soon"' : ''}.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn install small" data-act="release-folder">⬆ Upload game folder…</button><button class="btn dark small" data-act="release-zip">Upload .zip…</button>${g.paid ? '<button class="btn dark small" data-act="gift">🎁 Gift to a player…</button>' : ''}${g.released ? '<button class="btn dark small" data-act="unrelease">Take this build down</button>' : ''}</div></div>` : ''}
-    <div class="cols"><div class="box"><h5>About this game</h5><ul>${g.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>
+    ${g.community && me && (me.admin || me.name.toLowerCase() === g.creator.toLowerCase()) ? `<div class="box admin-box"><h5>${me.admin ? 'Community game' : 'Your game'} · ${g.status === 'live' ? 'Live in the store' : g.status === 'rejected' ? 'Not approved' : g.version ? 'Waiting for review' : 'Needs a build'}</h5><p class="muted">${g.version ? `Build ${esc(g.version)} · ${mb(g.size)}.` : 'Upload a zip of your game to send it for review.'} A new build goes back to review before players get it.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn dark small" data-act="cbuild">⬆ Upload a build (.zip)…</button>${me.admin && g.status !== 'live' && g.version ? '<button class="btn play small" data-act="approve">✔ Approve</button>' : ''}${me.admin && g.status !== 'rejected' ? '<button class="btn dark small" data-act="reject">✖ Reject</button>' : ''}</div></div>` : ''}
+    ${me && me.admin && !g.community ? `<div class="box admin-box"><h5>Admin</h5><p class="muted">Put a build of ${esc(g.name)} in place: pick the game's folder (with index.html) or a zip of it. It goes live for ${g.paid ? 'everyone who owns it' : 'everyone'} straight away${g.comingSoon ? ' and the game stops being "Coming soon"' : ''}.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn install small" data-act="release-folder">⬆ Upload game folder…</button><button class="btn dark small" data-act="release-zip">Upload .zip…</button>${g.paid ? '<button class="btn dark small" data-act="gift">🎁 Gift to a player…</button>' : ''}${g.released ? '<button class="btn dark small" data-act="unrelease">Take this build down</button>' : ''}</div></div>` : ''}
+    <div class="cols"><div class="box"><h5>About this game</h5><ul>${(g.features || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>
     <div class="box"><h5>What's new</h5>${(g.news || []).map(n => `<div class="news-item"><small>${esc(n.date)}</small>${esc(n.text)}</div>`).join('')}${g.comingSoon ? '<p class="muted" style="margin-top:10px">Not out yet. Check back soon!</p>' : `<p class="muted" style="margin-top:10px">Download: ${mb(g.size)} · Version ${esc(g.version)}</p>`}</div></div>${g.comingSoon ? '' : '<div class="box" style="margin-top:16px" id="reviews"><h5>Player reviews</h5><p class="muted">Loading…</p></div>'}`;
   bgImg(p.querySelector('.shot'), g.image); fallbackImg(p.querySelector('.page-side img'), g.image);
   const acts = p.querySelector('.acts'); acts.innerHTML = actionButtons(g); acts.style.display = 'flex'; acts.style.gap = '8px'; wireActions(acts, g);
-  const adm = p.querySelector('.admin-box'); if (adm) wireActions(adm, g);
+  p.querySelectorAll('.admin-box').forEach(adm => wireActions(adm, g));
   $('store-back').onclick = () => { p.hidden = true; $('store-home').hidden = false; };
   p.dataset.id = id;
   if (!g.comingSoon) loadReviews(g);
@@ -217,7 +224,7 @@ function renderGame() {
   }
   if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>F12</kbd><span>Screenshot (share it in Community)</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
   if (subtab === 'manage') {
-    pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}<button class="btn dark" data-act="browser">Open in your browser</button></div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
+    pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="verify">Verify files</button><button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}${g.url ? '<button class="btn dark" data-act="browser">Open in your browser</button>' : ''}</div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
     wireActions(pane, g);
   }
 }
@@ -251,7 +258,9 @@ function renderFriends() {
     <div class="panel"><h3>Add a friend</h3><div class="addrow"><input id="f-add" maxlength="16" placeholder="Their account name"><button class="btn install" id="f-add-go" style="font-size:15px;padding:9px 20px">Send request</button></div><p class="err" id="f-err"></p></div>
     ${me.incoming.length ? `<div class="panel"><h3>Friend requests</h3>${me.incoming.map(n => friendRow(n, `<button class="btn play" style="font-size:13px;padding:5px 12px" data-acc="${esc(n)}">Accept</button><button class="btn dark" data-dec="${esc(n)}">Ignore</button>`)).join('')}</div>` : ''}
     <div class="panel"><h3>Friends <span class="muted" style="font-size:14px">${online.length} online</span></h3>${me.friends.length ? me.friends.slice().sort((a, b) => (online.includes(b) ? 1 : 0) - (online.includes(a) ? 1 : 0)).map(n => friendRow(n, `<button class="btn dark chat-btn" data-chat="${esc(n)}">💬${(me.unread || {})[n] ? `<span class="badge">${me.unread[n]}</span>` : ''}</button><button class="btn install" style="font-size:13px;padding:5px 12px" data-inv="${esc(n)}">Invite</button><button class="btn dark" data-rem="${esc(n)}">Remove</button>`)).join('') : '<p class="muted">No friends yet. Add someone by their account name.</p>'}</div>
-    ${me.outgoing.length ? `<div class="panel"><h3>Sent requests</h3>${me.outgoing.map(n => friendRow(n, `<button class="btn dark" data-rem="${esc(n)}">Cancel</button>`)).join('')}</div>` : ''}`;
+    ${me.outgoing.length ? `<div class="panel"><h3>Sent requests</h3>${me.outgoing.map(n => friendRow(n, `<button class="btn dark" data-rem="${esc(n)}">Cancel</button>`)).join('')}</div>` : ''}
+    <div class="panel"><h3>Activity</h3><div id="activity"><p class="muted">Loading…</p></div></div>`;
+  loadActivity();
   const act = async (op, name) => { const r = await api.account(op, { name }); if (r.error) { const e = $('f-err'); if (e) e.textContent = r.error; else toast(r.error); return; } me = r.me; renderMe(); subscribePresence(); renderFriends(); };
   $('f-out').onclick = async () => { await api.account('logout'); me = null; renderMe(); renderFriends(); };
   $('f-add-go').onclick = () => { const n = $('f-add').value.trim(); if (n) act('add', n).then(() => toast(`Request sent to ${n}`)); };
@@ -322,6 +331,7 @@ const BADGES = [
   ['critic', '📝', 'Critic', 'Review a game', L => !!L.reviewed],
   ['modder', '🧩', 'Modder', 'Switch on a mod', L => Object.values(L.games).some(e => (e.mods || []).length)],
   ['cloud', '☁️', 'In the cloud', 'Sync a cloud save', L => Object.values(L.games).some(e => e.syncedAt)],
+  ['weekly', '🗓️', 'Weekly hero', 'Finish a weekly challenge', () => !!(me && (me.events || []).length)],
   ['shutter', '📸', 'Shutterbug', 'Share a post in Community', () => { try { return !!localStorage.getItem('db10-posted'); } catch { return false; } }],
 ];
 const played = L => Object.values(L.games).filter(e => e.lastPlayed).length;
@@ -354,7 +364,110 @@ function renderProfile() {
   $('set-del-go').onclick = async () => { err(); if (!confirm('Delete your DB10 account for good? This cannot be undone.')) return; const r = await api.account('deleteaccount', { password: $('set-del-pw').value }); if (r.error) return err(r.error); me = null; renderMe(); renderProfile(); toast('Your account was deleted.'); };
 }
 
-/* ----- themes ----- */
+/* ----- downloads bar: pause / resume the running download ----- */
+function dlCtl() {
+  const b = $('dl-ctl'); if (!b) return;
+  const pid = Object.keys(paused)[0];
+  if (dl && dl.phase === 'download') { b.hidden = false; b.textContent = '❚❚ Pause'; b.onclick = () => api.pauseDownload(dl.id); }
+  else if (!dl && pid) { b.hidden = false; b.textContent = '▶ Resume'; b.onclick = () => api.install(pid); }
+  else b.hidden = true;
+}
+
+/* ----- weekly challenge (the same for everyone; finishing it gives a badge) ----- */
+async function renderChallenge() {
+  const el = $('challenge'); if (!el) return;
+  const c = await api.apiGet({ op: 'event' }).catch(() => null); if (!c || c.error || !c.game) { el.hidden = true; return; }
+  const g = catalog.games.find(x => x.id === c.game); if (!g) { el.hidden = true; return; }
+  const left = Math.max(0, c.ends - Date.now()), d = Math.floor(left / 864e5), h = Math.floor(left % 864e5 / 36e5);
+  el.hidden = false;
+  el.innerHTML = `<div class="ch-icon">${c.icon}</div><div class="ch-text"><small>WEEKLY CHALLENGE · ${d ? `${d}d ` : ''}${h}h left</small><b>${esc(c.text)}</b><span class="muted">${c.done ? `${c.done} player${c.done > 1 ? 's have' : ' has'} done it${c.names.length ? ': ' + c.names.slice(0, 5).map(esc).join(', ') + (c.done > 5 ? '…' : '') : ''}` : 'Nobody has done it yet. Be the first!'}</span></div>${c.me ? '<span class="ch-done">✔ Done · 🗓️ badge earned</span>' : `<button class="btn install" id="ch-go">Play ${esc(g.name)}</button>`}`;
+  const go = $('ch-go'); if (go) go.onclick = () => { if (!me) toast('Sign in on the FRIENDS tab so your score counts.'); openStorePage(g.id); };
+}
+
+/* ----- friend activity ----- */
+function actText(e) {
+  const g = catalog.games.find(x => x.id === e.game), gn = esc(e.title || (g ? g.name : 'a game')), who = `<b data-profile="${esc(e.name)}">${esc(e.name)}</b>`;
+  const mine = me && e.name.toLowerCase() === me.name.toLowerCase();
+  if (e.type === 'achieve') { const a = (e.ids || []).map(id => ((g && g.achievements) || []).find(x => x.id === id)).filter(Boolean); return `🏆 ${who} unlocked ${a.length ? a.map(x => `${x.icon} ${esc(x.name)}`).join(', ') : 'an achievement'} in ${gn}`; }
+  if (e.type === 'score') return `${(e.passed || []).some(n => me && n.toLowerCase() === me.name.toLowerCase()) && !mine ? '🏁' : '📈'} ${who} scored ${Number(e.score).toLocaleString()} in ${gn}${(e.passed || []).length ? ` and beat ${e.passed.map(n => me && n.toLowerCase() === me.name.toLowerCase() ? '<b>your</b>' : esc(n) + "'s").join(', ')} score` : ''}`;
+  if (e.type === 'event') return `🗓️ ${who} finished the weekly challenge: ${esc(e.text)}`;
+  if (e.type === 'post') return `📸 ${who} shared a post${g ? ' about ' + gn : ''} in Community`;
+  if (e.type === 'friend') return `🤝 ${who} and <b data-profile="${esc(e.other)}">${esc(e.other)}</b> are now friends`;
+  if (e.type === 'newgame') return `🆕 New community game: <b data-game="${esc(e.game)}" style="cursor:pointer">${gn}</b> by ${who}`;
+  return '';
+}
+async function loadActivity(startup = false) {
+  const r = await api.apiGet({ op: 'activity' }).catch(() => null), list = (r && r.events) || [];
+  if (startup) { // tell the player who beat their score since last time
+    let seen = 0; try { seen = +localStorage.getItem('db10-act-seen') || 0; } catch { /* fine */ }
+    const beat = list.filter(e => e.type === 'score' && e.at > seen && (e.passed || []).some(n => n.toLowerCase() === me.name.toLowerCase()));
+    if (beat.length && seen) { const e = beat[0], g = catalog.games.find(x => x.id === e.game); if (g) setTimeout(() => toast(`🏁 ${e.name} beat your score in ${g.name}! Go take it back.`, null, 8000), 4000); }
+    try { localStorage.setItem('db10-act-seen', String(list[0] ? list[0].at : Date.now())); } catch { /* fine */ }
+    return;
+  }
+  const el = $('activity'); if (!el) return;
+  el.innerHTML = list.length ? list.slice(0, 30).map(e => `<div class="act">${AV(e.name, 'sm')}<span>${actText(e)}</span><small>${timeAgo(e.at)}</small></div>`).join('') : '<p class="muted">Nothing yet. When you and your friends play, unlock achievements and beat scores, it shows up here.</p>';
+  el.querySelectorAll('[data-game]').forEach(b => { b.onclick = () => openStorePage(b.dataset.game); });
+}
+
+/* ----- creators: players submit their own games; an admin approves them for the store ----- */
+function openSubmit() {
+  if (!me) { toast('Sign in on the FRIENDS tab to submit a game.'); tab('friends'); return; }
+  const genres = ['Action', 'Arcade', 'Platformer', 'Puzzle', 'Racing', 'Shooter', 'Strategy', 'Simulation', 'Adventure', 'Horror', 'Sports', 'Other'];
+  const m = document.createElement('div'); m.className = 'lightbox modal-wrap';
+  m.innerHTML = `<div class="modal submit"><h2>Submit your game</h2><p class="muted">Made a browser game? Send it in. An admin plays it, and once it's approved everyone can find it in the store.</p>
+    <div class="field"><label>Name</label><input id="s-name" maxlength="40"></div>
+    <div class="field"><label>One-line pitch</label><input id="s-tag" maxlength="100" placeholder="Jump between moons before your air runs out"></div>
+    <div class="field"><label>Description</label><textarea id="s-desc" maxlength="1500" rows="4"></textarea></div>
+    <div class="field"><label>Genre</label><select id="s-genre">${genres.map(x => `<option>${x}</option>`).join('')}</select></div>
+    <div class="field"><label>Cover picture (wide works best)</label><input id="s-cover" type="file" accept="image/png,image/jpeg,image/webp"></div>
+    <div class="field"><label>Game (.zip with index.html at the top, up to 150 MB)</label><input id="s-zip" type="file" accept=".zip,application/zip"></div>
+    <p class="err" id="s-err"></p><div style="display:flex;gap:8px"><button class="btn install" id="s-go">Send for review</button><span class="spacer"></span><button class="btn dark" id="s-x">Cancel</button></div></div>`;
+  document.body.append(m);
+  m.onclick = e => { if (e.target === m) m.remove(); }; $('s-x').onclick = () => m.remove();
+  const err = t => { $('s-err').textContent = t || ''; };
+  $('s-go').onclick = async () => {
+    err(); const cf = $('s-cover').files[0], zf = $('s-zip').files[0];
+    if (!cf) return err('Add a cover picture.'); if (!zf) return err('Add your game as a .zip.');
+    const zipErr = await checkZip(zf); if (zipErr) return err(zipErr);
+    $('s-go').disabled = true; $('s-go').textContent = 'Sending…';
+    try {
+      const cover = await shrink(await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(rd.result); rd.onerror = no; rd.readAsDataURL(cf); }), 1280);
+      const r = await api.account('submit', { name: $('s-name').value, tagline: $('s-tag').value, description: $('s-desc').value, genre: $('s-genre').value, cover: cover.image });
+      if (r.error) throw new Error(r.error);
+      const up = await sendZip(r.game, zf, '1.0'); if (up.error) throw new Error(up.error);
+      const nm = $('s-name').value || 'Your game'; m.remove(); toast(`📬 ${nm} was sent for review. You'll see it in the store once an admin approves it.`, null, 8000);
+      catalog = await api.reloadCatalog(); renderStore();
+    } catch (e) { err(e.message || 'That did not work.'); $('s-go').disabled = false; $('s-go').textContent = 'Send for review'; }
+  };
+}
+async function checkZip(f) { // the zip's file list sits at its end: look there for a top-level index.html
+  if (!/\.zip$/i.test(f.name)) return 'The game has to be a .zip file.';
+  if (f.size > 150e6) return 'Games can be up to 150 MB.';
+  const tail = new TextDecoder('latin1').decode(await f.slice(Math.max(0, f.size - 4e6)).arrayBuffer());
+  return /PK\x01\x02[\s\S]{24}\x0a\x00[\s\S]{16}index\.html/.test(tail) ? '' : "The zip needs index.html at the top, not inside a folder. Zip the game's files, not the folder they're in.";
+}
+async function sendZip(game, f, version) {
+  const PART = 4e6, total = Math.max(1, Math.ceil(f.size / PART));
+  for (let i = 0; i < total; i++) {
+    const buf = await f.slice(i * PART, (i + 1) * PART).arrayBuffer();
+    $('dl-text').textContent = `Uploading your game · ${Math.round(i / total * 100)}%`; $('dl-fill').style.width = Math.round(i / total * 100) + '%';
+    const r = await api.uploadPart({ op: 'upload', game, version, part: i, total, size: f.size }, buf); if (r.error) return r;
+  }
+  $('dl-text').textContent = 'Upload done'; $('dl-fill').style.width = '0';
+  return { ok: true };
+}
+function uploadBuild(g) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.zip,application/zip';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return; const e = await checkZip(f); if (e) return toast(e);
+    const v = String(Math.round((parseFloat(g.version) || 1) * 10 + 1) / 10).replace(/^(\d+)$/, '$1.0');
+    const r = await sendZip(g.id, f, v); toast(r.error || `⬆ Build ${v} of ${g.name} uploaded${me.admin ? '' : '. It goes back to review'}.`);
+    catalog = await api.reloadCatalog(); renderStore(); openStorePage(g.id);
+  };
+  inp.click();
+}
+
 const THEMES = { midnight: ['Midnight', '59,130,246', '139,92,246', '#0e1522', '#141d2c'], classic: ['Classic', '26,159,255', '102,192,244', '#1b2838', '#16202d'], sunset: ['Sunset', '249,115,22', '236,72,153', '#1a1018', '#24161f'], forest: ['Forest', '34,197,94', '20,184,166', '#0c1612', '#12201a'], candy: ['Candy', '236,72,153', '168,85,247', '#170f1f', '#21142c'], mono: ['Mono', '148,163,184', '226,232,240', '#0f1012', '#17181b'] };
 const theme = () => { try { const t = localStorage.getItem('db10-theme'); return THEMES[t] ? t : 'midnight'; } catch { return 'midnight'; } };
 function applyTheme() { const t = THEMES[theme()], r = document.documentElement.style; r.setProperty('--a1', t[1]); r.setProperty('--a2', t[2]); r.setProperty('--bg', t[3]); r.setProperty('--card', t[4]); r.setProperty('--blue2', `rgb(${t[1]})`); r.setProperty('--violet', `rgb(${t[2]})`); }
@@ -530,18 +643,21 @@ function lightbox(src) { const l = document.createElement('div'); l.className = 
 /* ----- events from main.js ----- */
 function refresh() {
   if (document.querySelector('#library.on')) renderGame();
-  const p = $('store-page'); if (!p.hidden && p.dataset.id) openStorePage(p.dataset.id);
+  const p = $('store-page'); if (document.querySelector('#store.on') && !p.hidden && p.dataset.id) openStorePage(p.dataset.id);
 }
 api.on('library', l => { lib = Object.assign(l, { reviewed: lib.reviewed || l.reviewed }); checkNewBadges(); refresh(); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('progress', async p => {
   const g = catalog.games.find(x => x.id === p.id);
   if (p.phase === 'upload') { const pct = p.total ? Math.round(p.done / p.total * 100) : 0; $('dl-text').textContent = `Uploading ${g.name} · ${pct}%`; $('dl-fill').style.width = pct + '%'; return; }
   if (p.phase === 'released') { $('dl-text').textContent = `${g.name} ${p.version} is live`; $('dl-fill').style.width = '0'; toast(`🚀 ${g.name} build ${p.version} is live!`); catalog = await api.reloadCatalog(); renderStore(); refresh(); return; }
+  if (p.phase === 'paused') { dl = null; paused[p.id] = p.total ? Math.round(p.done / p.total * 100) : 0; $('dl-text').textContent = `${g.name} paused at ${paused[p.id]}%`; dlCtl(); refresh(); return; }
+  delete paused[p.id];
   if (p.phase === 'done') { dl = null; $('dl-text').textContent = `${g.name} is ready to play`; $('dl-fill').style.width = '100%'; toast(`${g.name} installed. Have fun!`); setTimeout(() => { if (!dl) { $('dl-fill').style.width = '0'; $('dl-text').textContent = 'No downloads'; } }, 5000); }
   else if (p.phase === 'error') { dl = null; $('dl-text').textContent = `${g ? g.name : 'Download'} failed: ${p.error}`; $('dl-fill').style.width = '0'; }
-  else { dl = p; const pct = p.total ? Math.round(p.done / p.total * 100) : 0; $('dl-text').textContent = p.phase === 'install' ? `Installing ${g.name}…` : `Downloading ${g.name} · ${pct}% · ${mb(p.done)} of ${mb(p.total)}`; $('dl-fill').style.width = pct + '%'; }
-  refresh();
+  else { dl = p; const pct = p.total ? Math.round(p.done / p.total * 100) : 0; $('dl-text').textContent = (p.phase === 'install' ? `Installing ${g.name}…` : `Downloading ${g.name} · ${pct}% · ${mb(p.done)} of ${mb(p.total)}`) + (queued.length ? ` · ${queued.length} queued` : ''); $('dl-fill').style.width = pct + '%'; }
+  dlCtl(); refresh();
 });
+api.on('queue', q => { queued = q; dlCtl(); refresh(); });
 api.on('cloud', c => { const g = catalog.games.find(x => x.id === c.id); if (g) toast(c.restored ? `☁️ Loaded your cloud save for ${g.name}` : `☁️ ${g.name} progress saved to the cloud`); });
 api.on('shot', s => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Share'; b.onclick = async () => { $('toast').hidden = true; composing = { game: s.id }; Object.assign(composing, await shrink(await api.shotData(s.file))); tab('community'); }; toast(`📸 Screenshot saved (${gameName(s.id)})`, b, 6000); });
 api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); } refresh(); });
@@ -560,5 +676,7 @@ api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.stat
   const out = wishlist().map(id => catalog.games.find(g => g.id === id)).filter(g => g && !g.comingSoon);
   for (const g of out) { const b = document.createElement('button'); b.className = 'btn install small'; b.textContent = 'Take a look'; b.onclick = () => { $('toast').hidden = true; openStorePage(g.id); }; toast(`🎉 ${g.name} from your wishlist is out now!`, b, 15000); }
   if (out.length) setWishlist(wishlist().filter(id => !out.some(g => g.id === id)));
+  renderChallenge(); if (me) loadActivity(true);
+  $('submit-go').onclick = openSubmit;
   if (me && unreadTotal()) toast(`💬 You have ${unreadTotal()} unread message${unreadTotal() > 1 ? 's' : ''}. See the FRIENDS tab.`);
 })();

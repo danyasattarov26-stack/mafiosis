@@ -45,3 +45,12 @@ url in `build-win.mjs` / `package.json`.
 - **Game kit**: games running in the launcher get `window.DB10` with `submitScore(board, score)`, `unlock(ids)` and `player()`.
   Boards and achievements are declared per game in `games.json` (`boards`, `achievements`). Games that don't use the kit can be
   tracked from their saved data with `track` (see Rarefied).
+
+## 1.4
+
+- **Weekly challenge**: one goal for everyone each week (see `CHALLENGES` in `site/api/account.js`). Finishing it gives the 🗓️ Weekly hero badge.
+- **Activity**: friends' achievements, scores, posts and new friends, plus a heads-up when someone beats your score.
+- **Downloads** run from a queue and can be paused and resumed (the API answers `Range` requests). **Verify files** in Manage checks an installed game against the file list saved at install, and **Repair** downloads it again.
+- **Community games**: players press *Submit your game* in the store (name, pitch, cover, a .zip with `index.html` at the top, up to 150 MB). An admin sees it in the store with ✔ Approve / ✖ Reject. A new build from the creator goes back to review.
+- **DB10 on the web**: `site/app/` is the launcher's screens in a browser (phones too): sign in, friends, chat, community, profiles and leaderboards. After changing `launcher/ui`, run `node tools/sync-web.mjs`.
+- **Moonhop**, a new one-button space platformer (`games/moonhop`), with a leaderboard and achievements. Road Dodger now has a leaderboard and achievements too.

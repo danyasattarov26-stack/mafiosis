@@ -14,7 +14,7 @@ const fs = require('fs');
 const AdmZip = require('adm-zip');
 let autoUpdater = null; try { ({ autoUpdater } = require('electron-updater')); } catch { /* dev runs without it */ }
 
-const STORE = 'https://db10-games.vercel.app/';
+const STORE = process.env.DB10_STORE || 'https://db10-games.vercel.app/'; // DB10_STORE: point a test copy at a local server
 const ACCOUNT_API = STORE + 'api/account';
 app.setAppUserModelId('fun.db10.launcher');
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -38,6 +38,10 @@ async function loadCatalog() {
   if (!catalog) catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'catalog', 'games.json'), 'utf8'));
   catalog.offline = !catalog.store;
   // builds an admin released from the launcher switch a game on without a new catalog
+  try { // games made by players, approved by an admin (plus your own and, for admins, pending ones)
+    const t = readToken(), r = await net.fetch(ACCOUNT_API + '?op=extra', { cache: 'no-store', headers: t ? { authorization: `Bearer ${t}` } : {} });
+    const extra = (await r.json()).games || []; catalog.games = catalog.games.filter(g => !g.community).concat(extra);
+  } catch { /* offline */ }
   try { const r = await net.fetch(ACCOUNT_API + '?op=releases', { cache: 'no-store' }); const rel = (await r.json()).releases || {}; for (const g of catalog.games) if (rel[g.id]) Object.assign(g, { comingSoon: false, released: true, version: rel[g.id].version, size: rel[g.id].size, zip: g.zip || `${ACCOUNT_API}?op=download&game=${g.id}` }); } catch { /* offline */ }
   return catalog;
 }
@@ -45,25 +49,62 @@ const gameOf = id => catalog && catalog.games.find(g => g.id === id);
 
 /* ----- install / update / uninstall ----- */
 const installDir = id => path.join(GAMES_DIR(), id);
-async function install(id) {
+/* downloads run one at a time from a queue; a paused one keeps its partial file and resumes with a Range request */
+const queue = []; let active = null;
+const MANIFESTS = () => path.join(DATA(), 'manifests');
+function enqueue(id) {
+  if ((active && active.id === id) || queue.includes(id)) return;
+  queue.push(id); push('queue', queue.slice()); pump();
+}
+async function pump() {
+  if (active || !queue.length) return;
+  const id = queue.shift(); push('queue', queue.slice());
+  active = { id, ctrl: new AbortController(), done: 0, total: 0 };
+  try { await install(id, active.ctrl.signal); }
+  catch (err) { if (active.paused) push('progress', { id, phase: 'paused', done: active.done, total: active.total }); else push('progress', { id, phase: 'error', error: err.message }); }
+  active = null; pump();
+}
+function pauseDownload(id) {
+  if (active && active.id === id) { active.paused = true; active.ctrl.abort(); return; }
+  const i = queue.indexOf(id); if (i >= 0) { queue.splice(i, 1); push('queue', queue.slice()); }
+}
+async function install(id, signal) {
   const g = gameOf(id); if (!g || !g.zip) throw new Error('This game has no download yet.');
-  const tmp = path.join(DATA(), `${id}.download.zip`);
-  push('progress', { id, phase: 'download', done: 0, total: g.size || 0 });
-  const r = await net.fetch(g.zip, g.zip.startsWith(ACCOUNT_API) ? { headers: { authorization: `Bearer ${readToken()}` } } : undefined);
+  const tmp = path.join(DATA(), `${id}.download.zip`), verFile = tmp + '.version';
+  let have = 0;
+  try { if (fs.readFileSync(verFile, 'utf8') === g.version) have = fs.statSync(tmp).size; } catch { /* nothing to resume */ }
+  if (!have) fs.rmSync(tmp, { force: true });
+  fs.writeFileSync(verFile, g.version || '');
+  const headers = g.zip.startsWith(ACCOUNT_API) ? { authorization: `Bearer ${readToken()}` } : {};
+  if (have) headers.range = `bytes=${have}-`;
+  push('progress', { id, phase: 'download', done: have, total: g.size || 0 });
+  const r = await net.fetch(g.zip, { headers, signal });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Download failed (${r.status}).`); }
-  const total = +r.headers.get('content-length') || g.size || 0, out = fs.createWriteStream(tmp), reader = r.body.getReader();
-  let done = 0, last = 0;
-  for (;;) {
-    const { value, done: end } = await reader.read(); if (end) break;
-    done += value.length; out.write(Buffer.from(value));
-    if (Date.now() - last > 120) { last = Date.now(); push('progress', { id, phase: 'download', done, total }); }
-  }
-  await new Promise(ok => out.end(ok));
+  const resumed = r.status === 206, start = resumed ? have : 0;
+  const total = start + (+r.headers.get('content-length') || 0) || g.size || 0, out = fs.createWriteStream(tmp, { flags: resumed ? 'a' : 'w' }), reader = r.body.getReader();
+  let done = start, last = 0; active.total = total; active.done = done;
+  try {
+    for (;;) {
+      const { value, done: end } = await reader.read(); if (end) break;
+      done += value.length; active.done = done; out.write(Buffer.from(value));
+      if (Date.now() - last > 120) { last = Date.now(); push('progress', { id, phase: 'download', done, total }); }
+    }
+  } finally { await new Promise(ok => out.end(ok)); }
   push('progress', { id, phase: 'install', done: total, total });
   const dir = installDir(id); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  new AdmZip(tmp).extractAllTo(dir, true); fs.rmSync(tmp, { force: true });
+  const zip = new AdmZip(tmp); zip.extractAllTo(dir, true);
+  const files = {}; for (const e of zip.getEntries()) if (!e.isDirectory) files[e.entryName] = e.header.size;
+  fs.mkdirSync(MANIFESTS(), { recursive: true }); fs.writeFileSync(path.join(MANIFESTS(), `${id}.json`), JSON.stringify(files));
+  fs.rmSync(tmp, { force: true }); fs.rmSync(verFile, { force: true });
   Object.assign(entry(id), { installed: g.version, installedAt: Date.now() }); saveLib();
   push('progress', { id, phase: 'done' });
+}
+// checks an installed game's files against the list saved when it was installed
+function verify(id) {
+  let files; try { files = JSON.parse(fs.readFileSync(path.join(MANIFESTS(), `${id}.json`), 'utf8')); } catch { return { error: 'This game was installed before file checks existed. Reinstall it once to enable them.' }; }
+  let bad = 0; const dir = installDir(id);
+  for (const [f, size] of Object.entries(files)) { try { if (fs.statSync(path.join(dir, f)).size !== size) bad++; } catch { bad++; } }
+  return { checked: Object.keys(files).length, bad };
 }
 function uninstall(id) { fs.rmSync(installDir(id), { recursive: true, force: true }); entry(id).installed = null; saveLib(); }
 
@@ -103,7 +144,7 @@ async function launch(id, mode) {
   const cloud = await fetchCloudSave(id); if (cloud) { pendingSave.set(id, cloud.data); e.syncedAt = cloud.at; push('cloud', { id, restored: true }); }
   const w = new BrowserWindow({
     width: 1280, height: 800, minWidth: 380, minHeight: 520, title: g.name, backgroundColor: g.bg || '#000000', autoHideMenuBar: true, show: false,
-    icon: path.join(__dirname, 'ui', g.icon || 'icon.png'),
+    icon: path.join(__dirname, 'ui', g.icon && !/^https?:/.test(g.icon) ? g.icon : 'icon.png'),
     webPreferences: { contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload-game.js'), additionalArguments: [`--db10-game=${id}`, `--db10-mods=${JSON.stringify(g.mods ? { key: g.mods.storageKey, ids: e.mods || [] } : null)}`] },
   });
   const state = e.window; if (state) { w.setBounds(state); if (state.maximized) w.maximize(); if (state.fullscreen) w.setFullScreen(true); }
@@ -263,7 +304,14 @@ ipcMain.handle('openShots', () => { fs.mkdirSync(SHOTS(), { recursive: true }); 
 ipcMain.handle('apiGet', (_e, params) => apiGet(params));
 ipcMain.handle('catalog', () => loadCatalog());
 ipcMain.handle('library', () => lib);
-ipcMain.handle('install', async (_e, id) => { try { await install(id); return { ok: true }; } catch (err) { push('progress', { id, phase: 'error', error: err.message }); return { error: err.message }; } });
+ipcMain.handle('install', (_e, id) => { enqueue(id); return { ok: true, queued: queue.includes(id) }; });
+ipcMain.handle('pauseDownload', (_e, id) => pauseDownload(id));
+ipcMain.handle('verify', (_e, id) => verify(id));
+// a player's game submission: the renderer reads the zip, main uploads it in parts with the account's token
+ipcMain.handle('uploadPart', async (_e, q, buf) => {
+  const r = await net.fetch(`${ACCOUNT_API}?${new URLSearchParams(q)}`, { method: 'POST', headers: { authorization: `Bearer ${readToken()}`, 'content-type': 'application/octet-stream' }, body: Buffer.from(buf) });
+  return r.json().catch(() => ({ error: 'The upload failed.' }));
+});
 ipcMain.handle('uninstall', (_e, id) => { uninstall(id); return lib; });
 ipcMain.handle('launch', (_e, id, mode) => { launch(id, mode); if (lib.settings.closeToLibrary && mainWin) mainWin.minimize(); });
 ipcMain.handle('setMods', (_e, id, ids) => { entry(id).mods = ids; saveLib(); return lib; });

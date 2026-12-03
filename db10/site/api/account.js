@@ -18,6 +18,10 @@
     Games:    POST { op: 'score', game, board, score } · { op: 'achieve', game, ids } · GET ?op=board&game=&board=
     Shop:     POST { op: 'buy', game } → { url, session } (Stripe Checkout) · { op: 'verify', session } → { paid, me }
               GET ?op=download&game= streams a released build (paid games: owners only) · ?op=releases
+    Social:   GET ?op=activity (friends' and your news) · ?op=event (this week's challenge)
+    Creators: POST { op: 'submit', name, tagline, description, genre, cover } → { game } then upload its build with ?op=upload&game=<id>
+              GET ?op=extra (community games: live ones, plus your own and, for admins, every pending one) · ?op=cover&id=
+              POST { op: 'review', id, approve } (admins)
     Admins (names in DB10_ADMINS): POST { op: 'mod', action: hide|unhide|delete|ban|unban|gift|unrelease, id?, name?, game? }
               POST ?op=upload&game=&version=&part=&total=&size= (raw bytes, ≤4 MB a part) releases a game build
   One private Vercel Blob file per account (db10/users/<name>.json), written with ETag checks.
@@ -127,6 +131,27 @@ async function catalogOf(request) {
   const { v: rel } = await readJson(RELEASES);
   return catCache.games.map(g => (rel && rel[g.id] ? { ...g, comingSoon: false, version: rel[g.id].version, size: rel[g.id].size } : g));
 }
+// news for the friends feed: one shared log of the latest events
+const ACT = 'db10/activity.json';
+async function logEvent(ev) { try { await editJson(ACT, l => { l.push({ ...ev, at: Date.now() }); l.splice(0, Math.max(0, l.length - 400)); }); } catch { /* news is a bonus */ } }
+// weekly challenges: one a week, in turn (weeks start on Monday 00:00 UTC)
+const CHALLENGES = [
+  { game: 'rarefied', board: 'best', goal: 5000, icon: '🏔️', text: 'Climb 5 km in one run of Rarefied' },
+  { game: 'moonhop', board: 'best', goal: 1500, icon: '🌙', text: 'Score 1,500 points in Moonhop' },
+  { game: 'road-dodger', board: 'best', goal: 800, icon: '🚗', text: 'Score 800 in Road Dodger 3D' },
+  { game: 'moonhop', board: 'best', goal: 3000, icon: '🚀', text: 'Score 3,000 points in Moonhop' },
+  { game: 'rarefied', board: 'best', goal: 15000, icon: '🛰️', text: 'Climb 15 km in one run of Rarefied' },
+  { game: 'road-dodger', board: 'best', goal: 1500, icon: '🏁', text: 'Score 1,500 in Road Dodger 3D' },
+];
+const WEEK_MS = 7 * 864e5, WEEK0 = Date.UTC(2026, 0, 5); // a Monday
+const weekNow = () => Math.floor((Date.now() - WEEK0) / WEEK_MS);
+const challengeOf = w => ({ week: w, ends: WEEK0 + (w + 1) * WEEK_MS, ...CHALLENGES[((w % CHALLENGES.length) + CHALLENGES.length) % CHALLENGES.length] });
+// games made by players: submitted, reviewed by an admin, then in the store for everyone
+const CGAMES = 'db10/community-games.json', CID = /^c-[a-z0-9-]{2,40}$/;
+const cgameView = (c, origin) => ({ id: c.id, name: c.name, tagline: c.tagline, description: c.description, genre: c.genre, creator: c.creator, status: c.status, community: true,
+  features: [`Made by ${c.creator}, a DB10 player`, c.tagline].filter(Boolean), news: [{ date: new Date(c.liveAt || c.at).toISOString().slice(0, 10), text: c.status === 'live' ? 'Added to DB10.' : 'Waiting for review.' }],
+  version: c.version || '', size: c.size || 0, zip: c.version ? `${origin}/api/account?op=download&game=${c.id}` : '', url: '', price: 'Free',
+  image: `${origin}/api/account?op=cover&id=${c.id}&v=${c.coverAt || 0}`, icon: `${origin}/api/account?op=cover&id=${c.id}&v=${c.coverAt || 0}`, comingSoon: !c.version });
 async function deleteAccount(u) {
   const n = u.name, k = key(n), gone = [];
   for (const o of new Set([...u.friends, ...u.incoming, ...u.outgoing])) await update(o, x => { x.friends = without(x.friends, n); x.incoming = without(x.incoming, n); x.outgoing = without(x.outgoing, n); }).catch(() => {});
@@ -135,12 +160,13 @@ async function deleteAccount(u) {
     await editJson(p, l => { const before = l.length; for (let i = l.length - 1; i >= 0; i--) if (key(l[i].name) === k) l.splice(i, 1); return l.length !== before; }).catch(() => {});
   }
   await editJson(AVATARS, a => { if (!(k in a)) return false; delete a[k]; }, () => ({}));
+  await editJson(ACT, l => { const n0 = l.length; for (let i = l.length - 1; i >= 0; i--) if (key(l[i].name) === k || key(l[i].other) === k) l.splice(i, 1); return l.length !== n0; }).catch(() => {});
   const chats = (await listPaths('db10/chat/')).filter(p => p.split('/').pop().replace('.json', '').split('__').includes(k));
   await removeBlobs([...gone, ...chats, ...await listPaths(`db10/saves/${k}/`), `db10/avatars/${k}`, `db10/users/${k}.json`]);
   if (!HAS_BLOB) memory.delete(k);
 }
 const reviewView = list => ({ up: list.filter(r => r.up).length, down: list.filter(r => !r.up).length, list: list.slice().sort((a, b) => b.at - a.at).slice(0, 30) });
-const pub = u => ({ name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing, bio: u.bio || '', avatar: u.avatar || 0, owned: u.owned || [], unread: u.unread || {}, ach: u.ach || {}, admin: isAdmin(u.name) });
+const pub = u => ({ events: u.events || [], name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing, bio: u.bio || '', avatar: u.avatar || 0, owned: u.owned || [], unread: u.unread || {}, ach: u.ach || {}, admin: isAdmin(u.name) });
 const without = (list, n) => list.filter(x => key(x) !== key(n));
 const has = (list, n) => list.some(x => key(x) === key(n));
 
@@ -168,6 +194,23 @@ export async function GET(request) {
     if (op === 'img') { const id = q.get('id') || ''; return POST_ID.test(id) ? image(await readBin(imgPath(id)), 'public, max-age=31536000, immutable') : json({ error: 'Not found.' }, 404); }
     if (op === 'avatar') { const n = q.get('name') || ''; return NAME.test(n) ? image(await readBin(`db10/avatars/${key(n)}`), 'public, max-age=86400') : json({ error: 'Not found.' }, 404); }
     if (op === 'avatars') return json({ avatars: (await readJson(AVATARS)).v || {} });
+    if (op === 'cover') { const id = q.get('id') || ''; return CID.test(id) ? image(await readBin(`db10/cgames/${id}/cover`), 'public, max-age=86400') : json({ error: 'Not found.' }, 404); }
+    if (op === 'event') {
+      const c = challengeOf(weekNow()), done = (await readJson(`db10/events/${c.week}.json`)).v || [];
+      const me = await whoAmI(request).catch(() => null);
+      return json({ ...c, done: done.length, names: done.slice(0, 30), me: !!me && done.some(n => key(n) === key(me.user.name)) });
+    }
+    if (op === 'extra') {
+      const me = await whoAmI(request).catch(() => null), origin = new URL(request.url).origin;
+      const l = ((await readJson(CGAMES)).v || []).filter(c => c.status === 'live' || (me && (isAdmin(me.user.name) || key(c.creator) === key(me.user.name)) && c.status === 'pending'));
+      return json({ games: l.map(c => cgameView(c, origin)) });
+    }
+    if (op === 'activity') {
+      const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401);
+      const mine = new Set([...me.user.friends, me.user.name].map(key));
+      const l = ((await readJson(ACT)).v || []).filter(e => mine.has(key(e.name)) || e.type === 'newgame' || (e.passed || []).some(n => key(n) === key(me.user.name)));
+      return json({ events: l.slice(-60).reverse() });
+    }
     if (op === 'releases') return json({ releases: (await readJson(RELEASES)).v || {} });
     if (op === 'profile') {
       const n = q.get('name') || ''; const { user } = NAME.test(n) ? await store.read(n) : { user: null };
@@ -184,16 +227,30 @@ export async function GET(request) {
       return json({ msgs: ((await readJson(chatPath(me.user.name, w))).v || []).slice(-100) });
     }
     if (op === 'download') {
-      const g = (await catalogOf(request)).find(x => x.id === game), rel = ((await readJson(RELEASES)).v || {})[game];
+      let g = (await catalogOf(request)).find(x => x.id === game), rel = ((await readJson(RELEASES)).v || {})[game];
+      if (CID.test(game)) {
+        const c = ((await readJson(CGAMES)).v || []).find(x => x.id === game);
+        if (c && c.status !== 'live') { const me = await whoAmI(request); if (!me || !(isAdmin(me.user.name) || key(me.user.name) === key(c.creator))) return json({ error: 'That game is waiting for review.' }, 403); }
+        g = c; rel = c && c.version ? { version: c.version, parts: c.parts, size: c.size } : null;
+      }
       if (!g || !rel) return json({ error: 'That game has no download yet.' }, 404);
       if (g.paid) { const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in to download this game.' }, 401); if (!owns(me.user, g.id)) return json({ error: 'Buy the game first.' }, 403); }
+      // a paused download asks for the rest with "Range: bytes=N-"; skip the bytes it already has
+      const m = /^bytes=(\d+)-$/.exec(request.headers.get('range') || ''); let skip = m ? Math.min(+m[1], rel.size) : 0; const from = skip;
       let i = 0;
       const body = new ReadableStream({ async pull(c) {
-        if (i >= rel.parts) { c.close(); return; }
-        const b = await readBin(`db10/paid/${game}/${rel.version}/${i++}`); if (!b) { c.error(new Error('A part of the download is missing.')); return; }
-        c.enqueue(new Uint8Array(await new Response(b.stream).arrayBuffer()));
+        for (;;) {
+          if (i >= rel.parts) { c.close(); return; }
+          const b = await readBin(`db10/paid/${game}/${rel.version}/${i++}`); if (!b) { c.error(new Error('A part of the download is missing.')); return; }
+          let u = new Uint8Array(await new Response(b.stream).arrayBuffer());
+          if (skip >= u.length) { skip -= u.length; continue; }
+          if (skip) { u = u.subarray(skip); skip = 0; }
+          c.enqueue(u); return;
+        }
       } });
-      return new Response(body, { headers: { 'content-type': 'application/zip', 'content-length': String(rel.size), 'cache-control': 'no-store', ...CORS } });
+      const h = { 'content-type': 'application/zip', 'content-length': String(rel.size - from), 'accept-ranges': 'bytes', 'cache-control': 'no-store', ...CORS };
+      if (m) h['content-range'] = `bytes ${from}-${rel.size - 1}/${rel.size}`;
+      return new Response(body, { status: m ? 206 : 200, headers: h });
     }
   } catch { return json({ error: 'That is unavailable right now. Try again in a moment.' }, 503); }
   if (q.get('op') === 'feed') {
@@ -219,14 +276,20 @@ export async function POST(request) {
   const uq = new URL(request.url).searchParams;
   if (uq.get('op') === 'upload') { // an admin releases a game build, in parts of up to 4 MB
     try {
-      const me = await whoAmI(request); if (!me || !isAdmin(me.user.name)) return json({ error: 'Only admins can release games.' }, 403);
-      const game = uq.get('game') || '', version = uq.get('version') || '', part = +uq.get('part'), total = +uq.get('total'), size = +uq.get('size');
+      const me = await whoAmI(request), game = uq.get('game') || '';
+      let sub = null;
+      if (me && CID.test(game)) { sub = ((await readJson(CGAMES)).v || []).find(x => x.id === game); if (!sub || (!isAdmin(me.user.name) && key(sub.creator) !== key(me.user.name))) return json({ error: 'That submission is not yours.' }, 403); }
+      else if (!me || !isAdmin(me.user.name)) return json({ error: 'Only admins can release games.' }, 403);
+      if (me.user.banned) return json({ error: 'This account has been banned.' }, 403);
+      const version = uq.get('version') || '', part = +uq.get('part'), total = +uq.get('total'), size = +uq.get('size');
+      if (sub && size > 150_000_000) return json({ error: 'Games can be up to 150 MB.' }, 413);
       if (!GAME.test(game) || !/^[\w.-]{1,30}$/.test(version) || !(total >= 1 && total <= 300) || !(part >= 0 && part < total) || !Number.isInteger(part)) return json({ error: 'Bad upload.' }, 400);
       const buf = Buffer.from(await request.arrayBuffer()); if (!buf.length || buf.length > 4_200_000) return json({ error: 'Bad upload part.' }, 400);
       await writeBin(`db10/paid/${game}/${version}/${part}`, buf, 'application/octet-stream');
       if (part < total - 1) return json({ ok: true });
       for (let i = 0; i < total; i++) if (!(await listPaths(`db10/paid/${game}/${version}/${i}`)).length) return json({ error: `Part ${i + 1} is missing. Upload again.` }, 400);
-      await editJson(RELEASES, r => { r[game] = { version, parts: total, size, at: Date.now() }; }, () => ({}));
+      if (sub) await editJson(CGAMES, l => { const c = l.find(x => x.id === game); if (!c) return false; Object.assign(c, { version, parts: total, size, upAt: Date.now() }); if (!isAdmin(me.user.name)) c.status = 'pending'; });
+      else await editJson(RELEASES, r => { r[game] = { version, parts: total, size, at: Date.now() }; }, () => ({}));
       await removeBlobs((await listPaths(`db10/paid/${game}/`)).filter(p => !p.startsWith(`db10/paid/${game}/${version}/`)));
       return json({ ok: true, released: version });
     } catch { return json({ error: 'The upload failed. Try again.' }, 503); }
@@ -290,16 +353,28 @@ export async function POST(request) {
         const valid = new Set((g.achievements || []).map(a => a.id)), ids = [].concat(b.ids || []).map(String).filter(i => valid.has(i));
         let added = [];
         const u = await update(myName, x => { x.ach = x.ach || {}; const have = new Set(x.ach[g.id] || []); added = ids.filter(i => !have.has(i)); if (!added.length) return false; x.ach[g.id] = [...have, ...added]; });
+        if (added.length) await logEvent({ type: 'achieve', name: myName, game: g.id, ids: added });
         return json({ added, me: pub(u) });
       }
       const bd = (g.boards || []).find(x => x.id === b.board), score = Number(b.score);
       if (!bd || !Number.isFinite(score)) return json({ error: 'Unknown board.' }, 400);
-      const low = bd.order === 'asc';
+      const low = bd.order === 'asc'; let passed = [], old = null;
       const improved = await editJson(`db10/boards/${g.id}/${bd.id}.json`, l => {
         const i = l.findIndex(r => key(r.name) === key(myName)); if (i >= 0 && !(low ? score < l[i].score : score > l[i].score)) return false;
+        old = i >= 0 ? l[i].score : null;
+        passed = l.filter(r => key(r.name) !== key(myName) && (old === null || (low ? r.score < old : r.score > old)) && (low ? r.score > score : r.score < score)).map(r => r.name).slice(0, 10);
         if (i >= 0) l.splice(i, 1); l.push({ name: myName, score, at: Date.now() }); l.sort((x, y) => (low ? x.score - y.score : y.score - x.score)); l.length = Math.min(l.length, 200); return true;
       });
-      return json({ improved: improved !== false });
+      let challenge = false;
+      if (improved !== false) {
+        await logEvent({ type: 'score', name: myName, game: g.id, board: bd.id, score, passed });
+        const c = challengeOf(weekNow());
+        if (c.game === g.id && c.board === bd.id && (low ? score <= c.goal : score >= c.goal)) {
+          const fresh = await editJson(`db10/events/${c.week}.json`, l => { if (l.some(n => key(n) === key(myName))) return false; l.push(myName); return true; });
+          if (fresh !== false) { challenge = true; await update(myName, x => { x.events = [...new Set([...(x.events || []), c.week])]; }); await logEvent({ type: 'event', name: myName, game: g.id, text: c.text }); }
+        }
+      }
+      return json({ improved: improved !== false, challenge });
     }
     if (b.op === 'buy' || b.op === 'verify') {
       const sk = process.env.STRIPE_SECRET_KEY; if (!sk) return json({ error: "Buying games isn't switched on yet." }, 503);
@@ -320,6 +395,25 @@ export async function POST(request) {
       if (s.payment_status !== 'paid') return json({ paid: false });
       const u = await update(myName, x => { x.owned = x.owned || []; if (x.owned.includes(s.metadata.game)) return false; x.owned.push(s.metadata.game); });
       return json({ paid: true, me: pub(u) });
+    }
+    if (b.op === 'submit') {
+      const name = clean(String(b.name || '').trim().slice(0, 40)), tagline = clean(String(b.tagline || '').trim().slice(0, 100)), description = clean(String(b.description || '').trim().slice(0, 1500)), genre = String(b.genre || 'Action').slice(0, 30);
+      if (name.length < 2) return json({ error: 'Give your game a name.' }, 400);
+      const cover = imageData(b.cover, 1_600_000); if (!cover) return json({ error: 'Add a cover picture (JPEG, PNG or WebP, up to 1 MB).' }, 400);
+      const list = (await readJson(CGAMES)).v || [];
+      if (list.filter(c => key(c.creator) === key(myName) && c.status === 'pending').length >= 3 && !isAdmin(myName)) return json({ error: 'You have 3 games waiting for review already.' }, 429);
+      const id = `c-${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'game'}-${crypto.randomBytes(2).toString('hex')}`;
+      await writeBin(`db10/cgames/${id}/cover`, cover.buf, cover.type);
+      await editJson(CGAMES, l => { l.push({ id, name, tagline, description, genre, creator: myName, status: 'pending', at: Date.now(), coverAt: Date.now() }); });
+      return json({ game: id });
+    }
+    if (b.op === 'approve') {
+      if (!isAdmin(myName)) return json({ error: 'Only admins can do that.' }, 403);
+      let c = null;
+      await editJson(CGAMES, l => { c = l.find(x => x.id === b.id); if (!c) return false; c.status = b.approve ? 'live' : 'rejected'; if (b.approve) c.liveAt = Date.now(); });
+      if (!c) return json({ error: 'Unknown game.' }, 404);
+      if (b.approve) await logEvent({ type: 'newgame', name: c.creator, game: c.id, title: c.name });
+      return json({ ok: true, status: c.status });
     }
     if (b.op === 'mod') {
       if (!isAdmin(myName)) return json({ error: 'Only admins can do that.' }, 403);
@@ -374,6 +468,7 @@ export async function POST(request) {
       if (m) await writeBin(imgPath(id), Buffer.from(m[2], 'base64'), m[1]);
       const post = { id, name: myName, game, text, img: !!m, w: Math.round(+b.w || 0) || null, h: Math.round(+b.h || 0) || null, at: Date.now(), likes: [] };
       await editFeed(list => { list.push(post); });
+      await logEvent({ type: 'post', name: myName, game, id });
       return json({ post: postView(post, myName) });
     }
     if (b.op === 'report') {
@@ -409,6 +504,7 @@ export async function POST(request) {
     if (b.op === 'accept') {
       if (!has(me.user.incoming, theirName)) return json({ error: `${theirName} hasn't sent you a request.` }, 400);
       mine = await update(myName, u => { u.incoming = without(u.incoming, theirName); u.outgoing = without(u.outgoing, theirName); if (!has(u.friends, theirName)) u.friends.push(theirName); });
+      await logEvent({ type: 'friend', name: myName, other: theirName });
       await update(theirName, u => { u.outgoing = without(u.outgoing, myName); u.incoming = without(u.incoming, myName); if (!has(u.friends, myName)) u.friends.push(myName); });
       return json({ me: pub(mine) });
     }
