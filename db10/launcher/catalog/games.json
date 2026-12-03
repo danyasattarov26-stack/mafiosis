@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.1",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.1.exe",
+    "version": "1.4.2",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.2.exe",
     "notes": [
+      "Games work like Steam now: press Get to add a game to your library, Install it, then Play it offline or online. Your library follows your account to other PCs.",
       "A new look for the DB10 icon, and \"Join\" on a friend who's in an online match: jump straight into their game. Plus a new game, Longshot: a 1v1 sniper duel.",
       "Weekly challenges with a badge, a friend activity feed (and a heads-up when someone beats your score), downloads you can pause, resume and queue, Verify files, and community games: submit your own game and once an admin approves it, everyone can play it. Plus a new game, Moonhop, and leaderboards for Road Dodger.",
       "Profile pictures, bios and account settings; chat with friends; leaderboards and achievements; wishlist; paid games; themes and a big-screen mode for TVs and controllers; reporting and moderation in Community.",
@@ -12,7 +13,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.1-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.2-mac-arm64.tar.xz"
   },
   "games": [
     {

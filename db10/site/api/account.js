@@ -376,6 +376,14 @@ export async function POST(request) {
       }
       return json({ improved: improved !== false, challenge });
     }
+    if (b.op === 'get') { // add a game to the player's library (free games; a paid one needs buying first)
+      let g = (await catalogOf(request)).find(x => x.id === b.game);
+      if (!g && CID.test(String(b.game || ''))) g = ((await readJson(CGAMES)).v || []).find(x => x.id === b.game && x.status === 'live');
+      if (!g || g.comingSoon) return json({ error: "That game isn't available." }, 400);
+      if (g.paid && !owns(me.user, g.id)) return json({ error: 'Buy the game first.' }, 403);
+      const u = await update(myName, x => { x.owned = x.owned || []; if (x.owned.includes(g.id)) return false; x.owned.push(g.id); });
+      return json({ me: pub(u || me.user) });
+    }
     if (b.op === 'buy' || b.op === 'verify') {
       const sk = process.env.STRIPE_SECRET_KEY; if (!sk) return json({ error: "Buying games isn't switched on yet." }, 503);
       const stripe = (p, body) => fetch(`https://api.stripe.com/v1/${p}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${sk}`, ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) }, body });

@@ -15,6 +15,18 @@ let avatars = {}, buying = null, queued = [], paused = {}; // paused = { id: per
 // a player's picture (or their initial), clickable to open their profile
 const AV = (name, cls = '', style = '') => { const n = String(name || '?'), v = avatars[n.toLowerCase()]; return `<span class="avatar ${cls}" style="${style}" data-profile="${esc(n)}">${v ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}" alt="">` : esc(n[0].toUpperCase())}</span>`; };
 const ownsGame = g => !g.paid || (me && (me.admin || (me.owned || []).includes(g.id)));
+// in your library: you pressed Get (or bought it); like Steam, Get → Install → Play
+const gotGame = g => { const e = entry(g.id); return !!(e.got || e.installed || (me && (me.owned || []).includes(g.id))); };
+async function getGame(g) {
+  lib = await api.setGot(g.id, true);
+  if (me) { const r = await api.account('get', { game: g.id }).catch(() => null); if (r && r.me) { me = r.me; renderMe(); } }
+  toast(`${g.name} is in your library. Install it to play.`); refresh(); if (document.querySelector('#library.on')) renderLibrary();
+}
+function playOrInstall(g) {
+  if (!gotGame(g)) return openStorePage(g.id);
+  if (entry(g.id).installed) return api.launch(g.id, 'offline');
+  if (!dl) { api.install(g.id); toast(`Installing ${g.name}…`); } else toast(`${g.name} will install after the current download.`);
+}
 const wishlist = () => { try { return JSON.parse(localStorage.getItem('db10-wishlist') || '[]'); } catch { return []; } };
 const setWishlist = l => { try { localStorage.setItem('db10-wishlist', JSON.stringify(l)); } catch { /* fine */ } };
 const unreadTotal = () => (me ? Object.values(me.unread || {}).reduce((t, n) => t + n, 0) : 0);
@@ -101,13 +113,14 @@ function renderStore() {
 }
 function actionButtons(g, big = true) {
   if (g.comingSoon) return `<button class="btn install" disabled>Coming soon</button><button class="btn dark" data-act="wish">${wishlist().includes(g.id) ? '♥ On your wishlist' : '♡ Add to wishlist'}</button>`;
-  const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = g.url && ownsGame(g) ? '<button class="btn dark" data-act="online">Play online</button>' : '';
+  const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = g.url && e.installed ? '<button class="btn dark" data-act="online">🌐 Play online</button>' : '';
   if (busy) return `<button class="btn install" disabled>${dl.phase === 'install' ? 'Installing…' : `Downloading ${dl.total ? Math.round(dl.done / dl.total * 100) : 0}%`}</button>${dl.phase === 'install' ? '' : '<button class="btn dark" data-act="pause">❚❚ Pause</button>'}`;
   if (queued.includes(g.id)) return '<button class="btn install" disabled>Queued</button><button class="btn dark" data-act="pause">Cancel</button>';
   if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
   if (!ownsGame(g)) return buying && buying.id === g.id ? '<button class="btn install" disabled>Waiting for payment…</button><button class="btn dark" data-act="buy">Open checkout again</button>' : `<button class="btn install" data-act="buy">Buy · ${esc(g.price)}</button>`;
-  if (!e.installed) return `<button class="btn install" data-act="install">${paused[g.id] != null ? `▶ Resume download (${paused[g.id]}%)` : 'Install'}</button>${online}`;
-  return `<button class="btn play" data-act="play">▶ Play</button>${needsUpdate ? '<button class="btn install" data-act="install" style="font-size:15px;padding:9px 18px">Update</button>' : ''}${online}`;
+  if (!gotGame(g)) return `<button class="btn install" data-act="get">＋ Get${g.paid ? '' : ' · Free'}</button>`;
+  if (!e.installed) return `<button class="btn install" data-act="install">${paused[g.id] != null ? `▶ Resume download (${paused[g.id]}%)` : '⬇ Install'}</button>`;
+  return `<button class="btn play" data-act="play">▶ Play${g.url ? ' offline' : ''}</button>${needsUpdate ? '<button class="btn install" data-act="install" style="font-size:15px;padding:9px 18px">Update</button>' : ''}${online}`;
 }
 function wireActions(root, g) {
   root.querySelectorAll('[data-act]').forEach(b => {
@@ -121,6 +134,7 @@ function wireActions(root, g) {
       if (a === 'play') api.launch(g.id, 'offline');
       if (a === 'wish') { const l = wishlist(), i = l.indexOf(g.id); if (i >= 0) l.splice(i, 1); else l.push(g.id); setWishlist(l); toast(i >= 0 ? `Removed ${g.name} from your wishlist` : `♥ ${g.name} is on your wishlist. We'll tell you the moment it's out.`); refresh(); renderStore(); }
       if (a === 'buy') buyGame(g);
+      if (a === 'get') getGame(g);
       if (a === 'release-folder' || a === 'release-zip') { const r = await api.release(g.id, a === 'release-zip' ? 'zip' : 'folder'); if (r && r.error) toast(r.error); }
       if (a === 'gift') giftDialog(null, g.id);
       if (a === 'unrelease' && confirm(`Take the ${g.name} build down? Players can't download it until you upload one again.`)) { const x = await api.account('mod', { action: 'unrelease', game: g.id }); toast(x.error || `${g.name} build taken down`); catalog = await api.reloadCatalog(); renderStore(); openStorePage(g.id); }
@@ -164,7 +178,7 @@ async function loadReviews(g, data) {
 /* ----- library ----- */
 function renderLibrary() {
   const q = $('lib-search').value.trim().toLowerCase(), list = $('lib-list'); list.innerHTML = '';
-  const games = catalog.games.filter(g => !g.comingSoon && (!q || g.name.toLowerCase().includes(q))).sort((a, b) => (entry(b.id).installed ? 1 : 0) - (entry(a.id).installed ? 1 : 0) || a.name.localeCompare(b.name));
+  const games = catalog.games.filter(g => !g.comingSoon && (api.web || gotGame(g)) && (!q || g.name.toLowerCase().includes(q))).sort((a, b) => (entry(b.id).installed ? 1 : 0) - (entry(a.id).installed ? 1 : 0) || a.name.localeCompare(b.name));
   $('lib-count').textContent = `(${games.length})`;
   $('lib-home').classList.toggle('on', !selected);
   for (const g of games) {
@@ -172,7 +186,7 @@ function renderLibrary() {
     li.innerHTML = `<img alt=""><span>${esc(g.name)}</span>${playing && playing.id === g.id ? '<span class="run">Running</span>' : ''}`;
     fallbackImg(li.querySelector('img'), g.icon);
     li.onclick = () => { selected = g.id; renderLibrary(); };
-    li.ondblclick = () => api.launch(g.id, entry(g.id).installed ? 'offline' : 'online');
+    li.ondblclick = () => playOrInstall(g);
     list.append(li);
   }
   renderGame();
@@ -181,11 +195,11 @@ $('lib-search').oninput = renderLibrary;
 let subtab = 'news';
 $('lib-home').onclick = () => { selected = null; renderLibrary(); };
 function renderHome() {
-  const v = $('game-view'), all = catalog.games.filter(g => !g.comingSoon);
+  const v = $('game-view'), all = catalog.games.filter(g => !g.comingSoon && (api.web || gotGame(g)));
   const recent = all.filter(g => entry(g.id).lastPlayed).sort((a, b) => entry(b.id).lastPlayed - entry(a.id).lastPlayed).slice(0, 8);
   const tile = g => `<div class="tile" data-id="${g.id}"><div class="shot" data-img="${esc(g.image)}"></div><div class="t">${esc(g.name)}<small>${entry(g.id).lastPlayed ? ago(entry(g.id).lastPlayed) + ' · ' + hours(entry(g.id).playSeconds || 0) : entry(g.id).installed ? 'Installed' : 'Not installed'}</small></div></div>`;
-  v.innerHTML = `<div class="home"><h3>RECENTLY PLAYED</h3>${recent.length ? `<div class="row">${recent.map(tile).join('')}</div>` : '<p class="muted">Nothing yet. Pick a game and press Play!</p>'}<h3>ALL GAMES (${all.length})</h3><div class="row" style="flex-wrap:wrap">${all.map(tile).join('')}</div></div>`;
-  v.querySelectorAll('.tile').forEach(t => { bgImg(t.querySelector('.shot'), t.querySelector('.shot').dataset.img); t.onclick = () => { selected = t.dataset.id; renderLibrary(); }; t.ondblclick = () => api.launch(t.dataset.id, entry(t.dataset.id).installed ? 'offline' : 'online'); });
+  v.innerHTML = `<div class="home"><h3>RECENTLY PLAYED</h3>${recent.length ? `<div class="row">${recent.map(tile).join('')}</div>` : '<p class="muted">Nothing yet. Pick a game and press Play!</p>'}<h3>YOUR GAMES (${all.length})</h3>${all.length ? `<div class="row" style="flex-wrap:wrap">${all.map(tile).join('')}</div>` : '<p class="muted">Your library is empty. Find a game in the STORE and press Get.</p>'}</div>`;
+  v.querySelectorAll('.tile').forEach(t => { bgImg(t.querySelector('.shot'), t.querySelector('.shot').dataset.img); t.onclick = () => { selected = t.dataset.id; renderLibrary(); }; t.ondblclick = () => playOrInstall(catalog.games.find(g => g.id === t.dataset.id)); });
 }
 function renderGame() {
   const g = catalog.games.find(x => x.id === selected), v = $('game-view'); if (!g) { renderHome(); return; }
@@ -305,7 +319,7 @@ function subscribeInvites() {
   inviteSub = pool.subscribeMany(RELAYS, [{ kinds: [KIND], '#t': ['db10i-' + me.name.toLowerCase(), 'db10m-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 60 }], {
     onevent(ev) { try { const d = JSON.parse(ev.content); if (d.msg) { chatPing(String(d.from || '')); return; } const g = catalog.games.find(x => x.id === d.g); if (!d.invite || !g || !me.friends.some(f => f.toLowerCase() === String(d.from).toLowerCase())) return;
       const join = document.createElement('button'); join.className = 'btn play'; join.style.fontSize = '14px'; join.style.padding = '6px 16px'; join.textContent = '▶ Join';
-      join.onclick = () => { $('toast').hidden = true; if (d.r && g.url) api.launch(g.id, 'online', String(d.r)); else api.launch(g.id, entry(g.id).installed ? 'offline' : 'online'); };
+      join.onclick = () => { $('toast').hidden = true; if (!entry(g.id).installed) { toast(`Install ${g.name} first, then join ${d.from}.`); tab('store'); openStorePage(g.id); return; } if (d.r && g.url) api.launch(g.id, 'online', String(d.r)); else api.launch(g.id, 'offline'); };
       const wrap = document.createElement('div'); wrap.className = 'invite-toast'; wrap.append(join); toast(`${d.from} invites you to play ${g.name}`, wrap, 30000); } catch { /* bad invite */ } },
   });
 }
@@ -390,6 +404,7 @@ async function renderChallenge() {
 function joinFriend(name) {
   const p = presence.get(name.toLowerCase()), g = p && catalog.games.find(x => x.id === p.game);
   if (!g || !p.room) return toast(`${name} isn't in a match right now.`);
+  if (!entry(g.id).installed) { toast(`Install ${g.name} first, then join ${name}.`); tab('store'); return openStorePage(g.id); }
   toast(`Joining ${name} in ${g.name}…`); api.launch(g.id, 'online', p.room);
 }
 function actText(e) {
@@ -519,7 +534,7 @@ function chatPing(from) {
 
 /* ----- big-screen mode (TV + controller) ----- */
 let bigI = 0, bigOn = false, padPrev = {}, padAt = 0;
-function bigGames() { return catalog.games.filter(g => !g.comingSoon && ownsGame(g)).sort((a, b) => (entry(b.id).lastPlayed || 0) - (entry(a.id).lastPlayed || 0)); }
+function bigGames() { return catalog.games.filter(g => !g.comingSoon && ownsGame(g) && gotGame(g)).sort((a, b) => (entry(b.id).lastPlayed || 0) - (entry(a.id).lastPlayed || 0)); }
 function openBig() {
   let b = $('big'); if (!b) { b = document.createElement('div'); b.id = 'big'; document.body.append(b); }
   bigOn = true; b.hidden = false; api.fullscreen(true); bigI = 0; renderBig(); requestAnimationFrame(pollPad);
@@ -528,7 +543,7 @@ function closeBig() { bigOn = false; const b = $('big'); if (b) b.hidden = true;
 function renderBig() {
   const b = $('big'), list = bigGames(); if (!list.length) return; bigI = (bigI + list.length) % list.length; const g = list[bigI], e = entry(g.id);
   b.innerHTML = `<div class="big-bg" style="background-image:url('${esc(g.image)}')"></div><div class="big-top"><img src="img/db10-icon.png" alt=""><b>DB10</b><span class="spacer"></span><span>${me ? esc(me.name) : ''}</span><span id="big-clock">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><button class="btn dark small" id="big-x">Exit ✕</button></div>
-    <div class="big-info"><h1>${esc(g.name)}</h1><p>${esc(g.tagline)}</p><div class="muted">${e.installed ? 'Installed' : g.url ? 'Plays online' : 'Not installed'} · ${hours(e.playSeconds || 0)} played</div><button class="btn play" id="big-play">▶ ${e.installed || g.url ? 'Play' : 'Install'}</button></div>
+    <div class="big-info"><h1>${esc(g.name)}</h1><p>${esc(g.tagline)}</p><div class="muted">${e.installed ? 'Installed' : 'Not installed'} · ${hours(e.playSeconds || 0)} played</div><button class="btn play" id="big-play">${e.installed ? '▶ Play' : '⬇ Install'}</button></div>
     <div class="big-row">${list.map((x, i) => `<div class="big-tile ${i === bigI ? 'on' : ''}" data-i="${i}" style="background-image:url('${esc(x.image)}')"><span>${esc(x.name)}</span></div>`).join('')}</div>
     <div class="big-help">← → Move · Enter / Ⓐ Play · Esc / Ⓑ Exit</div>`;
   b.querySelectorAll('.big-tile').forEach(t => { t.onclick = () => { if (+t.dataset.i === bigI) bigPlay(); else { bigI = +t.dataset.i; renderBig(); } }; });
@@ -538,7 +553,7 @@ function renderBig() {
 }
 function bigPlay() {
   const g = bigGames()[bigI], e = entry(g.id);
-  if (e.installed) api.launch(g.id, 'offline'); else if (g.url) api.launch(g.id, 'online'); else if (!dl) { api.install(g.id); toast(`Installing ${g.name}…`); }
+  playOrInstall(g);
 }
 document.addEventListener('keydown', e => {
   if (!bigOn) return;

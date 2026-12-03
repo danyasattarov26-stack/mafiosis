@@ -143,6 +143,7 @@ async function launch(id, mode, room) {
   const g = gameOf(id); if (!g) return;
   if (room && !/^[A-Za-z0-9]{4,8}$/.test(room)) room = null;
   if (room && !g.url) return;
+  if (!entry(id).installed) return; // like Steam: a game plays once it's installed, offline or online
   if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); if (room) w.loadURL(roomUrl(g, room)); return; }
   const e = entry(id), offline = mode !== 'online' && !room && e.installed;
   const cloud = await fetchCloudSave(id); if (cloud) { pendingSave.set(id, cloud.data); e.syncedAt = cloud.at; push('cloud', { id, restored: true }); }
@@ -320,6 +321,7 @@ ipcMain.handle('uploadPart', async (_e, q, buf) => {
 });
 ipcMain.handle('uninstall', (_e, id) => { uninstall(id); return lib; });
 ipcMain.handle('launch', (_e, id, mode, room) => { launch(id, mode, room); if (lib.settings.closeToLibrary && mainWin) mainWin.minimize(); });
+ipcMain.handle('setGot', (_e, id, on) => { if (!gameOf(id)) return lib; entry(id).got = !!on; saveLib(); return lib; });
 ipcMain.handle('setMods', (_e, id, ids) => { entry(id).mods = ids; saveLib(); return lib; });
 ipcMain.handle('openFolder', (_e, id) => shell.openPath(installDir(id)));
 ipcMain.handle('openExternal', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
