@@ -18,7 +18,7 @@
     Games:    POST { op: 'score', game, board, score } · { op: 'achieve', game, ids } · GET ?op=board&game=&board=
     Shop:     POST { op: 'buy', game } → { url, session } (Stripe Checkout) · { op: 'verify', session } → { paid, me }
               GET ?op=download&game= streams a released build (paid games: owners only) · ?op=releases
-    Admins (names in DB10_ADMINS): POST { op: 'mod', action: hide|unhide|delete|ban|unban|gift, id?, name?, game? }
+    Admins (names in DB10_ADMINS): POST { op: 'mod', action: hide|unhide|delete|ban|unban|gift|unrelease, id?, name?, game? }
               POST ?op=upload&game=&version=&part=&total=&size= (raw bytes, ≤4 MB a part) releases a game build
   One private Vercel Blob file per account (db10/users/<name>.json), written with ETag checks.
   Passwords are stored as scrypt hashes, sign-in tokens as SHA-256 hashes. Online status doesn't touch the
@@ -329,6 +329,11 @@ export async function POST(request) {
         const out = await editFeed(l => { const i = l.findIndex(p => p.id === b.id); if (i < 0) return { error: 'That post is gone.' }; const p = l[i];
           if (a === 'delete') { if (p.img) gone.push(imgPath(p.id)); l.splice(i, 1); } else { p.hidden = a === 'hide'; if (a === 'unhide') p.reports = []; } return { ok: true }; });
         await removeBlobs(gone); return json(out, out.error ? 400 : 200);
+      }
+      if (a === 'unrelease') { // take a released build down again (the game goes back to the catalog's state)
+        const game = String(b.game || ''); if (!GAME.test(game)) return json({ error: 'Unknown game.' }, 400);
+        await editJson(RELEASES, r => { if (!(game in r)) return false; delete r[game]; }, () => ({}));
+        await removeBlobs(await listPaths(`db10/paid/${game}/`)); return json({ ok: true });
       }
       if (a === 'ban' || a === 'unban' || a === 'gift') {
         if (!NAME.test(other)) return json({ error: 'Check the name.' }, 400);
