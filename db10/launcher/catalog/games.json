@@ -526,7 +526,7 @@
    "news": [
     {
      "date": "2026-12-03",
-     "text": "Moped Garage will cost €3.00. Wishlist it to hear the moment it is out."
+     "text": "Moped Garage will be free. Wishlist it to hear the moment it is out."
     },
     {
      "date": "2026-12-02",
@@ -539,10 +539,8 @@
    "size": 0,
    "icon": "img/moped-garage-icon.png",
    "image": "img/moped-garage.jpg",
-   "price": "€3.00",
-   "paid": true,
-   "priceCents": 300,
-   "currency": "eur"
+   "price": "Free",
+   "paid": false
   }
  ]
 }
