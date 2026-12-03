@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld('db10', {
   library: () => ipcRenderer.invoke('library'),
   install: id => ipcRenderer.invoke('install', id),
   uninstall: id => ipcRenderer.invoke('uninstall', id),
-  launch: (id, mode) => ipcRenderer.invoke('launch', id, mode),
+  launch: (id, mode, room) => ipcRenderer.invoke('launch', id, mode, room),
   setMods: (id, ids) => ipcRenderer.invoke('setMods', id, ids),
   openFolder: id => ipcRenderer.invoke('openFolder', id),
   openExternal: url => ipcRenderer.invoke('openExternal', url),

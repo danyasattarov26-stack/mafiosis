@@ -238,7 +238,8 @@ function renderMe() {
 function friendRow(name, extra = '') {
   const p = presence.get(name.toLowerCase()), live = p && Date.now() - p.at < 75000, game = live && p.game && catalog.games.find(g => g.id === p.game);
   const cls = live ? (game ? 'ingame' : 'online') : '';
-  return `<div class="friend ${cls}">${AV(name)}<div class="who"><b data-profile="${esc(name)}">${esc(name)}</b><small>${live ? (game ? 'Playing ' + esc(game.name) : 'Online') : 'Offline'}</small></div>${extra}</div>`;
+  const join = live && game && p.room && game.url ? `<button class="btn play" style="font-size:13px;padding:5px 12px" data-joinroom="${esc(name)}">⚔ Join</button>` : '';
+  return `<div class="friend ${cls}">${AV(name)}<div class="who"><b data-profile="${esc(name)}">${esc(name)}</b><small>${live ? (game ? (p.room ? 'In a ' + esc(game.name) + ' match' : 'Playing ' + esc(game.name)) : 'Online') : 'Offline'}</small></div>${join}${extra}</div>`;
 }
 function renderFriends() {
   const v = $('friends-view');
@@ -269,6 +270,7 @@ function renderFriends() {
   v.querySelectorAll('[data-dec]').forEach(b => { b.onclick = () => act('decline', b.dataset.dec); });
   v.querySelectorAll('[data-rem]').forEach(b => { b.onclick = () => act('remove', b.dataset.rem); });
   v.querySelectorAll('[data-chat]').forEach(b => { b.onclick = () => openChat(b.dataset.chat); });
+  v.querySelectorAll('[data-joinroom]').forEach(b => { b.onclick = () => joinFriend(b.dataset.joinroom); });
   v.querySelectorAll('[data-inv]').forEach(b => { b.onclick = () => {
     const sel = document.createElement('select'); sel.innerHTML = catalog.games.filter(g => !g.comingSoon).map(g => `<option value="${g.id}" ${(playing ? playing.id : selected) === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
     const go = document.createElement('button'); go.className = 'btn install'; go.textContent = 'Send invite'; go.onclick = () => { sendInvite(b.dataset.inv, sel.value); $('toast').hidden = true; };
@@ -289,12 +291,12 @@ async function startPresence() {
 }
 function beat() {
   if (!me || !pool) return;
-  const ev = nostr.finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10p-' + me.name.toLowerCase()]], content: JSON.stringify({ n: me.name, g: playing ? playing.id : null }) }, sk);
+  const ev = nostr.finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10p-' + me.name.toLowerCase()]], content: JSON.stringify({ n: me.name, g: playing ? playing.id : null, r: playing && playing.room ? playing.room : null }) }, sk);
   Promise.any(pool.publish(RELAYS, ev)).catch(() => {});
 }
 function sendInvite(friend, gameId) {
   if (!pool || !me) return toast('Invites need you to be signed in and online.');
-  const ev = nostr.finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10i-' + friend.toLowerCase()]], content: JSON.stringify({ from: me.name, g: gameId, invite: 1 }) }, sk);
+  const ev = nostr.finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10i-' + friend.toLowerCase()]], content: JSON.stringify({ from: me.name, g: gameId, invite: 1, r: playing && playing.id === gameId && playing.room ? playing.room : null }) }, sk);
   Promise.any(pool.publish(RELAYS, ev)).then(() => toast(`Invite sent to ${friend}`)).catch(() => toast('Could not send the invite. Check your internet.'));
 }
 let inviteSub = null;
@@ -303,7 +305,7 @@ function subscribeInvites() {
   inviteSub = pool.subscribeMany(RELAYS, [{ kinds: [KIND], '#t': ['db10i-' + me.name.toLowerCase(), 'db10m-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 60 }], {
     onevent(ev) { try { const d = JSON.parse(ev.content); if (d.msg) { chatPing(String(d.from || '')); return; } const g = catalog.games.find(x => x.id === d.g); if (!d.invite || !g || !me.friends.some(f => f.toLowerCase() === String(d.from).toLowerCase())) return;
       const join = document.createElement('button'); join.className = 'btn play'; join.style.fontSize = '14px'; join.style.padding = '6px 16px'; join.textContent = '▶ Join';
-      join.onclick = () => { $('toast').hidden = true; api.launch(g.id, entry(g.id).installed ? 'offline' : 'online'); };
+      join.onclick = () => { $('toast').hidden = true; if (d.r && g.url) api.launch(g.id, 'online', String(d.r)); else api.launch(g.id, entry(g.id).installed ? 'offline' : 'online'); };
       const wrap = document.createElement('div'); wrap.className = 'invite-toast'; wrap.append(join); toast(`${d.from} invites you to play ${g.name}`, wrap, 30000); } catch { /* bad invite */ } },
   });
 }
@@ -313,7 +315,7 @@ function subscribePresence() {
   if (sub) try { sub.close(); } catch { /* already closed */ }
   const tags = me.friends.map(f => 'db10p-' + f.toLowerCase()); if (!tags.length) return;
   sub = pool.subscribeMany(RELAYS, [{ kinds: [KIND], '#t': tags, since: Math.floor(Date.now() / 1000) - 90 }], {
-    onevent(ev) { try { const d = JSON.parse(ev.content), k = String(d.n || '').toLowerCase(); if (!me.friends.some(f => f.toLowerCase() === k)) return; const was = presence.get(k); presence.set(k, { at: Date.now(), game: d.g || null }); if (!was || Date.now() - was.at > 75000) { if (document.querySelector('#friends.on')) renderFriends(); } } catch { /* bad event */ } },
+    onevent(ev) { try { const d = JSON.parse(ev.content), k = String(d.n || '').toLowerCase(); if (!me.friends.some(f => f.toLowerCase() === k)) return; const was = presence.get(k); presence.set(k, { at: Date.now(), game: d.g || null, room: typeof d.r === 'string' ? d.r : null }); if (was && was.room !== (d.r || null) && document.querySelector('#friends.on')) renderFriends(); if (!was || Date.now() - was.at > 75000) { if (document.querySelector('#friends.on')) renderFriends(); } } catch { /* bad event */ } },
   });
 }
 setInterval(() => { if (document.querySelector('#friends.on') && me) renderFriends(); }, 30000);
@@ -385,6 +387,11 @@ async function renderChallenge() {
 }
 
 /* ----- friend activity ----- */
+function joinFriend(name) {
+  const p = presence.get(name.toLowerCase()), g = p && catalog.games.find(x => x.id === p.game);
+  if (!g || !p.room) return toast(`${name} isn't in a match right now.`);
+  toast(`Joining ${name} in ${g.name}…`); api.launch(g.id, 'online', p.room);
+}
 function actText(e) {
   const g = catalog.games.find(x => x.id === e.game), gn = esc(e.title || (g ? g.name : 'a game')), who = `<b data-profile="${esc(e.name)}">${esc(e.name)}</b>`;
   const mine = me && e.name.toLowerCase() === me.name.toLowerCase();
@@ -406,7 +413,11 @@ async function loadActivity(startup = false) {
     return;
   }
   const el = $('activity'); if (!el) return;
-  el.innerHTML = list.length ? list.slice(0, 30).map(e => `<div class="act">${AV(e.name, 'sm')}<span>${actText(e)}</span><small>${timeAgo(e.at)}</small></div>`).join('') : '<p class="muted">Nothing yet. When you and your friends play, unlock achievements and beat scores, it shows up here.</p>';
+  // friends in an online match right now, with a button to jump in
+  const live = me.friends.map(n => [n, presence.get(n.toLowerCase())]).filter(([, p]) => p && p.room && Date.now() - p.at < 75000).map(([n, p]) => [n, catalog.games.find(g => g.id === p.game)]).filter(([, g]) => g && g.url);
+  const liveHtml = live.map(([n, g]) => `<div class="act">${AV(n, 'sm')}<span>⚔️ <b data-profile="${esc(n)}">${esc(n)}</b> is in a ${esc(g.name)} match. Jump in!</span><button class="btn play" style="font-size:13px;padding:5px 12px" data-joinroom="${esc(n)}">Join</button></div>`).join('');
+  el.innerHTML = liveHtml + (list.length ? list.slice(0, 30).map(e => `<div class="act">${AV(e.name, 'sm')}<span>${actText(e)}</span><small>${timeAgo(e.at)}</small></div>`).join('') : '<p class="muted">Nothing yet. When you and your friends play, unlock achievements and beat scores, it shows up here.</p>');
+  el.querySelectorAll('[data-joinroom]').forEach(b => { b.onclick = () => joinFriend(b.dataset.joinroom); });
   el.querySelectorAll('[data-game]').forEach(b => { b.onclick = () => openStorePage(b.dataset.game); });
 }
 

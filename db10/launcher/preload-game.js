@@ -22,3 +22,17 @@ try {
     player: () => ipcRenderer.invoke('sdk', id, 'player'),
   });
 } catch { /* the game runs without the kit */ }
+// Games played on another site inside this window (a Patch play page) talk to the launcher with postMessage:
+//   { db10: 'room', code }   the online room it's in, so friends see "Join duel"
+//   { db10: 'score', board, score, unlock: [ids] }
+try {
+  const id = gameArg ? gameArg.slice('--db10-game='.length) : '';
+  window.addEventListener('message', e => {
+    const d = e.data; if (!d || typeof d !== 'object' || typeof d.db10 !== 'string' || e.source === window) return;
+    if (d.db10 === 'room') ipcRenderer.send('game-room', id, typeof d.code === 'string' ? d.code : null);
+    if (d.db10 === 'score') {
+      if (typeof d.board === 'string' && Number.isFinite(d.score)) ipcRenderer.invoke('sdk', id, 'score', { board: d.board, score: d.score });
+      if (Array.isArray(d.unlock) && d.unlock.length) ipcRenderer.invoke('sdk', id, 'achieve', { ids: d.unlock.filter(x => typeof x === 'string').slice(0, 10) });
+    }
+  });
+} catch { /* the game runs without it */ }

@@ -137,10 +137,14 @@ function serve() {
 }
 
 /* ----- playing ----- */
-async function launch(id, mode) {
+// room: a friend's online room (a duel) to join, for games that play online with rooms
+const roomUrl = (g, room) => g.url + (room ? (g.url.includes('?') ? '&' : '?') + 'room=' + encodeURIComponent(room) : '');
+async function launch(id, mode, room) {
   const g = gameOf(id); if (!g) return;
-  if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); return; }
-  const e = entry(id), offline = mode !== 'online' && e.installed;
+  if (room && !/^[A-Za-z0-9]{4,8}$/.test(room)) room = null;
+  if (room && !g.url) return;
+  if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); if (room) w.loadURL(roomUrl(g, room)); return; }
+  const e = entry(id), offline = mode !== 'online' && !room && e.installed;
   const cloud = await fetchCloudSave(id); if (cloud) { pendingSave.set(id, cloud.data); e.syncedAt = cloud.at; push('cloud', { id, restored: true }); }
   const w = new BrowserWindow({
     width: 1280, height: 800, minWidth: 380, minHeight: 520, title: g.name, backgroundColor: g.bg || '#000000', autoHideMenuBar: true, show: false,
@@ -149,7 +153,7 @@ async function launch(id, mode) {
   });
   const state = e.window; if (state) { w.setBounds(state); if (state.maximized) w.maximize(); if (state.fullscreen) w.setFullScreen(true); }
   w.once('ready-to-show', () => w.show());
-  const home = offline ? `db10://${id}/` : g.url;
+  const home = offline ? `db10://${id}/` : roomUrl(g, room);
   const same = u => { try { const a = new URL(u); return offline ? a.protocol === 'db10:' : a.host === new URL(g.url).host; } catch { return false; } };
   w.webContents.setWindowOpenHandler(({ url }) => { if (same(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
   w.webContents.on('will-navigate', (ev, url) => { if (!same(url)) { ev.preventDefault(); shell.openExternal(url); } });
@@ -294,6 +298,8 @@ function createMain() {
 ipcMain.on('db10-save', (ev, id) => { ev.returnValue = pendingSave.get(id) || null; pendingSave.delete(id); });
 ipcMain.handle('setFlag', (_e, f) => { if (['reviewed'].includes(f)) { lib[f] = true; saveLib(); } });
 ipcMain.handle('shots', () => listShots());
+// a game window says which online room it's in, so friends can join it from the launcher
+ipcMain.on('game-room', (e, id, code) => { const w = gameWins.get(id), g = gameOf(id); if (!w || w.isDestroyed() || w.webContents !== e.sender || !g) return; push('playing', { id, name: g.name, room: typeof code === 'string' && /^[A-Za-z0-9]{4,8}$/.test(code) ? code : null }); });
 ipcMain.handle('sdk', (e, id, op, a) => { const w = gameWins.get(id); return w && !w.isDestroyed() && w.webContents === e.sender ? sdk(id, op, a) : { error: 'Not a DB10 game window.' }; });
 ipcMain.handle('buy', async (_e, id) => { try { const r = await account('buy', { game: id }); if (r.url) shell.openExternal(r.url); return r; } catch (err) { return { error: err.message }; } });
 ipcMain.handle('release', (_e, id, kind) => release(id, kind));
@@ -313,7 +319,7 @@ ipcMain.handle('uploadPart', async (_e, q, buf) => {
   return r.json().catch(() => ({ error: 'The upload failed.' }));
 });
 ipcMain.handle('uninstall', (_e, id) => { uninstall(id); return lib; });
-ipcMain.handle('launch', (_e, id, mode) => { launch(id, mode); if (lib.settings.closeToLibrary && mainWin) mainWin.minimize(); });
+ipcMain.handle('launch', (_e, id, mode, room) => { launch(id, mode, room); if (lib.settings.closeToLibrary && mainWin) mainWin.minimize(); });
 ipcMain.handle('setMods', (_e, id, ids) => { entry(id).mods = ids; saveLib(); return lib; });
 ipcMain.handle('openFolder', (_e, id) => shell.openPath(installDir(id)));
 ipcMain.handle('openExternal', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });

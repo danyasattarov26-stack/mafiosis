@@ -35,7 +35,7 @@
     shots: async () => [], shotData: async () => null, openShots: async () => {},
     buy: async id => { const r = await account('buy', { game: id }); if (r.url) location.href = r.url; return r; },
     release: launcherOnly, install: launcherOnly, verify: launcherOnly, pauseDownload: async () => {}, uninstall: async () => lib(), setMods: async () => lib(), openFolder: async () => {},
-    launch: async id => { const g = (catalog.games || []).find(x => x.id === id); if (g && g.url) window.open(g.url, '_blank', 'noopener'); },
+    launch: async (id, _mode, room) => { const g = (catalog.games || []).find(x => x.id === id); if (g && g.url) window.open(g.url + (room && /^[A-Za-z0-9]{4,8}$/.test(room) ? (g.url.includes('?') ? '&' : '?') + 'room=' + room : ''), '_blank', 'noopener'); },
     openExternal: async url => { window.open(url, '_blank', 'noopener'); },
     fullscreen: async on => { try { if (on) await document.documentElement.requestFullscreen(); else if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* fine */ } },
     restartToUpdate: async () => {},

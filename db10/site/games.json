@@ -1,19 +1,84 @@
 {
   "store": "DB10",
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.0",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.0.exe",
+    "version": "1.4.1",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.1.exe",
     "notes": [
+      "A new look for the DB10 icon, and \"Join\" on a friend who's in an online match: jump straight into their game. Plus a new game, Longshot: a 1v1 sniper duel.",
       "Weekly challenges with a badge, a friend activity feed (and a heads-up when someone beats your score), downloads you can pause, resume and queue, Verify files, and community games: submit your own game and once an admin approves it, everyone can play it. Plus a new game, Moonhop, and leaderboards for Road Dodger.",
       "Profile pictures, bios and account settings; chat with friends; leaderboards and achievements; wishlist; paid games; themes and a big-screen mode for TVs and controllers; reporting and moderation in Community.",
       "New look, plus a Community tab: press F12 in any game to take a screenshot and share it, like and browse posts.",
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.0-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.1-mac-arm64.tar.xz"
   },
   "games": [
+    {
+      "id": "longshot",
+      "name": "Longshot",
+      "url": "",
+      "tagline": "One rifle. One shot. First to 5 wins.",
+      "genre": "Shooter · Multiplayer",
+      "color": "#ffb547",
+      "bg": "#0b0a09",
+      "description": "A first-person 1v1 sniper duel in a desert container yard. Peek, scope in, hold your breath and take the shot before your rival does. A headshot ends the round, a body shot doesn't. Watch for the glint of their scope. Duel a friend with a room code, or practise against a bot on Easy, Normal or Hard.",
+      "features": [
+        "1v1 duels, first to 5 rounds: invite a friend or join their match from DB10",
+        "Bolt-action rifle with a real scope, sway and breath control",
+        "Headshots kill, body shots don't: aim for the head",
+        "Scope glint, bullet tracers and footsteps give your rival away",
+        "Bot to practise against on three levels, and controller support"
+      ],
+      "keys": [],
+      "news": [
+        {
+          "date": "2026-12-03",
+          "text": "Longshot is out: the first DB10 sniper duel. Practise against the bot now; online duels open soon."
+        }
+      ],
+      "version": "1.0.0",
+      "zip": "https://db10-games.vercel.app/downloads/longshot-1.0.0.zip",
+      "size": 35192441,
+      "icon": "img/longshot-icon.png",
+      "image": "img/longshot.jpg",
+      "price": "Free",
+      "boards": [
+        {
+          "id": "wins",
+          "name": "Duels won",
+          "unit": "wins",
+          "order": "desc"
+        }
+      ],
+      "achievements": [
+        {
+          "id": "first-win",
+          "icon": "🎯",
+          "name": "First blood",
+          "desc": "Win your first duel"
+        },
+        {
+          "id": "headhunter",
+          "icon": "💀",
+          "name": "Headhunter",
+          "desc": "3 headshots in one duel"
+        },
+        {
+          "id": "flawless",
+          "icon": "🛡️",
+          "name": "Flawless",
+          "desc": "Win a duel 5–0"
+        },
+        {
+          "id": "ghost",
+          "icon": "👻",
+          "name": "Ghost hunter",
+          "desc": "Beat the bot on Hard"
+        }
+      ]
+    },
     {
       "id": "moonhop",
       "name": "Moonhop",
