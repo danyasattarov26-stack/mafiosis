@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.2",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.2.exe",
+    "version": "1.4.3",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.3.exe",
     "notes": [
+      "Rewards: every game in your library has three new daily quests each day. Finish them to earn points, then spend the points on frames, banners, name colours and titles to make your profile yours. Plus new covers for every game in your library.",
       "Games work like Steam now: press Get to add a game to your library, Install it, then Play it offline or online. Your library follows your account to other PCs.",
       "A new look for the DB10 icon, and \"Join\" on a friend who's in an online match: jump straight into their game. Plus a new game, Longshot: a 1v1 sniper duel.",
       "Weekly challenges with a badge, a friend activity feed (and a heads-up when someone beats your score), downloads you can pause, resume and queue, Verify files, and community games: submit your own game and once an admin approves it, everyone can play it. Plus a new game, Moonhop, and leaderboards for Road Dodger.",
@@ -13,7 +14,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.2-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.3-mac-arm64.tar.xz"
   },
   "games": [
     {
@@ -78,7 +79,8 @@
           "name": "Ghost hunter",
           "desc": "Beat the bot on Hard"
         }
-      ]
+      ],
+      "cover": "img/longshot-cover.jpg"
     },
     {
       "id": "moonhop",
@@ -154,7 +156,15 @@
           "name": "Rubble runner",
           "desc": "Land on 10 crumbling moons in one run"
         }
-      ]
+      ],
+      "questGoals": {
+        "best": [
+          500,
+          1000,
+          2000
+        ]
+      },
+      "cover": "img/moonhop-cover.jpg"
     },
     {
       "id": "rarefied",
@@ -269,7 +279,15 @@
             3
           ]
         }
-      }
+      },
+      "questGoals": {
+        "best": [
+          1000,
+          3000,
+          6000
+        ]
+      },
+      "cover": "img/rarefied-cover.jpg"
     },
     {
       "id": "standstill",
@@ -298,7 +316,8 @@
       "size": 643236,
       "icon": "img/standstill-icon.png",
       "image": "img/standstill.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/standstill-cover.jpg"
     },
     {
       "id": "make-your-earth",
@@ -367,7 +386,8 @@
       "size": 10706366,
       "icon": "img/make-your-earth-icon.png",
       "image": "img/make-your-earth.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/make-your-earth-cover.jpg"
     },
     {
       "id": "game-store-together",
@@ -396,7 +416,8 @@
       "size": 4229471,
       "icon": "img/game-store-together-icon.png",
       "image": "img/game-store-together.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/game-store-together-cover.jpg"
     },
     {
       "id": "crumple-zone",
@@ -425,7 +446,8 @@
       "size": 241770,
       "icon": "img/crumple-zone-icon.png",
       "image": "img/crumple-zone.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/crumple-zone-cover.jpg"
     },
     {
       "id": "train-track-builder",
@@ -454,7 +476,8 @@
       "size": 359761,
       "icon": "img/train-track-builder-icon.png",
       "image": "img/train-track-builder.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/train-track-builder-cover.jpg"
     },
     {
       "id": "cliff-climber",
@@ -483,7 +506,8 @@
       "size": 279010,
       "icon": "img/cliff-climber-icon.png",
       "image": "img/cliff-climber.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/cliff-climber-cover.jpg"
     },
     {
       "id": "aura-farming",
@@ -512,7 +536,8 @@
       "size": 723539,
       "icon": "img/aura-farming-icon.png",
       "image": "img/aura-farming.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/aura-farming-cover.jpg"
     },
     {
       "id": "road-dodger",
@@ -599,7 +624,15 @@
             1500
           ]
         }
-      }
+      },
+      "questGoals": {
+        "best": [
+          300,
+          600,
+          1000
+        ]
+      },
+      "cover": "img/road-dodger-cover.jpg"
     },
     {
       "id": "sombras-de-lisboa",
@@ -627,7 +660,8 @@
       "size": 12215705,
       "icon": "img/sombras-de-lisboa-icon.png",
       "image": "img/sombras-de-lisboa.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/sombras-de-lisboa-cover.jpg"
     },
     {
       "id": "zombie-survivors",
@@ -655,7 +689,8 @@
       "size": 91064,
       "icon": "img/zombie-survivors-icon.png",
       "image": "img/zombie-survivors.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/zombie-survivors-cover.jpg"
     },
     {
       "id": "touchline",
@@ -683,7 +718,8 @@
       "size": 55207,
       "icon": "img/touchline-icon.png",
       "image": "img/touchline.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/touchline-cover.jpg"
     },
     {
       "id": "skyfarer",
@@ -711,7 +747,8 @@
       "size": 212365,
       "icon": "img/skyfarer-icon.png",
       "image": "img/skyfarer.jpg",
-      "price": "Free"
+      "price": "Free",
+      "cover": "img/skyfarer-cover.jpg"
     },
     {
       "id": "moped-garage",
@@ -742,7 +779,8 @@
       "icon": "img/moped-garage-icon.png",
       "image": "img/moped-garage.jpg",
       "price": "Free",
-      "paid": false
+      "paid": false,
+      "cover": "img/moped-garage-cover.jpg"
     }
   ]
 }

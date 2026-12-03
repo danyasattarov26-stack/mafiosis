@@ -181,8 +181,10 @@ async function launch(id, mode, room) {
   });
   w.on('closed', () => {
     gameWins.delete(id);
-    e.playSeconds = (e.playSeconds || 0) + Math.round((Date.now() - started) / 1000); e.lastPlayed = Date.now(); saveLib();
+    const secs = Math.round((Date.now() - started) / 1000);
+    e.playSeconds = (e.playSeconds || 0) + secs; e.lastPlayed = Date.now(); saveLib();
     push('playing', null);
+    if (readToken()) account('played', { game: id, seconds: secs }).then(r => push('quests', { id, ...r })).catch(() => {}); // counts toward daily quests
     if (mainWin && !mainWin.isDestroyed()) mainWin.show();
   });
   gameWins.set(id, w);

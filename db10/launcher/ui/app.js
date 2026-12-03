@@ -11,9 +11,12 @@ const entry = id => lib.games[id] || { installed: null, playSeconds: 0, lastPlay
 const hours = s => (s < 3600 ? `${Math.max(0, Math.round(s / 60))} minutes` : `${(s / 3600).toFixed(1)} hours`);
 const ago = t => { if (!t) return 'Never'; const d = (Date.now() - t) / 864e5; return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : `${Math.floor(d)} days ago`; };
 const mb = b => `${(b / 1048576).toFixed(1)} MB`;
+let looks = {}, shopItems = null, quests = null; // looks: everyone's frame, name colour and title
+// a player's name in their name colour
+const NM = name => { const n = String(name || ''), lk = looks[n.toLowerCase()]; return `<span class="nm ${lk && lk.c ? lk.c : ''}">${esc(n)}</span>`; };
 let avatars = {}, buying = null, queued = [], paused = {}; // paused = { id: percent }
 // a player's picture (or their initial), clickable to open their profile
-const AV = (name, cls = '', style = '') => { const n = String(name || '?'), v = avatars[n.toLowerCase()]; return `<span class="avatar ${cls}" style="${style}" data-profile="${esc(n)}">${v ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}" alt="">` : esc(n[0].toUpperCase())}</span>`; };
+const AV = (name, cls = '', style = '') => { const n = String(name || '?'), v = avatars[n.toLowerCase()], lk = looks[n.toLowerCase()]; return `<span class="avatar ${cls} ${lk && lk.f ? 'fr ' + lk.f : ''}" style="${style}" data-profile="${esc(n)}">${v ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}" alt="">` : esc(n[0].toUpperCase())}</span>`; };
 const ownsGame = g => !g.paid || (me && (me.admin || (me.owned || []).includes(g.id)));
 // in your library: you pressed Get (or bought it); like Steam, Get → Install → Play
 const gotGame = g => { const e = entry(g.id); return !!(e.got || e.installed || (me && (me.owned || []).includes(g.id))); };
@@ -30,7 +33,7 @@ function playOrInstall(g) {
 const wishlist = () => { try { return JSON.parse(localStorage.getItem('db10-wishlist') || '[]'); } catch { return []; } };
 const setWishlist = l => { try { localStorage.setItem('db10-wishlist', JSON.stringify(l)); } catch { /* fine */ } };
 const unreadTotal = () => (me ? Object.values(me.unread || {}).reduce((t, n) => t + n, 0) : 0);
-async function loadAvatars() { const r = await api.apiGet({ op: 'avatars' }); if (r && r.avatars) avatars = r.avatars; }
+async function loadAvatars() { const r = await api.apiGet({ op: 'avatars' }); if (r && r.avatars) avatars = r.avatars; if (r && r.looks) looks = r.looks; }
 function inputToast(msg, placeholder, label, fn) { // a toast with a text box (Electron has no prompt())
   const wrap = document.createElement('div'); wrap.className = 'invite-toast';
   const i = document.createElement('input'); i.placeholder = placeholder; i.maxLength = 16; i.className = 'toast-input';
@@ -43,7 +46,7 @@ async function showProfile(name) {
   const r = await api.apiGet({ op: 'profile', name }); if (!r || r.error) { toast((r && r.error) || 'That profile is unavailable.'); return; }
   const p = r.profile, m = document.createElement('div'); m.className = 'lightbox modal-wrap';
   const friend = me && me.friends.some(f => f.toLowerCase() === p.name.toLowerCase()), self = me && me.name.toLowerCase() === p.name.toLowerCase();
-  m.innerHTML = `<div class="modal"><div style="display:flex;gap:16px;align-items:center">${AV(p.name, '', 'width:84px;height:84px;font-size:38px')}<div><h2>${esc(p.name)}${p.admin ? ' <span class="tag">Admin</span>' : ''}${p.banned ? ' <span class="soon">Banned</span>' : ''}</h2><div class="muted">On DB10 since ${new Date(p.created).toLocaleDateString()} · ${p.friends} friends · ${p.ach} achievements</div></div></div>
+  m.innerHTML = `<div class="modal"><div class="prof-head ${(p.equip || {}).banner || ''}">${AV(p.name, '', 'width:84px;height:84px;font-size:38px')}<div><h2>${NM(p.name)}${p.look && p.look.t ? ` <span class="ptitle">${esc(p.look.t)}</span>` : ''}${p.admin ? ' <span class="tag">Admin</span>' : ''}${p.banned ? ' <span class="soon">Banned</span>' : ''}</h2><div class="muted">On DB10 since ${new Date(p.created).toLocaleDateString()} · ${p.friends} friends · ${p.ach} achievements</div></div></div>
     <p class="bio">${p.bio ? esc(p.bio) : '<span class="muted">No bio yet.</span>'}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${friend ? '<button class="btn install small" data-m="chat">💬 Message</button>' : !self && me ? '<button class="btn install small" data-m="add">Add friend</button>' : ''}
     ${me && me.admin && !self ? `<button class="btn dark small" data-m="gift">🎁 Gift a game</button><button class="btn dark small" data-m="${p.banned ? 'unban' : 'ban'}">${p.banned ? 'Unban' : '⛔ Ban'}</button>` : ''}<span class="spacer"></span><button class="btn dark small" data-m="close">Close</button></div></div>`;
@@ -77,6 +80,7 @@ function tab(name) {
   if (name === 'library') renderLibrary();
   if (name === 'friends') renderFriends();
   if (name === 'profile') renderProfile();
+  if (name === 'rewards') renderRewards();
   if (name === 'community') renderCommunity();
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
@@ -197,7 +201,7 @@ $('lib-home').onclick = () => { selected = null; renderLibrary(); };
 function renderHome() {
   const v = $('game-view'), all = catalog.games.filter(g => !g.comingSoon && (api.web || gotGame(g)));
   const recent = all.filter(g => entry(g.id).lastPlayed).sort((a, b) => entry(b.id).lastPlayed - entry(a.id).lastPlayed).slice(0, 8);
-  const tile = g => `<div class="tile" data-id="${g.id}"><div class="shot" data-img="${esc(g.image)}"></div><div class="t">${esc(g.name)}<small>${entry(g.id).lastPlayed ? ago(entry(g.id).lastPlayed) + ' · ' + hours(entry(g.id).playSeconds || 0) : entry(g.id).installed ? 'Installed' : 'Not installed'}</small></div></div>`;
+  const tile = g => `<div class="tile ${g.cover ? 'cv' : ''}" data-id="${g.id}"><div class="shot" data-img="${esc(g.cover || g.image)}"></div><div class="t">${esc(g.name)}<small>${entry(g.id).lastPlayed ? ago(entry(g.id).lastPlayed) + ' · ' + hours(entry(g.id).playSeconds || 0) : entry(g.id).installed ? 'Installed' : 'Not installed'}</small></div></div>`;
   v.innerHTML = `<div class="home"><h3>RECENTLY PLAYED</h3>${recent.length ? `<div class="row">${recent.map(tile).join('')}</div>` : '<p class="muted">Nothing yet. Pick a game and press Play!</p>'}<h3>YOUR GAMES (${all.length})</h3>${all.length ? `<div class="row" style="flex-wrap:wrap">${all.map(tile).join('')}</div>` : '<p class="muted">Your library is empty. Find a game in the STORE and press Get.</p>'}</div>`;
   v.querySelectorAll('.tile').forEach(t => { bgImg(t.querySelector('.shot'), t.querySelector('.shot').dataset.img); t.onclick = () => { selected = t.dataset.id; renderLibrary(); }; t.ondblclick = () => playOrInstall(catalog.games.find(g => g.id === t.dataset.id)); });
 }
@@ -208,11 +212,11 @@ function renderGame() {
     <div class="actionbar"><span class="acts" style="display:flex;gap:8px"></span>
       <div class="stat">Last played<b>${ago(e.lastPlayed)}</b></div><div class="stat">Play time<b>${hours(e.playSeconds || 0)}</b></div>
       <div class="stat">${e.installed ? 'Installed' : 'Size'}<b>${e.installed ? 'Version ' + esc(e.installed) : mb(g.size)}</b></div></div>
-    <div class="subtabs"><button data-st="news">What's new</button>${g.mods ? `<button data-st="mods">Mods (${g.mods.list.length})</button>` : ''}${g.achievements ? `<button data-st="ach">Achievements (${((me && me.ach && me.ach[g.id]) || []).length}/${g.achievements.length})</button>` : ''}${g.boards ? '<button data-st="board">Leaderboard</button>' : ''}<button data-st="controls">Controls</button><button data-st="manage">Manage</button></div>
+    <div class="subtabs"><button data-st="news">What's new</button>${g.mods ? `<button data-st="mods">Mods (${g.mods.list.length})</button>` : ''}${g.achievements ? `<button data-st="ach">Achievements (${((me && me.ach && me.ach[g.id]) || []).length}/${g.achievements.length})</button>` : ''}${g.boards ? '<button data-st="board">Leaderboard</button>' : ''}${me ? '<button data-st="quests">Daily quests</button>' : ''}<button data-st="controls">Controls</button><button data-st="manage">Manage</button></div>
     <div class="subpane" id="subpane"></div>`;
   bgImg(v.querySelector('.game-hero'), g.image);
   const acts = v.querySelector('.acts'); acts.innerHTML = actionButtons(g); wireActions(acts, g);
-  if ((subtab === 'mods' && !g.mods) || (subtab === 'ach' && !g.achievements) || (subtab === 'board' && !g.boards)) subtab = 'news';
+  if ((subtab === 'quests' && !me) || (subtab === 'mods' && !g.mods) || (subtab === 'ach' && !g.achievements) || (subtab === 'board' && !g.boards)) subtab = 'news';
   v.querySelectorAll('[data-st]').forEach(b => { b.classList.toggle('on', b.dataset.st === subtab); b.onclick = () => { subtab = b.dataset.st; renderGame(); }; });
   const pane = $('subpane');
   if (subtab === 'news') pane.innerHTML = `<p>${esc(g.description)}</p>${(g.news || []).map(n => `<div class="news-item"><small>${esc(n.date)}</small>${esc(n.text)}</div>`).join('')}`;
@@ -236,6 +240,7 @@ function renderGame() {
       pane.innerHTML = rows.map(([b, l]) => `<h3 class="board-title">${esc(b.name)}</h3>${l.length ? `<div class="board">${l.map((r, i) => `<div class="brow ${me && r.name.toLowerCase() === me.name.toLowerCase() ? 'me' : ''}"><span class="rank">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>${AV(r.name, 'sm')}<b data-profile="${esc(r.name)}">${esc(r.name)}</b><span class="spacer"></span><span class="score">${Number(r.score).toLocaleString()} ${esc(b.unit || '')}</span></div>`).join('')}</div>` : '<p class="muted">No scores yet. Play and be the first!</p>'}`).join('') + `<p class="muted">${me ? 'Your best is sent when you close the game.' : 'Sign in on the FRIENDS tab to get on the board.'}</p>`;
     });
   }
+  if (subtab === 'quests') { pane.innerHTML = '<p class="muted">Loading…</p>'; loadQuests().then(() => { if (subtab !== 'quests' || selected !== g.id) return; pane.innerHTML = questBlock(g) || `<p class="muted">Get ${esc(g.name)} to get its daily quests.</p>`; wireQuests(pane, renderGame); }); }
   if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>F12</kbd><span>Screenshot (share it in Community)</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
   if (subtab === 'manage') {
     pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="verify">Verify files</button><button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}${g.url ? '<button class="btn dark" data-act="browser">Open in your browser</button>' : ''}</div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
@@ -247,13 +252,14 @@ function renderGame() {
 function renderMe() {
   $('me-name').textContent = me ? me.name : 'Sign in';
   $('me-avatar').innerHTML = me && avatars[me.name.toLowerCase()] ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(me.name)}&v=${avatars[me.name.toLowerCase()]}" alt="">` : esc(me ? me.name[0].toUpperCase() : '?');
+  $('me-pts').hidden = !me; if (me) { $('me-pts').textContent = `🪙 ${(me.pts || 0).toLocaleString()}`; $('me-pts').onclick = () => tab('rewards'); }
   const n = me ? me.incoming.length + unreadTotal() : 0; $('req-badge').hidden = !n; $('req-badge').textContent = n;
 }
 function friendRow(name, extra = '') {
   const p = presence.get(name.toLowerCase()), live = p && Date.now() - p.at < 75000, game = live && p.game && catalog.games.find(g => g.id === p.game);
   const cls = live ? (game ? 'ingame' : 'online') : '';
   const join = live && game && p.room && game.url ? `<button class="btn play" style="font-size:13px;padding:5px 12px" data-joinroom="${esc(name)}">⚔ Join</button>` : '';
-  return `<div class="friend ${cls}">${AV(name)}<div class="who"><b data-profile="${esc(name)}">${esc(name)}</b><small>${live ? (game ? (p.room ? 'In a ' + esc(game.name) + ' match' : 'Playing ' + esc(game.name)) : 'Online') : 'Offline'}</small></div>${join}${extra}</div>`;
+  return `<div class="friend ${cls}">${AV(name)}<div class="who"><b data-profile="${esc(name)}">${NM(name)}</b><small>${live ? (game ? (p.room ? 'In a ' + esc(game.name) + ' match' : 'Playing ' + esc(game.name)) : 'Online') : 'Offline'}</small></div>${join}${extra}</div>`;
 }
 function renderFriends() {
   const v = $('friends-view');
@@ -352,11 +358,64 @@ const BADGES = [
 ];
 const played = L => Object.values(L.games).filter(e => e.lastPlayed).length;
 const total = L => Object.values(L.games).reduce((t, e) => t + (e.playSeconds || 0), 0);
+/* ----- rewards: daily quests for each of your games, and the points shop ----- */
+const SLOT_NAMES = { frame: 'Frames', banner: 'Banners', color: 'Name colours', title: 'Titles' };
+let shopSlot = 'frame';
+async function loadShop() { if (!shopItems) { const r = await api.apiGet({ op: 'shop' }).catch(() => null); shopItems = (r && r.items) || []; } }
+async function loadQuests() { if (!me) return; const have = catalog.games.filter(g => gotGame(g)).map(g => g.id); const r = await api.account('quests', { have }).catch(() => null); if (r && r.quests) quests = r; }
+function questBlock(g) {
+  const l = quests && quests.quests[g.id]; if (!l) return '';
+  return l.map(q => `<div class="quest ${q.claimed ? 'claimed' : q.done ? 'ready' : ''}"><div class="q-text"><b>${esc(q.text)}</b><div class="q-bar"><i style="width:${Math.round(100 * q.have / q.goal)}%"></i></div><small>${q.type === 'play' || q.type === 'play2' ? `${q.have} of ${q.goal} min` : q.type === 'score' ? `Best today: ${q.have.toLocaleString()}` : `${q.have} of ${q.goal}`}</small></div>
+    ${q.claimed ? '<span class="q-pts done">✔ Claimed</span>' : q.done ? `<button class="btn play small" data-claim="${esc(q.id)}" data-game="${esc(g.id)}">Claim 🪙 ${q.pts}</button>` : `<span class="q-pts">🪙 ${q.pts}</span>`}</div>`).join('');
+}
+function wireQuests(root, redraw) {
+  root.querySelectorAll('[data-claim]').forEach(b => { b.onclick = async () => {
+    b.disabled = true; const r = await api.account('claim', { game: b.dataset.game, id: b.dataset.claim }).catch(e => ({ error: e.message }));
+    if (r.error) { toast(r.error); b.disabled = false; return; }
+    me = r.me; quests.quests[b.dataset.game] = r.quests; renderMe(); toast(`🪙 +${r.got} points`); redraw();
+  }; });
+}
+function itemPreview(i) {
+  if (i.type === 'frame') return `<span class="avatar fr ${i.id}" style="width:52px;height:52px;font-size:24px;cursor:default">${me ? esc(me.name[0].toUpperCase()) : '?'}</span>`;
+  if (i.type === 'banner') return `<span class="ban-prev ${i.id}"></span>`;
+  if (i.type === 'color') return `<span class="nm ${i.id}" style="font-size:20px;font-weight:800">${esc(me ? me.name : 'Player')}</span>`;
+  return `<span class="ptitle">${esc(i.name)}</span>`;
+}
+function itemCards(list) {
+  const eq = (me && me.equip) || {}, inv = (me && me.inv) || [];
+  return `<div class="shop-grid">${list.map(i => { const own = inv.includes(i.id), on = eq[i.type] === i.id;
+    return `<div class="shop-item ${on ? 'on' : ''}"><div class="si-prev">${itemPreview(i)}</div><b>${esc(i.name)}</b><small class="muted">${SLOT_NAMES[i.type].replace(/s$/, '')}</small>
+      ${on ? `<button class="btn dark small" data-unequip="${i.type}">✔ Wearing · take off</button>` : own ? `<button class="btn install small" data-equip="${i.id}" data-slot="${i.type}">Wear</button>` : `<button class="btn ${me && me.pts >= i.price ? 'play' : 'dark'} small" data-buy="${i.id}">🪙 ${i.price.toLocaleString()}</button>`}</div>`; }).join('')}</div>`;
+}
+function wireItems(root, redraw) {
+  const after = async r => { if (r.error) return toast(r.error); me = r.me; await loadAvatars(); renderMe(); redraw(); };
+  root.querySelectorAll('[data-buy]').forEach(b => { b.onclick = async () => { const i = shopItems.find(x => x.id === b.dataset.buy); if (me.pts < i.price) return toast(`You need ${i.price - me.pts} more points. Finish daily quests to earn them.`); if (!confirm(`Buy ${i.name} for ${i.price} points?`)) return; const r = await api.account('shopbuy', { item: i.id }).catch(e => ({ error: e.message })); if (!r.error) { toast(`${i.name} is yours. Wear it from here or your profile.`); const r2 = await api.account('equip', { slot: i.type, item: i.id }).catch(() => null); if (r2 && r2.me) r.me = r2.me; } after(r); }; });
+  root.querySelectorAll('[data-equip]').forEach(b => { b.onclick = async () => after(await api.account('equip', { slot: b.dataset.slot, item: b.dataset.equip }).catch(e => ({ error: e.message }))); });
+  root.querySelectorAll('[data-unequip]').forEach(b => { b.onclick = async () => after(await api.account('equip', { slot: b.dataset.unequip, item: '' }).catch(e => ({ error: e.message }))); });
+}
+async function renderRewards() {
+  const v = $('rewards-view');
+  if (!me) { v.innerHTML = '<div class="panel"><h3>Rewards</h3><p>Sign in on the FRIENDS tab to get daily quests for your games, earn points and spend them on frames, banners, name colours and titles for your profile.</p></div>'; return; }
+  if (!quests) v.innerHTML = '<div class="panel"><p class="muted">Loading your quests…</p></div>';
+  await Promise.all([loadShop(), loadQuests()]);
+  if (!document.querySelector('#rewards.on')) return;
+  const left = quests ? Math.max(0, quests.ends - Date.now()) : 0, games = catalog.games.filter(g => quests && quests.quests[g.id]);
+  const ready = games.reduce((t, g) => t + quests.quests[g.id].filter(q => q.done && !q.claimed).length, 0);
+  v.innerHTML = `<div class="panel rew-head"><div class="rew-pts">🪙 <b>${(me.pts || 0).toLocaleString()}</b><small>points</small></div><div><h3 style="margin:0">Daily quests</h3><div class="muted">Three quests a day for every game in your library. New ones in ${Math.floor(left / 36e5)}h ${Math.floor(left % 36e5 / 6e4)}m.${ready ? ` <b style="color:var(--blue)">${ready} ready to claim!</b>` : ''}</div></div></div>
+    ${games.length ? games.map(g => `<div class="panel quest-game"><div class="qg-head"><img src="${esc(g.icon)}" alt=""><b>${esc(g.name)}</b><span class="spacer"></span><button class="btn install small" data-qplay="${esc(g.id)}">${api.web || entry(g.id).installed ? '▶ Play' : 'Install'}</button></div>${questBlock(g)}</div>`).join('') : '<div class="panel"><p class="muted">Get a game from the STORE and its daily quests show up here.</p></div>'}
+    <div class="panel"><h3>Points shop</h3><div class="subtabs">${Object.entries(SLOT_NAMES).map(([k, n]) => `<button data-slot-tab="${k}" class="${shopSlot === k ? 'on' : ''}">${n}</button>`).join('')}</div>${itemCards(shopItems.filter(i => i.type === shopSlot))}</div>`;
+  wireQuests(v, renderRewards); wireItems(v, renderRewards);
+  v.querySelectorAll('[data-slot-tab]').forEach(b => { b.onclick = () => { shopSlot = b.dataset.slotTab; renderRewards(); }; });
+  v.querySelectorAll('[data-qplay]').forEach(b => { b.onclick = () => { const g = catalog.games.find(x => x.id === b.dataset.qplay); if (api.web) api.launch(g.id, 'online'); else playOrInstall(g); }; });
+}
+
 function renderProfile() {
   const v = $('profile-view'), fav = catalog.games.filter(g => entry(g.id).playSeconds).sort((a, b) => entry(b.id).playSeconds - entry(a.id).playSeconds)[0];
   const got = BADGES.filter(b => b[4](lib));
-  v.innerHTML = `<div class="panel"><div style="display:flex;align-items:center;gap:16px">${me ? AV(me.name, '', 'width:72px;height:72px;font-size:34px') : '<span class="avatar" style="width:72px;height:72px;font-size:34px">?</span>'}<div><h3 style="margin:0;font-size:24px">${esc(me ? me.name : 'Player')}${me && me.admin ? ' <span class="tag">Admin</span>' : ''}</h3><div class="muted">${me ? `${me.friends.length} friends${me.bio ? ' · ' + esc(me.bio) : ''}` : 'Sign in on the FRIENDS tab to get a DB10 account.'}</div></div></div>
+  const eq = (me && me.equip) || {}, tname = eq.title && shopItems ? (shopItems.find(i => i.id === eq.title) || {}).name : '';
+  v.innerHTML = `<div class="panel"><div class="prof-head ${eq.banner || ''}">${me ? AV(me.name, '', 'width:72px;height:72px;font-size:34px') : '<span class="avatar" style="width:72px;height:72px;font-size:34px">?</span>'}<div><h3 style="margin:0;font-size:24px">${me ? NM(me.name) : 'Player'}${tname ? ` <span class="ptitle">${esc(tname)}</span>` : ''}${me && me.admin ? ' <span class="tag">Admin</span>' : ''}</h3><div class="muted">${me ? `${me.friends.length} friends${me.bio ? ' · ' + esc(me.bio) : ''}` : 'Sign in on the FRIENDS tab to get a DB10 account.'}</div></div></div>
     <div class="stats"><div class="stat">Total play time<b>${hours(total(lib))}</b></div><div class="stat">Games played<b>${played(lib)} of ${catalog.games.filter(g => !g.comingSoon).length}</b></div><div class="stat">Favourite game<b>${fav ? esc(fav.name) : '—'}</b></div><div class="stat">Badges<b>${got.length} of ${BADGES.length}</b></div></div></div>
+    ${me ? `<div class="panel"><h3>Customize your profile <span class="muted" style="font-size:14px">· 🪙 ${(me.pts || 0).toLocaleString()} points</span></h3><div id="custom-view"><p class="muted">Loading…</p></div></div>` : ''}
     <div class="panel"><h3>Badges</h3><div class="badges">${BADGES.map(b => `<div class="badge-card ${got.includes(b) ? '' : 'off'}"><div class="b">${b[1]}</div><b>${b[2]}</b><small>${b[3]}</small></div>`).join('')}</div></div>
     <div class="panel"><h3>Appearance</h3><div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-chip ${theme() === k ? 'on' : ''}" data-theme="${k}" style="--c1:rgb(${t[1]});--c2:rgb(${t[2]})"><i></i>${t[0]}</button>`).join('')}</div>
       <p class="muted">Big-screen mode is made for TVs and controllers: arrows or the D-pad to move, Enter or A to play, Esc or B to leave.</p><button class="btn install small" id="go-big">📺 Big-screen mode</button></div>
@@ -371,6 +430,7 @@ function renderProfile() {
   v.querySelectorAll('.theme-chip').forEach(b => { b.onclick = () => { try { localStorage.setItem('db10-theme', b.dataset.theme); } catch { /* fine */ } applyTheme(); renderProfile(); }; });
   $('go-big').onclick = openBig;
   if (!me) return;
+  loadShop().then(() => { const c = $('custom-view'); if (!c) return; const mine = shopItems.filter(i => (me.inv || []).includes(i.id)); c.innerHTML = (mine.length ? itemCards(mine) : '<p class="muted">You have nothing to wear yet.</p>') + '<p class="muted">Earn points with daily quests and spend them in the <a href="#" id="go-rew" style="color:var(--blue)">points shop</a> on frames, banners, name colours and titles.</p>'; wireItems(c, renderProfile); $('go-rew').onclick = e => { e.preventDefault(); tab('rewards'); }; if (eq.title && !tname) renderProfile(); });
   const err = t => { $('set-err').textContent = t || ''; };
   const save = async (body, ok) => { err(); const r = await api.account('profile', body); if (r.error) return err(r.error); me = r.me; await loadAvatars(); renderMe(); renderProfile(); toast(ok); };
   $('set-av').onchange = async e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = async () => { try { const c = await shrink(rd.result, 256); save({ avatar: c.image }, 'Profile picture updated'); } catch { err("That picture couldn't be opened."); } }; rd.readAsDataURL(f); };
@@ -408,7 +468,7 @@ function joinFriend(name) {
   toast(`Joining ${name} in ${g.name}…`); api.launch(g.id, 'online', p.room);
 }
 function actText(e) {
-  const g = catalog.games.find(x => x.id === e.game), gn = esc(e.title || (g ? g.name : 'a game')), who = `<b data-profile="${esc(e.name)}">${esc(e.name)}</b>`;
+  const g = catalog.games.find(x => x.id === e.game), gn = esc(e.title || (g ? g.name : 'a game')), who = `<b data-profile="${esc(e.name)}">${NM(e.name)}</b>`;
   const mine = me && e.name.toLowerCase() === me.name.toLowerCase();
   if (e.type === 'achieve') { const a = (e.ids || []).map(id => ((g && g.achievements) || []).find(x => x.id === id)).filter(Boolean); return `🏆 ${who} unlocked ${a.length ? a.map(x => `${x.icon} ${esc(x.name)}`).join(', ') : 'an achievement'} in ${gn}`; }
   if (e.type === 'score') return `${(e.passed || []).some(n => me && n.toLowerCase() === me.name.toLowerCase()) && !mine ? '🏁' : '📈'} ${who} scored ${Number(e.score).toLocaleString()} in ${gn}${(e.passed || []).length ? ` and beat ${e.passed.map(n => me && n.toLowerCase() === me.name.toLowerCase() ? '<b>your</b>' : esc(n) + "'s").join(', ')} score` : ''}`;
@@ -687,6 +747,7 @@ api.on('queue', q => { queued = q; dlCtl(); refresh(); });
 api.on('cloud', c => { const g = catalog.games.find(x => x.id === c.id); if (g) toast(c.restored ? `☁️ Loaded your cloud save for ${g.name}` : `☁️ ${g.name} progress saved to the cloud`); });
 api.on('shot', s => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Share'; b.onclick = async () => { $('toast').hidden = true; composing = { game: s.id }; Object.assign(composing, await shrink(await api.shotData(s.file))); tab('community'); }; toast(`📸 Screenshot saved (${gameName(s.id)})`, b, 6000); });
 api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); } refresh(); });
+api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
 api.on('playing', p => { playing = p; beat(); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 

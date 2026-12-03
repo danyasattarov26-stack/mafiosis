@@ -12,6 +12,7 @@
   <nav>
     <button data-tab="store" class="on">STORE</button>
     <button data-tab="library">LIBRARY</button>
+    <button data-tab="rewards">REWARDS</button>
     <button data-tab="community">COMMUNITY</button>
     <button data-tab="profile">PROFILE</button>
     <button data-tab="friends">FRIENDS <span class="badge" id="req-badge" hidden></span></button>
@@ -19,6 +20,7 @@
   <div class="spacer"></div>
   <button class="pill update" id="update-pill" hidden></button>
   <button class="pill big-btn" id="big-btn" title="Big-screen mode (TV + controller)">📺</button>
+  <button class="pill pts-pill" id="me-pts" hidden title="Your points: finish daily quests to earn more">🪙 0</button>
   <button class="account" id="account-btn"><span class="avatar" id="me-avatar">?</span><span id="me-name">Sign in</span></button>
 </header>
 
@@ -52,6 +54,7 @@
   <section id="community" class="tab"><div class="comm-inner" id="community-view"></div></section>
 
   <!-- PROFILE -->
+  <section id="rewards" class="tab"><div class="friends-inner" id="rewards-view"></div></section>
   <section id="profile" class="tab"><div class="friends-inner" id="profile-view"></div></section>
 
   <!-- FRIENDS -->

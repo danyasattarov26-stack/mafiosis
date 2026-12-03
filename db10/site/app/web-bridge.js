@@ -25,6 +25,11 @@
     } catch { return { error: 'You seem to be offline.' }; }
   }
   const lib = () => { try { return JSON.parse(localStorage.getItem('db10-web-lib')) || { games: {} }; } catch { return { games: {} }; } };
+  // the game plays in another tab: the time until you come back here counts toward daily quests (at most 4 hours)
+  let open = null; const handlers = {};
+  function playedSince(id) { report(); open = { id, at: Date.now() }; }
+  function report() { if (!open || !tok()) { open = null; return; } const o = open; open = null; const seconds = Math.min(4 * 3600, Math.round((Date.now() - o.at) / 1000)); account('played', { game: o.id, seconds }).then(r => { const f = handlers.quests; if (f) f({ id: o.id, ...r }); }).catch(() => {}); }
+  addEventListener('focus', () => { if (open && Date.now() - open.at > 5000) report(); });
   const launcherOnly = async () => ({ error: 'That needs the DB10 launcher on your computer.' });
   window.db10 = {
     web: true,
@@ -35,11 +40,11 @@
     shots: async () => [], shotData: async () => null, openShots: async () => {},
     buy: async id => { const r = await account('buy', { game: id }); if (r.url) location.href = r.url; return r; },
     release: launcherOnly, install: launcherOnly, verify: launcherOnly, pauseDownload: async () => {}, uninstall: async () => lib(), setMods: async () => lib(), setGot: async () => lib(), openFolder: async () => {},
-    launch: async (id, _mode, room) => { const g = (catalog.games || []).find(x => x.id === id); if (g && g.url) window.open(g.url + (room && /^[A-Za-z0-9]{4,8}$/.test(room) ? (g.url.includes('?') ? '&' : '?') + 'room=' + room : ''), '_blank', 'noopener'); },
+    launch: async (id, _mode, room) => { const g = (catalog.games || []).find(x => x.id === id); if (g && g.url) { playedSince(id); window.open(g.url + (room && /^[A-Za-z0-9]{4,8}$/.test(room) ? (g.url.includes('?') ? '&' : '?') + 'room=' + room : ''), '_blank', 'noopener'); } },
     openExternal: async url => { window.open(url, '_blank', 'noopener'); },
     fullscreen: async on => { try { if (on) await document.documentElement.requestFullscreen(); else if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* fine */ } },
     restartToUpdate: async () => {},
     uploadPart: async (q, buf) => { try { return await (await fetch(`${API}?${new URLSearchParams(q)}`, { method: 'POST', headers: { ...auth(), 'content-type': 'application/octet-stream' }, body: buf })).json(); } catch { return { error: 'The upload failed.' }; } },
-    on: () => {},
+    on: (ev, fn) => { handlers[ev] = fn; },
   };
 })();
