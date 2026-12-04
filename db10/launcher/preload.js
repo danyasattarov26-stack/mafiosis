@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('db10', {
   shareControl: on => ipcRenderer.invoke('shareControl', on),
   shareEnd: () => ipcRenderer.invoke('shareEnd'),
   shareTakeBack: () => ipcRenderer.invoke('shareTakeBack'),
+  keepAwake: on => ipcRenderer.invoke('keepAwake', on),
   shareInput: list => ipcRenderer.send('shareInput', list),
   pickExe: id => ipcRenderer.invoke('pickExe', id),
   forgetExe: id => ipcRenderer.invoke('forgetExe', id),

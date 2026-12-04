@@ -8,7 +8,7 @@
     encrypted with the OS keychain (safeStorage) when available.
   - The launcher updates itself with electron-updater from the GitHub releases.
 */
-const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, session, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const AdmZip = require('adm-zip');
@@ -298,6 +298,10 @@ function shareTarget() { // the DB10 game's own window, or the whole main screen
   if (w && !w.isDestroyed()) { const b = w.getContentBounds(); return { w, b }; }
   return { w: null, b: screen.getPrimaryDisplay().bounds };
 }
+// keep the PC awake while the launcher is open, so your phone can always reach it (the screen may still turn off)
+let awakeId = null;
+function keepAwake(on) { if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-app-suspension'); if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null; } }
+ipcMain.handle('keepAwake', (_e, on) => { keepAwake(!!on); return awakeId != null; });
 function setupShareCapture() {
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
     if (!share) return cb({});

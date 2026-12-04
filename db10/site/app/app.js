@@ -840,7 +840,8 @@ function askToast(msg, yes, no, ms = 25000) {
   wrap.append(b1, b2); toast(msg, wrap, ms); setTimeout(() => { if (!done) no(); }, ms);
 }
 async function spSignal(d, pubkey) {
-  const from = String(d.from || ''); if (!me || !me.friends.some(f => f.toLowerCase() === from.toLowerCase())) return;
+  const from = String(d.from || ''); if (me && from.toLowerCase() === me.name.toLowerCase()) return remoteSignal(d, pubkey);
+  if (!me || !me.friends.some(f => f.toLowerCase() === from.toLowerCase())) return;
   if (!pubkey || (await spKey(from)) !== pubkey) return; // not really your friend
   if (d.ty === 'watch') {
     if (spHost) return spSend(from, { ty: 'no', sid: d.sid, why: 'busy' });
@@ -858,26 +859,47 @@ async function spSignal(d, pubkey) {
     else if (d.ty === 'stop') { closeViewer(false); toast(`${from} stopped sharing.`); }
   }
 }
+
+// remote play from your own phone (db10.fun/play): same account, so no prompt; checked against the phone's key
+let devKeys = { at: 0, keys: [] }, myPub = null;
+async function remoteSignal(d, pubkey) {
+  if (!pubkey || pubkey === (myPub = myPub || nostr.finalizeEvent({ kind: 1, created_at: 0, tags: [], content: '' }, sk).pubkey)) return;
+  if (!devKeys.keys.includes(pubkey) || Date.now() - devKeys.at > 60000) { const r = await api.apiGet({ op: 'devkeys' }).catch(() => null); devKeys = { at: Date.now(), keys: (r && r.keys) || [] }; }
+  if (!devKeys.keys.includes(pubkey) || !(Date.now() - (d.at || 0) < 30000)) return; // ignore replays of old taps
+  const me1 = me.name;
+  if (d.ty === 'hello') {
+    const games = catalog.games.filter(g => (g.external ? entry(g.id).exe : entry(g.id).installed)).map(g => ({ id: g.id, name: g.name, icon: /^https?:/.test(g.icon) ? g.icon : STORE + g.icon }));
+    spSend(me1, { ty: 'pc', sid: d.sid, games, playing: playing ? playing.id : null, sharing: !!spHost });
+  } else if (d.ty === 'launch') { const g = catalog.games.find(x => x.id === d.game); if (g && (g.external ? entry(g.id).exe : entry(g.id).installed)) api.launch(g.id, 'offline'); }
+  else if (d.ty === 'watch') { if (spHost) stopHost(true); startHost(me1, d.sid, true); }
+  else if (spHost && d.sid === spHost.sid) {
+    if (d.ty === 'answer') { await spHost.pc.setRemoteDescription(d.sdp).catch(() => {}); spFlush(spHost.pc, spHost.q); }
+    else if (d.ty === 'ice') spIce(spHost.pc, spHost.q, d.c);
+    else if (d.ty === 'stop') stopHost(false);
+  }
+}
 // ---- you share ----
-async function startHost(viewer, sid) {
-  const info = await api.shareStart(playing.id, viewer); let stream;
-  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true }); }
+async function startHost(viewer, sid, remote = false) {
+  const label = remote ? 'Your phone' : viewer, info = await api.shareStart(playing ? playing.id : null, label); let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: remote ? 60 : 30 }, audio: true }); }
   catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
-  for (const sn of pc.getSenders()) { if (sn.track && sn.track.kind === 'video') { const p = sn.getParameters(); p.encodings = [{ maxBitrate: 6_000_000 }]; sn.setParameters(p).catch(() => {}); } }
-  spHost = { viewer, sid, pc, dc, stream, q: [] };
+  for (const sn of pc.getSenders()) { if (sn.track && sn.track.kind === 'video') { const p = sn.getParameters(); p.encodings = [{ maxBitrate: remote ? 10_000_000 : 6_000_000 }]; p.degradationPreference = 'maintain-framerate'; sn.setParameters(p).catch(() => {}); } }
+  spHost = { viewer, label, remote, sid, pc, dc, stream, q: [] };
   pc.onicecandidate = e => { if (e.candidate) spSend(viewer, { ty: 'ice', sid, c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) stopHost(true); };
   dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hostMsg(m); };
   await pc.setLocalDescription(await pc.createOffer());
-  spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing.name });
-  toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
+  spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing ? playing.name : 'your desktop' });
+  if (remote) { await api.shareControl(true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
+  else toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
 }
 function hostMsg(m) {
   const h = spHost; if (!h) return;
   if (m.t === 'in') api.shareInput(m.l);
   else if (m.t === 'ctlreq') {
+    if (h.remote) { api.shareControl(true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.asking) return;
     if (!h.dcWin && navigator.platform.indexOf('Win') !== 0) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'os' }));
     h.asking = true;
@@ -889,9 +911,9 @@ function stopHost(tell) {
   const h = spHost; if (!h) return; spHost = null;
   if (tell) { try { h.dc.send(JSON.stringify({ t: 'bye' })); } catch { /* closed */ } spSend(h.viewer, { ty: 'stop', sid: h.sid }); }
   h.stream.getTracks().forEach(t => t.stop()); setTimeout(() => { try { h.pc.close(); } catch { /* gone */ } }, 300); api.shareStop();
-  toast(`Stopped sharing with ${h.viewer}.`);
+  toast(`Stopped sharing with ${h.label.toLowerCase() === 'your phone' ? 'your phone' : h.label}.`);
 }
-api.on('share-revoked', () => { if (spHost) { try { spHost.dc.send(JSON.stringify({ t: 'ctloff' })); } catch { /* closed */ } toast('You took back control.'); } });
+api.on('share-revoked', () => { if (spHost && spHost.remote) { stopHost(true); return; } if (spHost) { try { spHost.dc.send(JSON.stringify({ t: 'ctloff' })); } catch { /* closed */ } toast('You took back control.'); } });
 api.on('share-end', () => stopHost(true));
 // ---- you watch ----
 function watchFriend(name) {
@@ -978,3 +1000,14 @@ function closeViewer(tell) {
   $('submit-go').onclick = openSubmit;
   if (me && unreadTotal()) toast(`💬 You have ${unreadTotal()} unread message${unreadTotal() > 1 ? 's' : ''}. See the FRIENDS tab.`);
 })();
+
+// 📱 phone play: the link, and keeping the PC awake so the phone can always reach it
+const awakeOn = () => { try { return localStorage.getItem('db10-awake') !== '0'; } catch { return true; } };
+if (api.keepAwake) api.keepAwake(awakeOn());
+document.getElementById('phone-btn').onclick = () => {
+  const wrap = document.createElement('div'); wrap.className = 'invite-toast';
+  const t = document.createElement('button'); t.className = 'btn small'; const lab = () => (t.textContent = awakeOn() ? '☕ Keep PC awake: ON' : '💤 Keep PC awake: OFF'); lab();
+  t.onclick = () => { try { localStorage.setItem('db10-awake', awakeOn() ? '0' : '1'); } catch {} if (api.keepAwake) api.keepAwake(awakeOn()); lab(); };
+  const x = document.createElement('button'); x.className = 'btn small'; x.textContent = 'Close'; x.onclick = () => wrap.remove();
+  wrap.append(t, x); toast('📱 On your phone, open db10-games.vercel.app/play and sign in with this account. Keep this launcher open.', wrap, 30000);
+};

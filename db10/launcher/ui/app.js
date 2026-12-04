@@ -1000,3 +1000,14 @@ function closeViewer(tell) {
   $('submit-go').onclick = openSubmit;
   if (me && unreadTotal()) toast(`💬 You have ${unreadTotal()} unread message${unreadTotal() > 1 ? 's' : ''}. See the FRIENDS tab.`);
 })();
+
+// 📱 phone play: the link, and keeping the PC awake so the phone can always reach it
+const awakeOn = () => { try { return localStorage.getItem('db10-awake') !== '0'; } catch { return true; } };
+if (api.keepAwake) api.keepAwake(awakeOn());
+document.getElementById('phone-btn').onclick = () => {
+  const wrap = document.createElement('div'); wrap.className = 'invite-toast';
+  const t = document.createElement('button'); t.className = 'btn small'; const lab = () => (t.textContent = awakeOn() ? '☕ Keep PC awake: ON' : '💤 Keep PC awake: OFF'); lab();
+  t.onclick = () => { try { localStorage.setItem('db10-awake', awakeOn() ? '0' : '1'); } catch {} if (api.keepAwake) api.keepAwake(awakeOn()); lab(); };
+  const x = document.createElement('button'); x.className = 'btn small'; x.textContent = 'Close'; x.onclick = () => wrap.remove();
+  wrap.append(t, x); toast('📱 On your phone, open db10-games.vercel.app/play and sign in with this account. Keep this launcher open.', wrap, 30000);
+};
