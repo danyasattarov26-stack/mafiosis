@@ -287,6 +287,11 @@ export async function GET(request) {
       const me = await whoAmI(request); if (!me || !isAdmin(me.user.name)) return json({ error: 'Only admins can see analytics.' }, 403);
       return json(await analytics(Number(q.get('day')) || dayNow()));
     }
+    if (op === 'devkeys') { const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401); return json({ keys: me.user.devkeys || [] }); }
+    if (op === 'key') { // a player's current launcher key, so friends can check who a spectate request really comes from
+      const n = q.get('name') || ''; const { user } = NAME.test(n) ? await store.read(n) : { user: null };
+      return json({ pk: (user && user.pk) || null });
+    }
     if (op === 'releases') return json({ releases: (await readJson(RELEASES)).v || {} });
     if (op === 'profile') {
       const n = q.get('name') || ''; const { user } = NAME.test(n) ? await store.read(n) : { user: null };
@@ -453,6 +458,8 @@ async function handlePost(request) {
       }
       return json({ improved: improved !== false, challenge });
     }
+    if (b.op === 'setdevkey') { const pk = String(b.pk || ''); if (!/^[0-9a-f]{64}$/.test(pk)) return json({ error: 'Bad key.' }, 400); await update(myName, x => { x.devkeys = [...(x.devkeys || []).filter(k => k !== pk), pk].slice(-6); }); return json({ ok: true }); }
+    if (b.op === 'setkey') { const pk = String(b.pk || ''); if (!/^[0-9a-f]{64}$/.test(pk)) return json({ error: 'Bad key.' }, 400); await update(myName, x => { if (x.pk === pk) return false; x.pk = pk; }); return json({ ok: true }); }
     if (b.op === 'quests') { // today's quests for every game in your library
       const cat = await catalogOf(request), mine = new Set(me.user.owned || []), have = new Set([].concat(b.have || []).map(String));
       const games = cat.filter(g => !g.comingSoon && !g.external && (mine.has(g.id) || have.has(g.id)));

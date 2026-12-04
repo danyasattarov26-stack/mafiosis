@@ -8,7 +8,7 @@
     encrypted with the OS keychain (safeStorage) when available.
   - The launcher updates itself with electron-updater from the GitHub releases.
 */
-const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, session, globalShortcut, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const AdmZip = require('adm-zip');
@@ -287,12 +287,98 @@ async function account(op, body = {}) {
   return j;
 }
 
+
+/* ----- spectate and remote play: a friend watches your game, and with your OK plays it with their keyboard and mouse.
+   The picture goes straight to them over WebRTC (set up in ui/app.js); input arrives here and is typed into Windows
+   with SendInput. Ctrl+Shift+X (or the bar at the top of the screen) takes control back, or stops sharing. ----- */
+let share = null, bar = null;
+const SHARE_KEY = 'CommandOrControl+Shift+X';
+function shareTarget() { // the DB10 game's own window, or the whole main screen for games from other stores
+  const w = share && share.gameId && gameWins.get(share.gameId);
+  if (w && !w.isDestroyed()) { const b = w.getContentBounds(); return { w, b }; }
+  return { w: null, b: screen.getPrimaryDisplay().bounds };
+}
+function setupShareCapture() {
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
+    if (!share) return cb({});
+    try {
+      const { w } = shareTarget(), list = await desktopCapturer.getSources({ types: ['window', 'screen'] });
+      const primary = String(screen.getPrimaryDisplay().id);
+      const src = (w && list.find(x => x.id === w.getMediaSourceId())) || list.find(x => x.id.startsWith('screen:') && x.display_id === primary) || list.find(x => x.id.startsWith('screen:'));
+      cb(src ? { video: src, ...(process.platform === 'win32' ? { audio: 'loopback' } : {}) } : {});
+    } catch { cb({}); }
+  });
+}
+function shareBar() {
+  const text = share ? (share.control ? `🎮 ${share.viewer} is playing your game` : `🔴 ${share.viewer} is watching`) : '';
+  if (!share) { if (bar && !bar.isDestroyed()) bar.close(); bar = null; return; }
+  if (!bar || bar.isDestroyed()) {
+    const d = screen.getPrimaryDisplay().workArea;
+    bar = new BrowserWindow({ width: 460, height: 46, x: Math.round(d.x + d.width / 2 - 230), y: d.y + 8, frame: false, transparent: true, resizable: false, movable: true, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false,
+      webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') } });
+    bar.setAlwaysOnTop(true, 'screen-saver'); bar.setVisibleOnAllWorkspaces(true);
+    bar.loadURL('db10://launcher/sharebar.html'); bar.once('ready-to-show', () => bar.showInactive());
+  }
+  const send = () => bar && !bar.isDestroyed() && bar.webContents.send('sharebar', { text, control: !!share.control });
+  if (bar.webContents.isLoading()) bar.webContents.once('did-finish-load', send); else send();
+}
+function takeBack() {
+  if (!share) return;
+  if (share.control) { share.control = false; push('share-revoked', null); shareBar(); } else push('share-end', null);
+}
+ipcMain.handle('shareStart', (_e, gameId, viewer) => {
+  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 16), control: false };
+  try { globalShortcut.register(SHARE_KEY, takeBack); } catch { /* taken by another app */ }
+  shareBar(); return { ok: true, win: process.platform === 'win32' };
+});
+ipcMain.handle('shareStop', () => { share = null; try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
+ipcMain.handle('shareControl', (_e, on) => { if (!share) return false; share.control = !!on && process.platform === 'win32'; shareBar(); return share.control; });
+ipcMain.handle('shareEnd', () => push('share-end', null));
+ipcMain.handle('shareTakeBack', () => takeBack());
+ipcMain.on('shareInput', (_e, list) => { if (share && share.control && Array.isArray(list)) for (const ev of list.slice(0, 64)) { try { inject(ev); } catch { /* bad event */ } } });
+
+// Windows input: SendInput through koffi (no compiling); scan codes, so games that read raw keys get them too
+let SI = null;
+function winInput() {
+  if (SI) return SI;
+  const koffi = require('koffi'), user32 = koffi.load('user32.dll');
+  const MI = koffi.struct('DB10_MOUSEINPUT', { dx: 'int32', dy: 'int32', mouseData: 'uint32', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr' });
+  const KI = koffi.struct('DB10_KEYBDINPUT', { wVk: 'uint16', wScan: 'uint16', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr' });
+  const HI = koffi.struct('DB10_HARDWAREINPUT', { uMsg: 'uint32', wParamL: 'uint16', wParamH: 'uint16' });
+  const IN = koffi.struct('DB10_INPUT', { type: 'uint32', u: koffi.union('DB10_INPUT_U', { mi: MI, ki: KI, hi: HI }) });
+  const fn = user32.func('uint32 __stdcall SendInput(uint32 cInputs, DB10_INPUT *pInputs, int cbSize)'), size = koffi.sizeof(IN);
+  SI = { mouse: mi => fn(1, { type: 0, u: { mi: { dx: 0, dy: 0, mouseData: 0, time: 0, dwExtraInfo: 0, ...mi } } }, size), key: ki => fn(1, { type: 1, u: { ki: { wVk: 0, time: 0, dwExtraInfo: 0, ...ki } } }, size) };
+  return SI;
+}
+// KeyboardEvent.code → [scan code, extended]
+const SCAN = (() => {
+  const m = {}, row = (codes, start) => codes.split(' ').forEach((c, i) => { m[c] = [start + i, 0]; });
+  row('Escape Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace Tab KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Enter ControlLeft KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backquote ShiftLeft Backslash KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight NumpadMultiply AltLeft Space CapsLock F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 NumLock ScrollLock Numpad7 Numpad8 Numpad9 NumpadSubtract Numpad4 Numpad5 Numpad6 NumpadAdd Numpad1 Numpad2 Numpad3 Numpad0 NumpadDecimal', 1);
+  Object.assign(m, { IntlBackslash: [0x56, 0], F11: [0x57, 0], F12: [0x58, 0], NumpadEnter: [0x1c, 1], ControlRight: [0x1d, 1], NumpadDivide: [0x35, 1], AltRight: [0x38, 1], Home: [0x47, 1], ArrowUp: [0x48, 1], PageUp: [0x49, 1], ArrowLeft: [0x4b, 1], ArrowRight: [0x4d, 1], End: [0x4f, 1], ArrowDown: [0x50, 1], PageDown: [0x51, 1], Insert: [0x52, 1], Delete: [0x53, 1], ContextMenu: [0x5d, 1] });
+  return m; // Windows/Meta keys are left out on purpose
+})();
+const BTN = { 0: [0x2, 0x4], 1: [0x20, 0x40], 2: [0x8, 0x10] };
+function inject(e) {
+  if (process.platform !== 'win32') return;
+  const si = winInput();
+  if (e.t === 'kd' || e.t === 'ku') { const k = SCAN[e.c]; if (k) si.key({ wScan: k[0], dwFlags: 0x8 | (k[1] ? 0x1 : 0) | (e.t === 'ku' ? 0x2 : 0) }); return; }
+  if (e.t === 'mr') { si.mouse({ dx: Math.max(-500, Math.min(500, e.x | 0)), dy: Math.max(-500, Math.min(500, e.y | 0)), dwFlags: 0x1 }); return; } // relative (aiming, cameras)
+  if (e.t === 'ma') { // absolute, as a share of the picture they see
+    const { b } = shareTarget(), dip = { x: Math.round(b.x + Math.min(1, Math.max(0, e.x)) * b.width), y: Math.round(b.y + Math.min(1, Math.max(0, e.y)) * b.height) };
+    const p = screen.dipToScreenPoint(dip), d = screen.getPrimaryDisplay(), W = Math.round(d.size.width * d.scaleFactor), H = Math.round(d.size.height * d.scaleFactor);
+    si.mouse({ dx: Math.round(p.x * 65535 / Math.max(1, W - 1)), dy: Math.round(p.y * 65535 / Math.max(1, H - 1)), dwFlags: 0x1 | 0x8000 }); return;
+  }
+  if (e.t === 'md' || e.t === 'mu') { const f = BTN[e.b]; if (f) si.mouse({ dwFlags: e.t === 'md' ? f[0] : f[1] }); return; }
+  if (e.t === 'mw') si.mouse({ dwFlags: 0x0800, mouseData: (Math.max(-1200, Math.min(1200, Math.round(-e.y))) >>> 0) });
+}
+
 /* ----- the launcher window ----- */
 function createMain() {
+  setupShareCapture();
   mainWin = new BrowserWindow({
     width: 1280, height: 800, minWidth: 900, minHeight: 600, title: 'DB10', backgroundColor: '#1b2838', icon: path.join(__dirname, 'ui', 'icon.png'),
     autoHideMenuBar: true, show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') },
   });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   mainWin.once('ready-to-show', () => mainWin.show());
