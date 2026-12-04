@@ -80,6 +80,7 @@ body.desk #ctl{display:none}
     <div id="kgrid"></div>
   </div>
   <div id="msg"></div>
+  <div id="dbg" style="position:absolute;left:8px;top:max(6px,env(safe-area-inset-top));z-index:6;font:11px/1.3 ui-monospace,monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none;max-width:40vw"></div>
 </div>
 <div id="rot">🔄 Turn your phone sideways to play.</div>
 <script type="module">
@@ -305,6 +306,16 @@ addEventListener('wheel', e => { if (document.pointerLockElement === $('pad')) q
 $('pad').addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); else say('Mouse locked. Press Esc to free it.'); });
 addEventListener('blur', releaseAll);
+
+// live status (helps find why a picture doesn't show)
+setInterval(async () => {
+  const el = $('dbg'); if (!el) return; if (!pc) { el.textContent = ''; return; }
+  let bytes = 0, frames = 0, codec = '?', dec = 0;
+  try { const st = await pc.getStats(); const cs = {}; st.forEach(r => { if (r.type === 'codec') cs[r.id] = r.mimeType; });
+    st.forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') { bytes = r.bytesReceived || 0; frames = r.framesReceived || 0; dec = r.framesDecoded || 0; codec = cs[r.codecId] || '?'; } }); } catch {}
+  const v = $('v');
+  el.textContent = `${pc.connectionState}/${pc.iceConnectionState} · ${codec.replace('video/', '')} · ${(bytes / 1e6).toFixed(1)}MB · got ${frames} shown ${dec} · ${v.videoWidth}x${v.videoHeight}${v.paused ? ' paused' : ''}`;
+}, 1000);
 
 if (tok) start(); else show('s-login');
 </script>
