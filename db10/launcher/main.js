@@ -9,6 +9,8 @@
   - The launcher updates itself with electron-updater from the GitHub releases.
 */
 const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen } = require('electron');
+// show the PC's real local address to WebRTC, so phones on the same Wi-Fi can reach it (iPhones can't resolve the hidden .local names)
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 const path = require('path');
 const fs = require('fs');
 const AdmZip = require('adm-zip');
