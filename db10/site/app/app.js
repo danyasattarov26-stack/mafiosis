@@ -182,7 +182,7 @@ function wireActions(root, g) {
       if (a === 'online') api.launch(g.id, 'online');
       if (a === 'uninstall') { if (confirm(`Uninstall ${g.name}? Your progress is kept.`)) { lib = await api.uninstall(g.id); refresh(); } }
       if (a === 'folder') api.openFolder(g.id);
-      if (a === 'browser') api.openExternal(g.url);
+      if (a === 'browser') api.openExternal(api.web ? location.origin + '/' + g.id : g.url); // web: the short db10.fun link
     };
   });
 }
