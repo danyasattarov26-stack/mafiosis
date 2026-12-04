@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.8",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.8.exe",
+    "version": "1.4.9",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.9.exe",
     "notes": [
+      "Remote play fix: your phone can now connect to your PC on the same Wi-Fi and get the picture.",
       "Fixes: your phone now finds your PC for remote play, and friend invites, who's online and spectate requests arrive again.",
       "Play on your phone: open db10-games.vercel.app/play on your phone, sign in, and stream your PC's games with on-screen buttons and a full keyboard menu (Windows). Driving and Minecraft get their own layouts. Press 📱 in the launcher to keep your PC awake for it.",
       "Spectate and remote play: press 👁 Watch on a friend who's playing to see their game live, then 🎮 Ask to play to take over with your keyboard and mouse (on Windows). They allow it first, and Ctrl+Shift+X takes control back any time.",
@@ -19,7 +20,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.8-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.9-mac-arm64.tar.xz"
   },
   "games": [
     {
