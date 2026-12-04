@@ -27,8 +27,9 @@ fetch('/games.json', { cache: 'no-store' }).then(r => r.json()).then(cat => {
   const g = (cat.games || []).find(x => x.id === id);
   if (!g) { msg.innerHTML = '<b>No game here.</b><a class="btn" href="/">See all DB10 games</a>'; return; }
   document.title = g.name + ' · DB10';
-  if (g.web && /^https:\/\//.test(g.web)) {
-    const f = document.createElement('iframe'); f.src = g.web + location.search; f.allow = 'fullscreen; autoplay; gamepad; pointer-lock; clipboard-write; screen-wake-lock';
+  const web = g.web || g.url;
+  if (web && /^https:\/\//.test(web)) {
+    const f = document.createElement('iframe'); f.src = web + location.search; f.allow = 'fullscreen; autoplay; gamepad; pointer-lock; clipboard-write; screen-wake-lock';
     f.allowFullscreen = true; document.body.append(f); msg.remove(); f.focus();
   } else { // launcher-only games
     msg.innerHTML = `${g.icon ? `<img src="/${esc(g.icon)}" alt="">` : ''}<b>${esc(g.name)}</b><span class="dim">This game plays in the DB10 Launcher.</span><a class="btn" href="/">Get the DB10 Launcher</a>`;
