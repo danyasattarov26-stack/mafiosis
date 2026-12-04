@@ -43,13 +43,14 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backgr
 #keys .bar{display:flex;gap:8px;justify-content:space-between;align-items:center}
 #msg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:6px 12px;border-radius:8px;font-size:13px;z-index:9;display:none}
 #rot{display:none;position:fixed;inset:0;z-index:20;background:var(--bg);align-items:center;justify-content:center;text-align:center;padding:30px;font-size:17px}
-@media (orientation:portrait){#play.on~#rot{display:flex}}
+@media (orientation:portrait) and (pointer:coarse){#play.on~#rot{display:flex}}
+body.desk #ctl{display:none}
 </style>
 </head>
 <body>
 <div class="screen" id="s-login">
   <h1>📱 DB10 Remote Play</h1>
-  <div class="dim">Play the games on your PC from this phone.<br>Sign in with the same DB10 account as your launcher.</div>
+  <div class="dim">Play the games on your PC from this phone, tablet or laptop.<br>Sign in with the same DB10 account as your launcher.</div>
   <input id="u" placeholder="Name" autocomplete="username" autocapitalize="off">
   <input id="p" type="password" placeholder="Password" autocomplete="current-password">
   <button class="btn go" id="login">Sign in</button>
@@ -282,6 +283,20 @@ $('b-keys').onclick = () => $('keys').classList.add('on');
 $('k-close').onclick = () => $('keys').classList.remove('on');
 $('k-hold').onclick = () => { hold = !hold; $('k-hold').textContent = 'Hold: ' + (hold ? 'on' : 'off'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+
+// ---- on a laptop or PC: real keyboard and mouse. Click the picture to lock the mouse; Esc frees it (hold Shift+Esc to send Esc) ----
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+if (!TOUCH) document.body.classList.add('desk');
+const inPlay = () => $('play').classList.contains('on') && !$('keys').classList.contains('on');
+addEventListener('keydown', e => { if (!inPlay() || TOUCH && !e.code) return; if (e.code === 'Escape' && !e.shiftKey) return; e.preventDefault(); if (!e.repeat) kd(e.code); });
+addEventListener('keyup', e => { if (!inPlay()) return; if (e.code === 'Escape' && e.shiftKey) { kd('Escape'); } e.preventDefault(); ku(e.code); });
+$('pad').addEventListener('mousedown', e => { if (TOUCH) return; if (document.pointerLockElement !== $('pad')) { $('pad').requestPointerLock?.(); return; } e.preventDefault(); md(e.button); });
+addEventListener('mouseup', e => { if (!TOUCH && document.pointerLockElement === $('pad')) mu(e.button); });
+addEventListener('mousemove', e => { if (document.pointerLockElement === $('pad')) q.push({ t: 'mr', x: e.movementX, y: e.movementY }); });
+addEventListener('wheel', e => { if (document.pointerLockElement === $('pad')) q.push({ t: 'mw', y: e.deltaY > 0 ? 120 : -120 }); }, { passive: true });
+$('pad').addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); else say('Mouse locked. Press Esc to free it.'); });
+addEventListener('blur', releaseAll);
 
 if (tok) start(); else show('s-login');
 </script>
