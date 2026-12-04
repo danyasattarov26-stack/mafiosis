@@ -9,6 +9,7 @@
   let catalog = null;
   async function loadCatalog() {
     catalog = await (await fetch('/games.json', { cache: 'no-store' })).json();
+    if (catalog.external) { catalog.games = catalog.games.concat(catalog.external); delete catalog.external; }
     try { const extra = (await (await fetch(`${API}?op=extra`, { cache: 'no-store', headers: auth() })).json()).games || []; catalog.games = catalog.games.filter(g => !g.community).concat(extra); } catch { /* fine */ }
     try { const rel = (await (await fetch(`${API}?op=releases`, { cache: 'no-store' })).json()).releases || {}; for (const g of catalog.games) if (rel[g.id]) Object.assign(g, { comingSoon: false, released: true, version: rel[g.id].version, size: rel[g.id].size }); } catch { /* fine */ }
     for (const g of catalog.games) { g.image = local(g.image); g.icon = local(g.icon); }

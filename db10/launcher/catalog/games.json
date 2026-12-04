@@ -5,6 +5,7 @@
     "version": "1.4.5",
     "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.5.exe",
     "notes": [
+      "Games from other stores in your library: BeamNG.drive, Minecraft, Moonsweepers and Among Us. Buy them on their store, or press \"I already own the game\", pick the game file once, and Play starts it from DB10.",
       "Longshot online duels work in the launcher: Play online, or Join a friend who's in a match.",
       "Points are DB10's currency now: earn them with daily quests, buy games with them (Longshot, Moped Garage), gift them to friends, and spend them on frames, banners, name colours and titles from Common to Mythic. Plus new covers for every game in your library.",
       "Games work like Steam now: press Get to add a game to your library, Install it, then Play it offline or online. Your library follows your account to other PCs.",
@@ -789,6 +790,128 @@
       "paid": false,
       "cover": "img/moped-garage-cover.jpg",
       "pts": 4000
+    }
+  ],
+  "external": [
+    {
+      "id": "beamng-drive",
+      "name": "BeamNG.drive",
+      "tagline": "Crash anything. Physics does the rest.",
+      "genre": "Simulation · Driving",
+      "description": "A driving sandbox with soft-body physics: every car bends, crumples and breaks like the real thing. Drive, race, crash and mod.",
+      "external": {
+        "store": "Steam",
+        "buy": "https://store.steampowered.com/app/284160/BeamNGdrive/"
+      },
+      "price": "On Steam",
+      "features": [
+        "Bought on Steam, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "BeamNG.drive can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/beamng-drive-icon.png",
+      "image": "img/beamng-drive.jpg",
+      "cover": "img/beamng-drive-cover.jpg",
+      "color": "#ff7814",
+      "bg": "#1e140a",
+      "version": "—",
+      "size": 0
+    },
+    {
+      "id": "minecraft",
+      "name": "Minecraft",
+      "tagline": "Build anything. Survive the night.",
+      "genre": "Sandbox · Survival",
+      "description": "Explore a world made of blocks, gather, craft and build, alone or with friends. Minecraft is sold on minecraft.net, not on Steam.",
+      "external": {
+        "store": "minecraft.net",
+        "buy": "https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc"
+      },
+      "price": "On minecraft.net",
+      "features": [
+        "Bought on minecraft.net, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Minecraft can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/minecraft-icon.png",
+      "image": "img/minecraft.jpg",
+      "cover": "img/minecraft-cover.jpg",
+      "color": "#5ab43c",
+      "bg": "#14280f",
+      "version": "—",
+      "size": 0
+    },
+    {
+      "id": "moonsweepers",
+      "name": "Moonsweepers",
+      "tagline": "Sweep the moons. Mind the dark.",
+      "genre": "Action · Space",
+      "description": "Moonsweepers, from Steam. Already have it? Point DB10 at it and play it from here.",
+      "external": {
+        "store": "Steam",
+        "buy": "https://store.steampowered.com/search/?term=Moonsweepers"
+      },
+      "price": "On Steam",
+      "features": [
+        "Bought on Steam, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Moonsweepers can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/moonsweepers-icon.png",
+      "image": "img/moonsweepers.jpg",
+      "cover": "img/moonsweepers-cover.jpg",
+      "color": "#9678ff",
+      "bg": "#0a0a23",
+      "version": "—",
+      "size": 0
+    },
+    {
+      "id": "among-us",
+      "name": "Among Us",
+      "tagline": "Trust no one.",
+      "genre": "Party · Multiplayer",
+      "description": "Work together to fix the ship, while one of you is the impostor. Play with 4 to 15 players online.",
+      "external": {
+        "store": "Steam",
+        "buy": "https://store.steampowered.com/app/945360/Among_Us/"
+      },
+      "price": "On Steam",
+      "features": [
+        "Bought on Steam, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Among Us can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/among-us-icon.png",
+      "image": "img/among-us.jpg",
+      "cover": "img/among-us-cover.jpg",
+      "color": "#e62832",
+      "bg": "#0f0a1e",
+      "version": "—",
+      "size": 0
     }
   ]
 }

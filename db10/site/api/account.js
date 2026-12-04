@@ -455,7 +455,7 @@ async function handlePost(request) {
     }
     if (b.op === 'quests') { // today's quests for every game in your library
       const cat = await catalogOf(request), mine = new Set(me.user.owned || []), have = new Set([].concat(b.have || []).map(String));
-      const games = cat.filter(g => !g.comingSoon && (mine.has(g.id) || have.has(g.id)));
+      const games = cat.filter(g => !g.comingSoon && !g.external && (mine.has(g.id) || have.has(g.id)));
       const u = structuredClone(me.user); todayOf(u);
       return json({ day: u.q.d, ends: (u.q.d + 1) * DAY, pts: ptsOf(u), quests: Object.fromEntries(games.map(g => [g.id, questView(g, u)])) });
     }

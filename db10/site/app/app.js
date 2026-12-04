@@ -33,6 +33,7 @@ async function getGame(g) {
 }
 function playOrInstall(g) {
   if (!gotGame(g)) return openStorePage(g.id);
+  if (g.external) return entry(g.id).exe ? api.launch(g.id, 'offline') : openStorePage(g.id);
   if (entry(g.id).installed) return api.launch(g.id, 'offline');
   if (!dl) { api.install(g.id); toast(`Installing ${g.name}…`); } else toast(`${g.name} will install after the current download.`);
 }
@@ -147,6 +148,9 @@ function actionButtons(g, big = true) {
   if (g.comingSoon) return `<button class="btn install" disabled>Coming soon</button><button class="btn dark" data-act="wish">${wishlist().includes(g.id) ? '♥ On your wishlist' : '♡ Add to wishlist'}</button>`;
   const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = (g.url || g.p2p) && e.installed ? '<button class="btn dark" data-act="online">🌐 Play online</button>' : '';
   if (busy) return `<button class="btn install" disabled>${dl.phase === 'install' ? 'Installing…' : `Downloading ${dl.total ? Math.round(dl.done / dl.total * 100) : 0}%`}</button>${dl.phase === 'install' ? '' : '<button class="btn dark" data-act="pause">❚❚ Pause</button>'}`;
+  if (g.external) return e.exe && !api.web
+    ? `<button class="btn play" data-act="play">▶ Play</button><button class="btn dark" data-act="pickexe">Change game file…</button><button class="btn dark" data-act="forgetexe">Remove</button>`
+    : `<button class="btn install" data-act="extbuy">Buy · ${esc(g.external.store)}</button>${api.web ? '<span class="muted" style="align-self:center">Already own it? Add it in the DB10 launcher.</span>' : '<button class="btn dark" data-act="pickexe">I already own the game</button>'}`;
   if (queued.includes(g.id)) return '<button class="btn install" disabled>Queued</button><button class="btn dark" data-act="pause">Cancel</button>';
   if (g.pts && !ownsGame(g)) return `<button class="btn play" data-act="ptsbuy">Buy · 🪙 ${g.pts.toLocaleString()}</button>${me ? `<span class="muted" style="align-self:center">You have 🪙 ${(me.pts || 0).toLocaleString()}</span>` : ''}`;
   if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
@@ -168,6 +172,9 @@ function wireActions(root, g) {
       if (a === 'wish') { const l = wishlist(), i = l.indexOf(g.id); if (i >= 0) l.splice(i, 1); else l.push(g.id); setWishlist(l); toast(i >= 0 ? `Removed ${g.name} from your wishlist` : `♥ ${g.name} is on your wishlist. We'll tell you the moment it's out.`); refresh(); renderStore(); }
       if (a === 'buy') buyGame(g);
       if (a === 'get') getGame(g);
+      if (a === 'extbuy') { if (api.web) window.open(g.external.buy, '_blank', 'noopener'); else api.openExternal(g.external.buy); }
+      if (a === 'pickexe') { toast(`Pick ${g.name}'s game file: the .exe (or its shortcut) on Windows, the app on a Mac.`); lib = await api.pickExe(g.id); if (entry(g.id).exe) toast(`✔ ${g.name} is in your library. Press Play to start it.`); refresh(); if (!$('store-page').hidden) openStorePage(g.id); if (document.querySelector('#library.on')) renderLibrary(); }
+      if (a === 'forgetexe') { if (!confirm(`Remove ${g.name} from DB10? The game itself stays on your PC.`)) return; lib = await api.forgetExe(g.id); refresh(); if (!$('store-page').hidden) openStorePage(g.id); if (document.querySelector('#library.on')) renderLibrary(); }
       if (a === 'ptsbuy') { if (!me) { toast('Sign in on the FRIENDS tab to buy games with points.'); return; } if ((me.pts || 0) < g.pts) { toast(`You need ${(g.pts - (me.pts || 0)).toLocaleString()} more points. Finish daily quests in REWARDS to earn them.`); return; } if (!confirm(`Buy ${g.name} for ${g.pts.toLocaleString()} points?`)) return; const r = await api.account('get', { game: g.id }).catch(e => ({ error: e.message })); if (r.error) { toast(r.error); return; } me = r.me; renderMe(); lib = await api.setGot(g.id, true); toast(`🎉 ${g.name} is yours! Install it to play.`); refresh(); openStorePage(g.id); }
       if (a === 'release-folder' || a === 'release-zip') { const r = await api.release(g.id, a === 'release-zip' ? 'zip' : 'folder'); if (r && r.error) toast(r.error); }
       if (a === 'gift') giftDialog(null, g.id);
@@ -807,6 +814,7 @@ api.on('cloud', c => { const g = catalog.games.find(x => x.id === c.id); if (g) 
 api.on('shot', s => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Share'; b.onclick = async () => { $('toast').hidden = true; composing = { game: s.id }; Object.assign(composing, await shrink(await api.shotData(s.file))); tab('community'); }; toast(`📸 Screenshot saved (${gameName(s.id)})`, b, 6000); });
 api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); } refresh(); });
 api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
+api.on('external-missing', x => { const g = catalog.games.find(y => y.id === x.id); toast(`Couldn't find ${g ? g.name : 'the game'} where you pointed DB10. Press "Change game file…" on its page.`, null, 7000); });
 api.on('playing', p => { playing = p; beat(); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 
