@@ -17,5 +17,111 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/gst",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/mye",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/rarefied",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/standstill",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/crumple",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/trains",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/cliff",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/aura",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/dodger",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/sombras",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/zombies",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/touchline",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/skyfarer",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/longshot",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/moonhop",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/moped",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/game-store-together",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/make-your-earth",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/crumple-zone",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/train-track-builder",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/cliff-climber",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/aura-farming",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/road-dodger",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/sombras-de-lisboa",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/zombie-survivors",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/moped-garage",
+      "destination": "/g.html"
+    }
   ]
 }
