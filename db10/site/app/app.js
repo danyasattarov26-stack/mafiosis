@@ -364,7 +364,7 @@ function sendInvite(friend, gameId) {
 let inviteSub = null;
 function subscribeInvites() {
   if (!pool || !me) return; if (inviteSub) try { inviteSub.close(); } catch { /* closed */ }
-  inviteSub = pool.subscribeMany(RELAYS, [{ kinds: [KIND], '#t': ['db10i-' + me.name.toLowerCase(), 'db10m-' + me.name.toLowerCase(), 'db10s-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 60 }], {
+  inviteSub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': ['db10i-' + me.name.toLowerCase(), 'db10m-' + me.name.toLowerCase(), 'db10s-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 60 }, {
     onevent(ev) { try { const d = JSON.parse(ev.content); if (d.sp) { spSignal(d, ev.pubkey); return; } if (d.msg) { chatPing(String(d.from || '')); return; } const g = catalog.games.find(x => x.id === d.g); if (!d.invite || !g || !me.friends.some(f => f.toLowerCase() === String(d.from).toLowerCase())) return;
       const join = document.createElement('button'); join.className = 'btn play'; join.style.fontSize = '14px'; join.style.padding = '6px 16px'; join.textContent = '▶ Join';
       join.onclick = () => { $('toast').hidden = true; if (!entry(g.id).installed) { toast(`Install ${g.name} first, then join ${d.from}.`); tab('store'); openStorePage(g.id); return; } if (d.r && g.url) api.launch(g.id, 'online', String(d.r)); else api.launch(g.id, 'offline'); };
@@ -376,7 +376,7 @@ function subscribePresence() {
   if (!pool || !me) return;
   if (sub) try { sub.close(); } catch { /* already closed */ }
   const tags = me.friends.map(f => 'db10p-' + f.toLowerCase()); if (!tags.length) return;
-  sub = pool.subscribeMany(RELAYS, [{ kinds: [KIND], '#t': tags, since: Math.floor(Date.now() / 1000) - 90 }], {
+  sub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': tags, since: Math.floor(Date.now() / 1000) - 90 }, {
     onevent(ev) { try { const d = JSON.parse(ev.content), k = String(d.n || '').toLowerCase(); if (!me.friends.some(f => f.toLowerCase() === k)) return; const was = presence.get(k); presence.set(k, { at: Date.now(), game: d.g || null, room: typeof d.r === 'string' ? d.r : null }); if (was && was.room !== (d.r || null) && document.querySelector('#friends.on')) renderFriends(); if (!was || Date.now() - was.at > 75000) { if (document.querySelector('#friends.on')) renderFriends(); } } catch { /* bad event */ } },
   });
 }

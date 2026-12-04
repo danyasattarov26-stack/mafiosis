@@ -118,7 +118,7 @@ async function start() {
   await post({ op: 'setdevkey', pk: myPk }).catch(() => {});
   pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null;
   pool = new SimplePool();
-  sub = pool.subscribeMany(RELAYS, [{ kinds: [KIND], '#t': ['db10s-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 20 }], { onevent: onEvent });
+  sub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': ['db10s-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 20 }, { onevent: onEvent });
   hello(); helloT = setInterval(() => { if (!pcInfo) hello(); }, 3000);
 }
 function send(obj) {
