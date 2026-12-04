@@ -885,6 +885,7 @@ async function startHost(viewer, sid, remote = false) {
   catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs, r = x => /vp8/i.test(x.mimeType) ? 0 : /h264/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec/i.test(x.mimeType) ? 3 : 1; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch { /* keep defaults */ } } } // VP8 first: plays on iPhones too
   for (const sn of pc.getSenders()) { if (sn.track && sn.track.kind === 'video') { const p = sn.getParameters(); p.encodings = [{ maxBitrate: remote ? 10_000_000 : 6_000_000 }]; p.degradationPreference = 'maintain-framerate'; sn.setParameters(p).catch(() => {}); } }
   spHost = { viewer, label, remote, sid, pc, dc, stream, q: [] };
   pc.onicecandidate = e => { if (e.candidate) spSend(viewer, { ty: 'ice', sid, c: e.candidate.toJSON() }); };

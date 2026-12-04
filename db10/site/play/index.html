@@ -164,10 +164,18 @@ async function onOffer(d) {
   pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => dc.send(JSON.stringify({ t: 'ctlreq' })); dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
   pc.onconnectionstatechange = () => { if (pc && pc.connectionState === 'failed') endStream('Lost the connection to your PC.'); };
   await pc.setRemoteDescription(d.sdp);
+  // ask for VP8: iPhones prefer H.264, which the PC can't always encode (black picture)
+  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = x => /vp8/i.test(x.mimeType) ? 0 : /h264/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec/i.test(x.mimeType) ? 3 : 1; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
+  watchFrames();
   for (const c of iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
   await pc.setLocalDescription(await pc.createAnswer());
   send({ ty: 'answer', sdp: pc.localDescription });
 }
+// if no picture shows up, tap anywhere starts the video (some phones need a tap), and say so
+function watchFrames() {
+  clearTimeout(watchFrames.t); watchFrames.t = setTimeout(() => { const v = $('v'); if (pc && !(v.videoWidth > 0)) say('No picture yet. Tap the screen once. If it stays black, check the PC is not locked or asleep.', 7000); }, 6000);
+}
+document.addEventListener('touchend', () => { const v = $('v'); if (v.srcObject && v.paused) v.play().catch(() => {}); }, true);
 function endStream(why) {
   if (pc) { send({ ty: 'stop' }); pc.close(); } pc = dc = null; releaseAll();
   $('v').srcObject = null; $('play').classList.remove('on'); show('s-home');
