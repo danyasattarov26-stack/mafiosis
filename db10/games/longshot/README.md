@@ -6,7 +6,7 @@ A first-person 1v1 sniper duel. One bolt-action rifle each, first to 5 rounds. A
 - **Quick match**: play whoever else is looking.
 - **Practice vs bot**: Easy, Normal or Hard. Works anywhere, offline too.
 
-Online duels use Patch rooms, so they work when the game plays on Patch (patch.gg, or "Play online" in DB10). Off Patch, practice still works.
+Online duels connect the two players directly (WebRTC), finding each other through public Nostr relays: no game server needed. On Patch they use Patch rooms instead.
 
 ## Controls
 

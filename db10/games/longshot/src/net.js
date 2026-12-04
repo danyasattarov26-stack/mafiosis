@@ -1,14 +1,22 @@
-// Online duels through Patch's rooms: two players per room, a direct link for movement when it opens
-// (the room passes messages until then). Off Patch, window.patch is missing and only practice works.
+// Online duels: two players per room, a direct link for movement when it opens (the room passes
+// messages until then). On Patch it uses Patch's rooms; everywhere else (the DB10 launcher) our own
+// peer-to-peer rooms in p2p.js.
+import { p2p } from './p2p.js';
+const patchRooms = () => (window.patch && window.patch.rooms ? window.patch.rooms : null);
 export class Net {
   constructor() { this.room = null; this.link = null; this.handlers = {}; this.lastSent = 0; }
-  get available() { return !!(window.patch && window.patch.rooms); }
+  get available() { return !!patchRooms() || typeof RTCPeerConnection === 'function'; }
+  get rooms() { return patchRooms() || p2p; }
+  setName(n) { p2p.name = String(n || 'Player').slice(0, 16); }
   on(ev, fn) { this.handlers[ev] = fn; }
   emit(ev, ...a) { const f = this.handlers[ev]; if (f) f(...a); }
-  async launchRoom() { try { return this.available ? (await window.patch.getLaunch()).room || null : null; } catch { return null; } }
-  async create() { return this.attach(await window.patch.rooms.create({ max: 2, keep: 5 })); }
-  async join(code) { return this.attach(await window.patch.rooms.join(code)); }
-  async quick() { return this.attach(await window.patch.rooms.quickMatch({ max: 2, keep: 2 })); }
+  async launchRoom() {
+    try { if (patchRooms()) return (await window.patch.getLaunch()).room || null; } catch { /* fall through */ }
+    const r = new URLSearchParams(location.search).get('room'); return r && /^[A-Za-z0-9]{4,8}$/.test(r) ? r.toUpperCase() : null;
+  }
+  async create() { return this.attach(await this.rooms.create({ max: 2, keep: 5 })); }
+  async join(code) { return this.attach(await this.rooms.join(code)); }
+  async quick() { return this.attach(await this.rooms.quickMatch({ max: 2, keep: 2 })); }
   attach(room) {
     this.room = room; this.link = null;
     room.on('message', (m, from) => this.emit('message', m, from));
@@ -31,7 +39,7 @@ export class Net {
   sendState(m) {
     if (!this.room) return; const now = performance.now();
     if (this.link) { if (now - this.lastSent < 45) return; this.lastSent = now; try { this.link.send(m, { reliable: false }); } catch { /* dropped */ } return; }
-    if (now - this.lastSent < 100) return; this.lastSent = now; try { this.room.send(m); } catch { /* too fast: skip */ }
+    if (now - this.lastSent < (patchRooms() ? 100 : 1000)) return; this.lastSent = now; try { this.room.send(m); } catch { /* too fast: skip */ }
   }
   now() { return this.room ? this.room.now() : Date.now(); }
   async invite() { try { return await this.room.invite(); } catch { return null; } }

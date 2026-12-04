@@ -1,6 +1,6 @@
 {
   "name": "db10-launcher",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "private": true,
   "description": "The DB10 game launcher: store, library, friends and mods.",
   "main": "main.js",

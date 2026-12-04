@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.4",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.4.exe",
+    "version": "1.4.5",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.5.exe",
     "notes": [
+      "Longshot online duels work in the launcher: Play online, or Join a friend who's in a match.",
       "Points are DB10's currency now: earn them with daily quests, buy games with them (Longshot, Moped Garage), gift them to friends, and spend them on frames, banners, name colours and titles from Common to Mythic. Plus new covers for every game in your library.",
       "Games work like Steam now: press Get to add a game to your library, Install it, then Play it offline or online. Your library follows your account to other PCs.",
       "A new look for the DB10 icon, and \"Join\" on a friend who's in an online match: jump straight into their game. Plus a new game, Longshot: a 1v1 sniper duel.",
@@ -14,7 +15,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.4-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.5-mac-arm64.tar.xz"
   },
   "games": [
     {
@@ -36,13 +37,17 @@
       "keys": [],
       "news": [
         {
+          "date": "2026-12-04",
+          "text": "Online duels are here: Duel a friend with a code, Quick match anyone online, or press Join on a friend in DB10. Players connect directly to each other."
+        },
+        {
           "date": "2026-12-03",
           "text": "Longshot is out: the first DB10 sniper duel. Practise against the bot now; online duels open soon."
         }
       ],
-      "version": "1.0.0",
-      "zip": "https://db10-games.vercel.app/downloads/longshot-1.0.0.zip",
-      "size": 35192441,
+      "version": "1.1.0",
+      "zip": "https://db10-games.vercel.app/downloads/longshot-1.1.0.zip",
+      "size": 35211735,
       "icon": "img/longshot-icon.png",
       "image": "img/longshot.jpg",
       "price": "🪙 1,500",
@@ -81,7 +86,8 @@
         }
       ],
       "cover": "img/longshot-cover.jpg",
-      "pts": 1500
+      "pts": 1500,
+      "p2p": true
     },
     {
       "id": "moonhop",

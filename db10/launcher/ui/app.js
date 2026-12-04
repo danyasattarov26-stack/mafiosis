@@ -145,7 +145,7 @@ function renderStore() {
 }
 function actionButtons(g, big = true) {
   if (g.comingSoon) return `<button class="btn install" disabled>Coming soon</button><button class="btn dark" data-act="wish">${wishlist().includes(g.id) ? '♥ On your wishlist' : '♡ Add to wishlist'}</button>`;
-  const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = g.url && e.installed ? '<button class="btn dark" data-act="online">🌐 Play online</button>' : '';
+  const e = entry(g.id), busy = dl && dl.id === g.id, needsUpdate = e.installed && e.installed !== g.version, online = (g.url || g.p2p) && e.installed ? '<button class="btn dark" data-act="online">🌐 Play online</button>' : '';
   if (busy) return `<button class="btn install" disabled>${dl.phase === 'install' ? 'Installing…' : `Downloading ${dl.total ? Math.round(dl.done / dl.total * 100) : 0}%`}</button>${dl.phase === 'install' ? '' : '<button class="btn dark" data-act="pause">❚❚ Pause</button>'}`;
   if (queued.includes(g.id)) return '<button class="btn install" disabled>Queued</button><button class="btn dark" data-act="pause">Cancel</button>';
   if (g.pts && !ownsGame(g)) return `<button class="btn play" data-act="ptsbuy">Buy · 🪙 ${g.pts.toLocaleString()}</button>${me ? `<span class="muted" style="align-self:center">You have 🪙 ${(me.pts || 0).toLocaleString()}</span>` : ''}`;
@@ -290,7 +290,7 @@ function renderMe() {
 function friendRow(name, extra = '') {
   const p = presence.get(name.toLowerCase()), live = p && Date.now() - p.at < 75000, game = live && p.game && catalog.games.find(g => g.id === p.game);
   const cls = live ? (game ? 'ingame' : 'online') : '';
-  const join = live && game && p.room && game.url ? `<button class="btn play" style="font-size:13px;padding:5px 12px" data-joinroom="${esc(name)}">⚔ Join</button>` : '';
+  const join = live && game && p.room && (game.url || game.p2p) ? `<button class="btn play" style="font-size:13px;padding:5px 12px" data-joinroom="${esc(name)}">⚔ Join</button>` : '';
   return `<div class="friend ${cls}">${AV(name)}<div class="who"><b data-profile="${esc(name)}">${NM(name)}</b><small>${live ? (game ? (p.room ? 'In a ' + esc(game.name) + ' match' : 'Playing ' + esc(game.name)) : 'Online') : 'Offline'}</small></div>${join}${extra}</div>`;
 }
 function renderFriends() {

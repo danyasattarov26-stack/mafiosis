@@ -142,10 +142,10 @@ const roomUrl = (g, room) => g.url + (room ? (g.url.includes('?') ? '&' : '?') +
 async function launch(id, mode, room) {
   const g = gameOf(id); if (!g) return;
   if (room && !/^[A-Za-z0-9]{4,8}$/.test(room)) room = null;
-  if (room && !g.url) return;
+  if (room && !g.url && !g.p2p) return;
   if (!entry(id).installed) return; // like Steam: a game plays once it's installed, offline or online
-  if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); if (room) w.loadURL(roomUrl(g, room)); return; }
-  const e = entry(id), offline = mode !== 'online' && !room && e.installed;
+  if (gameWins.has(id)) { const w = gameWins.get(id); if (w.isMinimized()) w.restore(); w.focus(); if (room) w.loadURL(g.p2p ? `db10://${id}/?room=${room}` : roomUrl(g, room)); return; }
+  const e = entry(id), offline = g.p2p || (mode !== 'online' && !room && e.installed); // p2p games play online from the installed copy
   const cloud = await fetchCloudSave(id); if (cloud) { pendingSave.set(id, cloud.data); e.syncedAt = cloud.at; push('cloud', { id, restored: true }); }
   const w = new BrowserWindow({
     width: 1280, height: 800, minWidth: 380, minHeight: 520, title: g.name, backgroundColor: g.bg || '#000000', autoHideMenuBar: true, show: false,
@@ -154,7 +154,7 @@ async function launch(id, mode, room) {
   });
   const state = e.window; if (state) { w.setBounds(state); if (state.maximized) w.maximize(); if (state.fullscreen) w.setFullScreen(true); }
   w.once('ready-to-show', () => w.show());
-  const home = offline ? `db10://${id}/` : roomUrl(g, room);
+  const home = offline ? `db10://${id}/` + (g.p2p && room ? `?room=${room}` : '') : roomUrl(g, room);
   const same = u => { try { const a = new URL(u); return offline ? a.protocol === 'db10:' : a.host === new URL(g.url).host; } catch { return false; } };
   w.webContents.setWindowOpenHandler(({ url }) => { if (same(url)) return { action: 'allow' }; shell.openExternal(url); return { action: 'deny' }; });
   w.webContents.on('will-navigate', (ev, url) => { if (!same(url)) { ev.preventDefault(); shell.openExternal(url); } });

@@ -487,8 +487,11 @@ function onlineError(e) {
   const c = e && e.code;
   return { room_not_found: 'No duel with that code.', room_full: 'That duel is already full.', room_needs_update: 'Reload to get the newest version, then join again.', bad_code: 'That code doesn\'t look right.', no_patch: 'Online duels need Patch.' }[c] || 'Couldn\'t connect. Try again.';
 }
+// keep saying hi until the duel starts: a message through the relays can get lost
+function sayHi() { clearInterval(sayHi.t); net.send({ t: 'hi', name: myName() }); sayHi.t = setInterval(() => { if (M.active || M.mode !== 'online' || !net.room) clearInterval(sayHi.t); else net.send({ t: 'hi', name: myName() }); }, 2500); }
 async function goOnline(how, title) {
-  if (!net.available) { toast('Online duels work when Longshot plays on Patch. Practice vs the bot works here.'); return; }
+  if (!net.available) { toast('Online duels need a newer browser. Practice vs the bot works here.'); return; }
+  net.setName(myName());
   audio.resume(); showScreen('lobby'); $('lobby-title').textContent = title; $('lobby-code').textContent = '······';
   $('lobby-status').textContent = how === 'quick' ? 'Looking for a rival… (up to 10 seconds)' : 'Connecting…';
   try {
@@ -496,7 +499,7 @@ async function goOnline(how, title) {
     M.mode = 'online'; M.me = room.isHost ? 0 : 1; resetMatchStats();
     $('lobby-code').textContent = room.code;
     const other = net.other;
-    if (other) { M.opName = (other.name || 'RIVAL').toUpperCase(); $('lobby-status').textContent = `${other.name || 'Rival'} is here. Starting…`; net.send({ t: 'hi', name: myName() }); }
+    if (other) { M.opName = (other.name || 'RIVAL').toUpperCase(); $('lobby-status').textContent = `${other.name || 'Rival'} is here. Starting…`; sayHi(); }
     else $('lobby-status').textContent = how === 'quick' ? 'Waiting for someone to join… Share the code to bring a friend.' : 'Waiting for your friend to join…';
     startAmbience();
   } catch (e) { showScreen('title'); toast(onlineError(e)); }
@@ -851,4 +854,4 @@ async function start() {
 }
 start().catch(e => { console.error(e); $('load-text').textContent = 'Couldn\'t load the game. Reload to try again.'; });
 // for tests
-window.__ls = { P, M, foe: () => foe, bot: () => bot, fire, camera, EYE_HIP, EYE_ADS, tune, me: () => me };
+window.__ls = { net, P, M, foe: () => foe, bot: () => bot, fire, camera, EYE_HIP, EYE_ADS, tune, me: () => me };
