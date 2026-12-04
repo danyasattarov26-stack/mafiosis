@@ -36,6 +36,7 @@ const push = (ch, data) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webC
 async function loadCatalog() {
   try { const r = await net.fetch(STORE + 'games.json', { cache: 'no-store' }); if (r.ok) catalog = await r.json(); } catch { /* offline */ }
   if (!catalog) catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'catalog', 'games.json'), 'utf8'));
+  if (catalog.external) { catalog.games = catalog.games.filter(g => !g.external).concat(catalog.external); delete catalog.external; } // games bought elsewhere (Steam…), played from here
   catalog.offline = !catalog.store;
   // builds an admin released from the launcher switch a game on without a new catalog
   try { // games made by players, approved by an admin (plus your own and, for admins, pending ones)
@@ -141,6 +142,7 @@ function serve() {
 const roomUrl = (g, room) => g.url + (room ? (g.url.includes('?') ? '&' : '?') + 'room=' + encodeURIComponent(room) : '');
 async function launch(id, mode, room) {
   const g = gameOf(id); if (!g) return;
+  if (g.external) return launchExternal(g);
   if (room && !/^[A-Za-z0-9]{4,8}$/.test(room)) room = null;
   if (room && !g.url && !g.p2p) return;
   if (!entry(id).installed) return; // like Steam: a game plays once it's installed, offline or online
@@ -322,6 +324,31 @@ ipcMain.handle('uploadPart', async (_e, q, buf) => {
   return r.json().catch(() => ({ error: 'The upload failed.' }));
 });
 ipcMain.handle('uninstall', (_e, id) => { uninstall(id); return lib; });
+// games from other stores (Steam, Minecraft…): you point DB10 at the game on your PC and Play starts it
+ipcMain.handle('pickExe', async (_e, id) => {
+  const g = gameOf(id); if (!g || !g.external) return lib;
+  const mac = process.platform === 'darwin';
+  const r = await dialog.showOpenDialog(mainWin, { title: `Where is ${g.name}?`, buttonLabel: 'This is the game', properties: ['openFile'],
+    filters: mac ? [{ name: 'Apps', extensions: ['app'] }] : [{ name: 'Games and shortcuts', extensions: ['exe', 'lnk', 'url', 'bat'] }, { name: 'All files', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths[0]) return lib;
+  const e = entry(id); e.exe = r.filePaths[0]; e.got = true; saveLib(); return lib;
+});
+ipcMain.handle('forgetExe', (_e, id) => { const e = entry(id); delete e.exe; e.got = false; saveLib(); return lib; });
+function launchExternal(g) {
+  const e = entry(g.id); if (!e.exe || !fs.existsSync(e.exe)) { push('external-missing', { id: g.id }); return; }
+  e.lastPlayed = Date.now(); saveLib();
+  if (/\.exe$/i.test(e.exe)) { // started by us, so its play time counts
+    const started = Date.now();
+    try {
+      const c = require('child_process').spawn(e.exe, [], { cwd: path.dirname(e.exe), detached: true, stdio: 'ignore' });
+      push('playing', { id: g.id, name: g.name });
+      c.on('exit', () => { e.playSeconds = (e.playSeconds || 0) + Math.round((Date.now() - started) / 1000); saveLib(); push('playing', null); push('library', lib); });
+      c.on('error', () => { push('playing', null); shell.openPath(e.exe); });
+      c.unref();
+    } catch { shell.openPath(e.exe); }
+  } else shell.openPath(e.exe); // shortcuts and Mac apps
+  push('library', lib);
+}
 ipcMain.handle('launch', (_e, id, mode, room) => { launch(id, mode, room); if (lib.settings.closeToLibrary && mainWin) mainWin.minimize(); });
 ipcMain.handle('setGot', (_e, id, on) => { if (!gameOf(id)) return lib; entry(id).got = !!on; saveLib(); return lib; });
 ipcMain.handle('setMods', (_e, id, ids) => { entry(id).mods = ids; saveLib(); return lib; });

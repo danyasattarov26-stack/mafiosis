@@ -2,8 +2,8 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.5",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.5.exe",
+    "version": "1.4.6",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.6.exe",
     "notes": [
       "Games from other stores in your library: BeamNG.drive, Minecraft, Moonsweepers and Among Us. Buy them on their store, or press \"I already own the game\", pick the game file once, and Play starts it from DB10.",
       "Longshot online duels work in the launcher: Play online, or Join a friend who's in a match.",
@@ -16,7 +16,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.5-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.6-mac-arm64.tar.xz"
   },
   "games": [
     {

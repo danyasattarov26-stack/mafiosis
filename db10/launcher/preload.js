@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('db10', {
   install: id => ipcRenderer.invoke('install', id),
   uninstall: id => ipcRenderer.invoke('uninstall', id),
   setGot: (id, on) => ipcRenderer.invoke('setGot', id, on),
+  pickExe: id => ipcRenderer.invoke('pickExe', id),
+  forgetExe: id => ipcRenderer.invoke('forgetExe', id),
   launch: (id, mode, room) => ipcRenderer.invoke('launch', id, mode, room),
   setMods: (id, ids) => ipcRenderer.invoke('setMods', id, ids),
   openFolder: id => ipcRenderer.invoke('openFolder', id),
@@ -26,5 +28,5 @@ contextBridge.exposeInMainWorld('db10', {
   hasToken: () => ipcRenderer.invoke('hasToken'),
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
-  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });
