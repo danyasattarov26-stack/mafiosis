@@ -134,7 +134,7 @@ async function onEvent(ev) {
   if (!d.sp || d.sid !== sid) return;
   if (d.ty === 'pc') { pcInfo = d; renderHome(); }
   else if (d.ty === 'offer') onOffer(d);
-  else if (d.ty === 'ice' && pc) { if (pc.remoteDescription) pc.addIceCandidate(d.c).catch(() => {}); else iceQ.push(d.c); }
+  else if (d.ty === 'ice') { if (pc && pc.remoteDescription) pc.addIceCandidate(d.c).catch(() => {}); else iceQ.push(d.c); } // they can arrive before the offer: keep them
   else if (d.ty === 'stop' || d.ty === 'bye') endStream('Your PC stopped the stream.');
 }
 function renderHome() {
@@ -154,15 +154,15 @@ $('stream').onclick = () => watch(pcInfo && pcInfo.playing);
 function watch(gameId) {
   $('play').classList.add('on'); pickLayout(gameId); say('Connecting to your PC…', 15000);
   try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
-  send({ ty: 'watch' });
+  iceQ = []; send({ ty: 'watch' });
 }
 async function onOffer(d) {
   if (pc) pc.close();
-  pc = new RTCPeerConnection({ iceServers: ICE }); iceQ = [];
+  pc = new RTCPeerConnection({ iceServers: ICE });
   pc.onicecandidate = e => { if (e.candidate) send({ ty: 'ice', c: e.candidate.toJSON() }); };
-  pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; } catch {} say('Connected. Have fun!'); };
+  pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; } catch {} say('Connecting to your PC…', 15000); };
   pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => dc.send(JSON.stringify({ t: 'ctlreq' })); dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
-  pc.onconnectionstatechange = () => { if (pc && pc.connectionState === 'failed') endStream('Lost the connection to your PC.'); };
+  pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
   // ask for VP8: iPhones prefer H.264, which the PC can't always encode (black picture)
   for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = x => /vp8/i.test(x.mimeType) ? 0 : /h264/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec/i.test(x.mimeType) ? 3 : 1; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
@@ -173,7 +173,7 @@ async function onOffer(d) {
 }
 // if no picture shows up, tap anywhere starts the video (some phones need a tap), and say so
 function watchFrames() {
-  clearTimeout(watchFrames.t); watchFrames.t = setTimeout(() => { const v = $('v'); if (pc && !(v.videoWidth > 0)) say('No picture yet. Tap the screen once. If it stays black, check the PC is not locked or asleep.', 7000); }, 6000);
+  clearTimeout(watchFrames.t); watchFrames.t = setTimeout(() => { const v = $('v'); if (pc && !(v.videoWidth > 0)) say(`No picture yet (link: ${pc.connectionState}). Tap the screen once. If it stays black, check the PC is not locked or asleep.`, 7000); }, 6000);
 }
 document.addEventListener('touchend', () => { const v = $('v'); if (v.srcObject && v.paused) v.play().catch(() => {}); }, true);
 function endStream(why) {
