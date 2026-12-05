@@ -7,14 +7,16 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23120a2e'/%3E%3Ccircle cx='32' cy='38' r='17' fill='%23c9c3ff'/%3E%3Ccircle cx='26' cy='34' r='4' fill='%239d95e6'/%3E%3Ccircle cx='38' cy='43' r='3' fill='%239d95e6'/%3E%3Ccircle cx='32' cy='14' r='6' fill='%23ffe066'/%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; background: #07051a; overflow: hidden; touch-action: none; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100vw; height: 100vh; position: fixed; left: 0; top: 0; }
   body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
 </style>
 </head>
 <body>
+<canvas id="g"></canvas>
 <canvas id="c"></canvas>
-<script>
-'use strict';
+<script type="module">
+import * as THREE from './lib/three.module.js';
+import { GLTFLoader } from './lib/GLTFLoader.js';
 /* =====================================================================
    MOONHOP — a one-button gravity platformer.
    You run around a little moon. Press to hop. Other moons pull you in.
@@ -37,7 +39,9 @@ function resize() {
   W = window.innerWidth; H = window.innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   SCALE = Math.min(W / 760, H / 820) * 1.05;
+  if (renderer) { renderer.setPixelRatio(DPR); renderer.setSize(W, H, false); }
 }
+let renderer = null;
 addEventListener('resize', resize); resize();
 
 /* ---------- audio (made in code: no files) ---------- */
@@ -116,6 +120,7 @@ addEventListener('keydown', e => {
   if (k === 'ArrowLeft' || k === 'a') press('left');
   if (k === 'ArrowRight' || k === 'd') press('right');
   if (k === 'Backspace') press('back');
+  if (k === 'c' || k === 'C') press('credits');
   if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
 });
 let pointerTarget = null;
@@ -145,23 +150,27 @@ function rumble(p, ms = 120, s = 0.6) { try { const pad = [...(navigator.getGame
 
 /* ---------- world ---------- */
 const TYPES = {
-  rock:    { col: ['#cfc8ff', '#8f86d9'], label: '' },
-  crumble: { col: ['#ffb88a', '#c0623a'], label: 'crumbles' },
-  bounce:  { col: ['#8affc8', '#2aa877'], label: 'bouncy' },
-  fast:    { col: ['#ffe27a', '#c79a1d'], label: 'spins fast' },
+  rock:    { col: ['#d9d4ff'], label: '' },
+  crumble: { col: ['#ffb88a'], label: 'crumbles' },
+  bounce:  { col: ['#d9b3ff'], label: 'bouncy' },
+  fast:    { col: ['#c9f1ff'], label: 'spins fast' },
 };
-let moons, stars, comets, parts, floats, player, cam, run, rng;
+// what each planet looks like: rock ones are moon rock, grass or sand; lava crumbles, crystal bounces, ice spins fast
+const LOOKCOL = { moon: '#d9d4ff', grass: '#9be08a', sand: '#f2cf8e', lava: '#ffb88a', ice: '#c9f1ff', crystal: '#d9b3ff' };
+const LOOK_OF = { crumble: 'lava', bounce: 'crystal', fast: 'ice' };
+let moons, stars, comets, holes, parts, floats, player, cam, run, rng;
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const R = (a, b) => a + rng() * (b - a);
 function makeMoon(x, y, r, type) {
   const craters = []; const n = 3 + Math.floor(r / 14);
   for (let i = 0; i < n; i++) { const a = rng() * 6.28, d = rng() * r * 0.7; craters.push([Math.cos(a) * d, Math.sin(a) * d, R(r * 0.08, r * 0.22)]); }
-  return { x, y, r, type, craters, spin: (rng() < 0.5 ? -1 : 1), rot: 0, crumbleT: -1, gone: false, pulse: 0 };
+  const look = LOOK_OF[type] || ['moon', 'grass', 'sand'][Math.floor(rng() * 3)];
+  return { x, y, r, type, look, tilt: R(-0.9, 0.9), craters, spin: (rng() < 0.5 ? -1 : 1), rot: 0, crumbleT: -1, gone: false, pulse: 0 };
 }
 function newRun() {
   rng = mulberry((Math.random() * 1e9) | 0);
-  moons = []; stars = []; comets = []; parts = []; floats = [];
-  const first = makeMoon(0, 0, 64, 'rock'); first.spin = 1; moons.push(first);
+  moons = []; stars = []; comets = []; holes = []; parts = []; floats = [];
+  const first = makeMoon(0, 0, 64, 'rock'); first.spin = 1; first.look = 'moon'; moons.push(first);
   run = { t: 0, height: 0, stars: 0, air: 100, top: 0, crumbles: 0, bounces: 0, hops: 0, over: false, reason: '', nextY: 0, lastX: 0, combo: 0, shake: 0, flash: 0, best: store.get('best', { score: 0 }) };
   run.nextY = first.y; run.lastX = first.x;
   while (run.nextY > -1400) addMoon();
@@ -187,12 +196,20 @@ function addMoon() {
     stars.push({ x: sx, y: sy, got: false, a: rng() * 6.28 });
   }
   if (rng() < 0.25) stars.push({ x: x + R(-1, 1) * (r + 60), y: y - r - R(40, 90), got: false, a: 0 });
+  // black holes: off to the side of the path, higher up. They pull you while you fly; touch one and it's over
+  if (h > 2500 && rng() < 0.14 + level * 0.1) {
+    const side = rng() < 0.5 ? -1 : 1, bx = Math.max(-430, Math.min(430, (x + run.lastX) / 2 + side * R(190, 250))), by = (y + run.nextY) / 2 + R(-40, 40);
+    const prev = moons[moons.length - 2];
+    if (Math.hypot(bx - x, by - y) > r + 150 && (!prev || Math.hypot(bx - prev.x, by - prev.y) > prev.r + 150)) holes.push({ x: bx, y: by, r: 22, a: rng() * 6.28 });
+  }
   run.nextY = y; run.lastX = x;
 }
 
 /* ---------- game states ---------- */
 let state = 'title', menuI = 0, overT = 0;
-const PAUSE_ITEMS = ['Resume', 'Restart', 'Sound', 'Music', 'Screen shake', 'Quit to title'];
+const PAUSE_ITEMS = ['Resume', 'Restart', 'Sound', 'Music', 'Screen shake', 'Credits', 'Quit to title'];
+let creditsFrom = 'title';
+function openCredits() { creditsFrom = state; state = 'credits'; sfx.click(); }
 function openPause() { if (state !== 'play') return; state = 'pause'; menuI = 0; sfx.click(); }
 function startGame() { newRun(); state = 'play'; overT = 0; sfx.click(); }
 function gameOver(reason) {
@@ -216,12 +233,12 @@ function gameOver(reason) {
 const runScore = () => Math.floor(run.top) + run.stars * 25;
 
 /* ---------- physics ---------- */
-const PR = 11, RUN = 95, HOP = 470, RANGE = 230, PULL = 1150;
+const PR = 11, RUN = 95, HOP = 470, RANGE = 230, PULL = 1150, BH_RANGE = 300, BH_PULL = 820;
 function landOn(m, ang) {
   player.mode = 'land'; player.moon = m; player.ang = ang; player.airT = 0; player.squash = 1;
   run.hops++;
   if (m.type === 'crumble' && m.crumbleT < 0) { m.crumbleT = 1.5; run.crumbles++; }
-  sfx.land(); burst(player.x, player.y, TYPES[m.type].col[0], 10, 120); run.shake = Math.max(run.shake, 4); rumble(null, 60, 0.3);
+  sfx.land(); burst(player.x, player.y, LOOKCOL[m.look], 10, 120); run.shake = Math.max(run.shake, 4); rumble(null, 60, 0.3);
 }
 function hop() {
   if (player.mode !== 'land') return;
@@ -256,6 +273,11 @@ function step(dt) {
         landOn(m, Math.atan2(-dy, -dx)); return;
       }
       if (s < RANGE) { const f = PULL * Math.pow(1 - s / RANGE, 1.4); ax += dx / d * f; ay += dy / d * f; }
+    }
+    for (const b of holes) {
+      const dx = b.x - player.x, dy = b.y - player.y, d = Math.hypot(dx, dy);
+      if (d < b.r + PR * 0.6) { burst(b.x, b.y, '#ffb36b', 30, 200); gameOver('Swallowed by a black hole'); return; }
+      if (d < BH_RANGE) { const f = BH_PULL * Math.pow(1 - d / BH_RANGE, 1.6); ax += dx / d * f; ay += dy / d * f; }
     }
     player.vx += ax * dt; player.vy += ay * dt;
     const sp = Math.hypot(player.vx, player.vy), max = 720; if (sp > max) { player.vx *= max / sp; player.vy *= max / sp; }
@@ -292,6 +314,8 @@ function step(dt) {
   while (run.nextY > player.y - 1600) addMoon();
   moons = moons.filter(m => m.y < player.y + 1400 || m === player.moon);
   stars = stars.filter(s => s.y < player.y + 1400);
+  holes = holes.filter(b => b.y < player.y + 1400);
+  for (const b of holes) b.a += dt;
   if (player.mode === 'land') run.combo = Math.min(run.combo, run.combo); // combo lasts through landings
 }
 function burst(x, y, col, n, sp) {
