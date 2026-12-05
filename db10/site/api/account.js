@@ -188,7 +188,7 @@ const lookOf = u => { const e = u.equip || {}; return { f: e.frame || '', c: e.c
 // analytics: what players do, one file a day; admins see it in the launcher's ANALYTICS tab.
 // Never message text, passwords or notes: only what was done, in which game, and when.
 const ANA = d => `db10/analytics/${d}.json`;
-const TRACK_OPS = new Set(['signup', 'login', 'logout', 'deleteaccount', 'get', 'buy', 'score', 'achieve', 'played', 'claim', 'shopbuy', 'equip', 'giftpts', 'post', 'review', 'like', 'add', 'accept', 'remove', 'msg', 'submit', 'profile']);
+const TRACK_OPS = new Set(['signup', 'login', 'logout', 'deleteaccount', 'get', 'buy', 'score', 'achieve', 'played', 'claim', 'shopbuy', 'equip', 'giftpts', 'grantpts', 'post', 'review', 'like', 'add', 'accept', 'remove', 'msg', 'submit', 'profile']);
 const CLIENT_EV = new Set(['open', 'tab', 'page', 'install', 'uninstall', 'launch', 'wish', 'big']);
 const FIELDS = ['game', 'board', 'score', 'item', 'slot', 'amount', 'to', 'seconds', 'tab', 'mode', 'up', 'ids', 'v', 'os'];
 const pick = o => { const r = {}; for (const f of FIELDS) { let v = o[f]; if (v === undefined || v === null || v === '') continue; if (Array.isArray(v)) v = v.slice(0, 10).map(x => String(x).slice(0, 40)); else if (typeof v === 'string') v = v.slice(0, 60); else if (typeof v !== 'number' && typeof v !== 'boolean') continue; r[f] = v; } return r; };
@@ -478,6 +478,17 @@ async function handlePost(request) {
       const u = await update(myName, x => { const q = questView(g, x).find(y => y.id === b.id); if (!q) { err = 'That quest is over. A new day brings new quests.'; return false; } if (q.claimed) { err = 'Already claimed.'; return false; } if (!q.done) { err = 'Finish the quest first.'; return false; } x.q.c.push(q.id); got = q.pts; x.pts = ptsOf(x) + q.pts; });
       if (err) return json({ error: err }, 400);
       return json({ got, quests: questView(g, u), me: pub(u) });
+    }
+    if (b.op === 'grantpts') { // admins hand out points to anyone (negative takes them away)
+      if (!isAdmin(myName)) return json({ error: 'Only admins can give out points.' }, 403);
+      const to = String(b.name || '').trim(), amount = Math.trunc(Number(b.amount)), note = clean(String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 80));
+      if (!NAME.test(to)) return json({ error: 'Type a player name.' }, 400);
+      if (!amount || Math.abs(amount) > 1000000) return json({ error: 'Give between 1 and 1,000,000 points (or a minus number to take some).' }, 400);
+      let now = 0, real = to;
+      const ok = await update(to, x => { real = x.name; x.pts = Math.max(0, ptsOf(x) + amount); now = x.pts; if (amount > 0) x.gifts = [...(x.gifts || []), { from: 'DB10', amount, note, at: Date.now() }].slice(-20); });
+      if (!ok) return json({ error: 'There is no player with that name.' }, 404);
+      await logEvent({ type: 'grant', name: myName, to: real, amount });
+      return json({ ok: true, to: real, amount, pts: now });
     }
     if (b.op === 'giftpts') { // send some of your points to a friend (up to 1,000 a day)
       const to = String(b.name || ''), amount = Math.floor(Number(b.amount));

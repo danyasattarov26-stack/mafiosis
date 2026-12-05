@@ -456,7 +456,7 @@ async function renderRewards() {
 
 /* ----- analytics (admins only): who plays what, and everything players did each day ----- */
 let anaDay = null, anaFilter = '';
-const EVT = { signup: '🆕 signed up', login: '🔑 signed in', logout: '🚪 signed out', deleteaccount: '🗑️ deleted their account', open: '🖥️ opened DB10', tab: '📑 opened tab', page: '🛒 looked at', get: '➕ got', buy: '💳 bought', install: '⬇️ installed', uninstall: '❌ uninstalled', launch: '▶️ launched', played: '⏱️ played', score: '📈 scored in', achieve: '🏆 unlocked in', claim: '🎯 claimed a quest in', shopbuy: '🛍️ bought', equip: '👕 wore', giftpts: '🎁 gifted points to', post: '📸 posted', review: '⭐ reviewed', like: '❤️ liked a post', add: '👋 sent a friend request to', accept: '🤝 became friends with', remove: '💔 unfriended', msg: '💬 messaged', submit: '📦 submitted a game', profile: '✏️ edited their profile', wish: '♡ wishlisted', big: '📺 big-screen mode' };
+const EVT = { signup: '🆕 signed up', login: '🔑 signed in', logout: '🚪 signed out', deleteaccount: '🗑️ deleted their account', open: '🖥️ opened DB10', tab: '📑 opened tab', page: '🛒 looked at', get: '➕ got', buy: '💳 bought', install: '⬇️ installed', uninstall: '❌ uninstalled', launch: '▶️ launched', played: '⏱️ played', score: '📈 scored in', achieve: '🏆 unlocked in', claim: '🎯 claimed a quest in', shopbuy: '🛍️ bought', equip: '👕 wore', giftpts: '🎁 gifted points to', grantpts: '🪙 gave admin points to', post: '📸 posted', review: '⭐ reviewed', like: '❤️ liked a post', add: '👋 sent a friend request to', accept: '🤝 became friends with', remove: '💔 unfriended', msg: '💬 messaged', submit: '📦 submitted a game', profile: '✏️ edited their profile', wish: '♡ wishlisted', big: '📺 big-screen mode' };
 function evText(e) {
   const x = [e.game ? gameName(e.game) : '', e.tab || '', e.item || '', e.to || '', e.seconds != null ? `for ${Math.round(e.seconds / 60)} min` : '', e.score != null ? `(${Number(e.score).toLocaleString()})` : '', e.amount != null ? `🪙 ${e.amount}` : '', e.mode && e.mode !== 'offline' ? `(${e.mode})` : '', e.v ? `v${e.v}` : '', e.os || ''].filter(Boolean).join(' ');
   return `${EVT[e.t] || e.t} ${esc(x)}`;
@@ -475,6 +475,19 @@ async function renderAnalytics() {
   v.querySelectorAll('[data-day]').forEach(b => { b.onclick = () => { anaDay = +b.dataset.day; renderAnalytics(); }; });
   v.querySelectorAll('[data-pf]').forEach(b => { b.onclick = e => { e.preventDefault(); anaFilter = b.dataset.pf; renderAnalytics(); }; });
   const inp = $('ana-f'); inp.onchange = () => { anaFilter = inp.value.trim(); renderAnalytics(); };
+  // admin: give out points to anyone
+  const gp = document.createElement('div'); gp.className = 'panel';
+  gp.innerHTML = `<h3>🪙 Give points</h3><p class="muted">Send points to any player. A minus number takes points away.</p><div class="gift-row"><input id="gp-name" placeholder="Player name" maxlength="16"><input id="gp-amt" type="number" placeholder="Amount" style="width:120px"><input id="gp-note" placeholder="Note (optional)" maxlength="80"><button class="btn play small" id="gp-go">Give</button></div>`;
+  v.prepend(gp);
+  $('gp-go').onclick = async () => {
+    const name = $('gp-name').value.trim(), amount = Math.trunc(+$('gp-amt').value);
+    if (!name || !amount) { toast('Type a player name and an amount.'); return; }
+    if (!confirm(`${amount > 0 ? 'Give' : 'Take'} ${Math.abs(amount).toLocaleString()} points ${amount > 0 ? 'to' : 'from'} ${name}?`)) return;
+    const r = await api.account('grantpts', { name, amount, note: $('gp-note').value.trim() }).catch(e => ({ error: e.message }));
+    if (!r || r.error) { toast((r && r.error) || 'Could not give points.'); return; }
+    toast(`Done: ${r.to} now has 🪙 ${r.pts.toLocaleString()}.`); $('gp-amt').value = ''; $('gp-note').value = '';
+    if (me && r.to.toLowerCase() === me.name.toLowerCase()) { me.pts = r.pts; renderMe && renderMe(); }
+  };
 }
 
 function renderProfile() {
