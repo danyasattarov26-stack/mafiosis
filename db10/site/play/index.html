@@ -167,7 +167,7 @@ async function onOffer(d) {
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
   // ask for VP8: iPhones prefer H.264, which the PC can't always encode (black picture)
-  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = x => /h264/i.test(x.mimeType) ? (/packetization-mode=1/.test(x.sdpFmtpLine || '') ? 0 : 1) : /vp8/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 4 : 3; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
+  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = codecRank; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
   watchFrames();
   for (const c of iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
   await pc.setLocalDescription(await pc.createAnswer());
@@ -308,6 +308,11 @@ $('pad').addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); else say('Mouse locked. Press Esc to free it.'); });
 addEventListener('blur', releaseAll);
 
+// H.264 High/Main first: graphics cards encode those (Constrained Baseline often ends up on the processor), then Baseline, then VP8
+const codecRank = x => {
+  if (/h264/i.test(x.mimeType)) { const f = x.sdpFmtpLine || '', p = ((f.match(/profile-level-id=([0-9a-f]{6})/i) || [])[1] || '').toLowerCase(), b = p.startsWith('64') ? 0 : p.startsWith('4d') ? 1 : p.startsWith('42e0') ? 2 : 3; return /packetization-mode=1/.test(f) ? b : b + 4; }
+  return /vp8/i.test(x.mimeType) ? 8 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 10 : 9;
+};
 // picture quality: lower means less lag on a slow connection
 $('qual').value = store.get('db10-qual') || 'balanced';
 function sendQual() { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'q', v: $('qual').value })); }

@@ -944,6 +944,11 @@ async function remoteSignal(d, pubkey) {
     else if (d.ty === 'stop') stopHost(false);
   }
 }
+// H.264 High/Main first: graphics cards encode those (Constrained Baseline often ends up on the processor), then Baseline, then VP8
+const codecRank = x => {
+  if (/h264/i.test(x.mimeType)) { const f = x.sdpFmtpLine || '', p = ((f.match(/profile-level-id=([0-9a-f]{6})/i) || [])[1] || '').toLowerCase(), b = p.startsWith('64') ? 0 : p.startsWith('4d') ? 1 : p.startsWith('42e0') ? 2 : 3; return /packetization-mode=1/.test(f) ? b : b + 4; }
+  return /vp8/i.test(x.mimeType) ? 8 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 10 : 9;
+};
 // ---- you share ----
 async function startHost(viewer, sid, remote = false) {
   const label = remote ? 'Your phone' : viewer, info = await api.shareStart(playing ? playing.id : null, label); let stream;
@@ -952,7 +957,7 @@ async function startHost(viewer, sid, remote = false) {
   catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
-  for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs, r = x => /h264/i.test(x.mimeType) ? (/packetization-mode=1/.test(x.sdpFmtpLine || '') ? 0 : 1) : /vp8/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 4 : 3; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
+  for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs, r = codecRank; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
   spHost = { viewer, label, remote, sid, pc, dc, stream, q: [] };
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
