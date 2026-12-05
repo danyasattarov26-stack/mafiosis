@@ -91,6 +91,7 @@ async function loadCatalog() {
     const extra = (await r.json()).games || []; catalog.games = catalog.games.filter(g => !g.community).concat(extra);
   } catch { /* offline */ }
   try { const r = await net.fetch(ACCOUNT_API + '?op=releases', { cache: 'no-store' }); const rel = (await r.json()).releases || {}; for (const g of catalog.games) if (rel[g.id]) Object.assign(g, { comingSoon: false, released: true, version: rel[g.id].version, size: rel[g.id].size, zip: g.zip || `${ACCOUNT_API}?op=download&game=${g.id}` }); } catch { /* offline */ }
+  mergeMine(); // your own games
   return catalog;
 }
 const gameOf = id => catalog && catalog.games.find(g => g.id === id);
@@ -471,9 +472,74 @@ ipcMain.handle('pickExe', async (_e, id) => {
   if (r.canceled || !r.filePaths[0]) return lib;
   const e = entry(id); e.exe = r.filePaths[0]; e.got = true; saveLib(); return lib;
 });
-ipcMain.handle('forgetExe', (_e, id) => { const e = entry(id); delete e.exe; e.got = false; saveLib(); return lib; });
+ipcMain.handle('forgetExe', (_e, id) => { const e = entry(id); delete e.exe; e.got = false; if ((lib.myGames || []).some(m => m.id === id)) { lib.myGames = lib.myGames.filter(m => m.id !== id); mergeMine(); } saveLib(); return lib; });
+/* ----- your own games: any game on this PC (an .exe, a shortcut, a Mac app) or from your Steam library, added like Steam's "Add a game" ----- */
+const myGame = m => ({ id: m.id, name: m.name, mine: true, steam: m.steam || null, external: { store: m.steam ? 'Steam' : 'your PC', buy: '' }, icon: m.icon || '', image: m.image || '', cover: m.cover || '', genre: 'Your games', description: m.steam ? 'From your Steam library. Play starts it through Steam.' : 'Added from your PC. DB10 starts it and counts your play time.', news: [], size: 0 });
+function mergeMine() { if (catalog) catalog.games = catalog.games.filter(g => !g.mine).concat((lib.myGames || []).map(myGame)); }
+const cleanName = f => path.basename(f).replace(/\.(exe|lnk|url|bat|app)$/i, '').replace(/[_.-]+/g, ' ').replace(/\s*(x64|x86|win64|shipping|launcher)\b/gi, '').trim() || 'My game';
+async function iconOf(f) { try { const i = await app.getFileIcon(f, { size: 'large' }); return i.isEmpty() ? '' : i.toDataURL(); } catch { return ''; } }
+function addMine(m) { lib.myGames = (lib.myGames || []).concat(m); const e = entry(m.id); e.exe = m.steam ? `steam://rungameid/${m.steam}` : m.exe; e.got = true; saveLib(); mergeMine(); return myGame(m); }
+ipcMain.handle('addGame', async () => {
+  const mac = process.platform === 'darwin';
+  const r = await dialog.showOpenDialog(mainWin, { title: 'Add a game to DB10', buttonLabel: 'Add this game', properties: ['openFile'],
+    filters: mac ? [{ name: 'Apps', extensions: ['app'] }] : [{ name: 'Games and shortcuts', extensions: ['exe', 'lnk', 'url', 'bat'] }, { name: 'All files', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = r.filePaths[0], have = (lib.myGames || []).find(m => m.exe === f); if (have) return { game: myGame(have), lib, already: true };
+  const game = addMine({ id: 'my-' + require('crypto').randomBytes(5).toString('hex'), name: cleanName(f), exe: f, icon: await iconOf(f), added: Date.now() });
+  return { game, lib };
+});
+// Steam: finds the games installed on this PC from Steam's own library files
+function steamRoots() {
+  const roots = [];
+  if (process.platform === 'win32') {
+    try { const o = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { encoding: 'utf8', windowsHide: true }); const m = o.match(/SteamPath\s+REG_SZ\s+(.+)/); if (m) roots.push(path.normalize(m[1].trim())); } catch { /* no Steam */ }
+    roots.push('C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam');
+  } else if (process.platform === 'darwin') roots.push(path.join(app.getPath('home'), 'Library/Application Support/Steam'));
+  else roots.push(path.join(app.getPath('home'), '.steam/steam'), path.join(app.getPath('home'), '.local/share/Steam'));
+  const libs = new Set();
+  for (const r of roots) {
+    if (!fs.existsSync(path.join(r, 'steamapps'))) continue; libs.add(path.join(r, 'steamapps'));
+    try { for (const m of fs.readFileSync(path.join(r, 'steamapps', 'libraryfolders.vdf'), 'utf8').matchAll(/"path"\s+"([^"]+)"/g)) libs.add(path.join(m[1].replace(/\\\\/g, '\\'), 'steamapps')); } catch { /* one library only */ }
+  }
+  return [...libs];
+}
+ipcMain.handle('steamGames', () => {
+  const out = new Map(), skip = /^(Steamworks Common Redistributables|Steam Linux Runtime.*|Proton.*|SteamVR|Steam Controller.*|.*Dedicated Server)$/i;
+  for (const dir of steamRoots()) {
+    let files = []; try { files = fs.readdirSync(dir).filter(f => /^appmanifest_\d+\.acf$/.test(f)); } catch { continue; }
+    for (const f of files) {
+      try { const t = fs.readFileSync(path.join(dir, f), 'utf8'), id = (t.match(/"appid"\s+"(\d+)"/) || [])[1], name = (t.match(/"name"\s+"([^"]+)"/) || [])[1];
+        if (id && name && !skip.test(name)) out.set(id, { appid: id, name, added: (lib.myGames || []).some(m => m.steam === id) }); } catch { /* unreadable */ }
+    }
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+});
+ipcMain.handle('addSteam', (_e, list) => {
+  const added = [];
+  for (const s of (Array.isArray(list) ? list : []).slice(0, 500)) {
+    const id = String(s.appid || ''); if (!/^\d{1,10}$/.test(id) || (lib.myGames || []).some(m => m.steam === id)) continue;
+    const cdn = `https://cdn.akamai.steamstatic.com/steam/apps/${id}/`;
+    added.push(addMine({ id: 'steam-' + id, name: String(s.name || 'Steam game').slice(0, 80), steam: id, icon: cdn + 'capsule_231x87.jpg', image: cdn + 'library_hero.jpg', cover: cdn + 'header.jpg', added: Date.now() }));
+  }
+  return { added, lib };
+});
+ipcMain.handle('editGame', async (_e, id, what) => {
+  const m = (lib.myGames || []).find(x => x.id === id); if (!m) return null;
+  if (what && typeof what.name === 'string' && what.name.trim()) m.name = what.name.trim().slice(0, 80);
+  if (what && what.picture) {
+    const r = await dialog.showOpenDialog(mainWin, { title: `A picture for ${m.name}`, buttonLabel: 'Use this picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    let im = require('electron').nativeImage.createFromPath(r.filePaths[0]); if (im.isEmpty()) return { error: "That picture couldn't be opened." };
+    if (im.getSize().width > 1280) im = im.resize({ width: 1280 });
+    m.image = m.cover = 'data:image/jpeg;base64,' + im.toJPEG(82).toString('base64');
+  }
+  saveLib(); mergeMine(); return { game: myGame(m), lib };
+});
+
 function launchExternal(g) {
-  const e = entry(g.id); if (!e.exe || !fs.existsSync(e.exe)) { push('external-missing', { id: g.id }); return; }
+  const e = entry(g.id);
+  if (e.exe && /^steam:\/\/rungameid\/\d+$/.test(e.exe)) { e.lastPlayed = Date.now(); saveLib(); shell.openExternal(e.exe); push('library', lib); return; } // Steam starts it
+  if (!e.exe || !fs.existsSync(e.exe)) { push('external-missing', { id: g.id }); return; }
   e.lastPlayed = Date.now(); saveLib();
   if (/\.exe$/i.test(e.exe)) { // started by us, so its play time counts
     const started = Date.now();
