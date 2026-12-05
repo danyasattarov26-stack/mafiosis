@@ -862,7 +862,7 @@ async function spSignal(d, pubkey) {
     const g = catalog.games.find(x => x.id === playing.id);
     askToast(`👁 ${from} wants to watch you play ${playing.name}.${g && g.external ? ' They will see your whole main screen.' : ''}`, () => startHost(from, d.sid), () => spSend(from, { ty: 'no', sid: d.sid, why: 'denied' }));
   } else if (spHost && d.sid === spHost.sid) {
-    if (d.ty === 'answer') { await spHost.pc.setRemoteDescription(d.sdp).catch(() => {}); spFlush(spHost.pc, spHost.q); }
+    if (d.ty === 'answer') { const pc = spHost.pc; await pc.setRemoteDescription(fastStart(d.sdp)).catch(() => pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(pc, spHost ? spHost.q : []); }
     else if (d.ty === 'ice') spIce(spHost.pc, spHost.q, d.c);
     else if (d.ty === 'stop') stopHost(false);
   } else if (spView && d.sid === spView.sid && from.toLowerCase() === spView.name.toLowerCase()) {
@@ -886,7 +886,7 @@ async function remoteSignal(d, pubkey) {
   } else if (d.ty === 'launch') { const g = catalog.games.find(x => x.id === d.game); if (g && (g.external ? entry(g.id).exe : entry(g.id).installed)) api.launch(g.id, 'offline'); }
   else if (d.ty === 'watch') { if (spHost) stopHost(true); startHost(me1, d.sid, true); }
   else if (spHost && d.sid === spHost.sid) {
-    if (d.ty === 'answer') { await spHost.pc.setRemoteDescription(d.sdp).catch(() => {}); spFlush(spHost.pc, spHost.q); }
+    if (d.ty === 'answer') { const pc = spHost.pc; await pc.setRemoteDescription(fastStart(d.sdp)).catch(() => pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(pc, spHost ? spHost.q : []); }
     else if (d.ty === 'ice') spIce(spHost.pc, spHost.q, d.c);
     else if (d.ty === 'stop') stopHost(false);
   }
@@ -894,13 +894,15 @@ async function remoteSignal(d, pubkey) {
 // ---- you share ----
 async function startHost(viewer, sid, remote = false) {
   const label = remote ? 'Your phone' : viewer, info = await api.shareStart(playing ? playing.id : null, label); let stream;
-  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: remote ? 60 : 30 }, audio: true }); }
+  // 720p by default: full-screen 1440p/4K at 60 fps is too much to encode and too much for most home uploads, which is what causes lag
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: remote ? 60 : 30, max: 60 }, width: { max: 1280 }, height: { max: 720 } }, audio: true }); }
   catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
   for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs, r = x => /vp8/i.test(x.mimeType) ? 0 : /h264/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec/i.test(x.mimeType) ? 3 : 1; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch { /* keep defaults */ } } } // VP8 first: plays on iPhones too
-  for (const sn of pc.getSenders()) { if (sn.track && sn.track.kind === 'video') { const p = sn.getParameters(); p.encodings = [{ maxBitrate: remote ? 10_000_000 : 6_000_000 }]; p.degradationPreference = 'maintain-framerate'; sn.setParameters(p).catch(() => {}); } }
+  const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
   spHost = { viewer, label, remote, sid, pc, dc, stream, q: [] };
+  await setQuality(spHost, remote ? 'balanced' : 'watch');
   pc.onicecandidate = e => { if (e.candidate) spSend(viewer, { ty: 'ice', sid, c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) stopHost(true); };
   dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hostMsg(m); };
@@ -909,9 +911,35 @@ async function startHost(viewer, sid, remote = false) {
   if (remote) { await api.shareControl(true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
   else toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
 }
+// WebRTC starts sending at a few hundred kbps and climbs slowly, so the first seconds look like a blurry 270p.
+// Asking it to start at 2.5 Mbps gives a sharp picture from the start (it still slows down if the connection can't keep up).
+function fastStart(desc) {
+  if (!desc || typeof desc.sdp !== 'string') return desc;
+  let sdp = desc.sdp; const NL = sdp.includes('\r\n') ? '\r\n' : '\n';
+  for (const [, pt] of sdp.matchAll(/a=rtpmap:(\d+) (?:VP8|VP9|H264|AV1)\/90000/g)) {
+    const re = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`), m = sdp.match(re);
+    if (m) { if (!m[1].includes('x-google-start-bitrate')) sdp = sdp.replace(re, l => `${l};x-google-start-bitrate=2500`); }
+    else sdp = sdp.replace(new RegExp(`(a=rtpmap:${pt} [^\\r\\n]*)`), `$1${NL}a=fmtp:${pt} x-google-start-bitrate=2500`);
+  }
+  return { type: desc.type, sdp };
+}
+// stream quality, picked on the phone: smaller pictures and fewer bits mean less lag on slow connections
+const QUAL = { smooth: { w: 854, h: 480, br: 2_000_000, fps: 60 }, balanced: { w: 1280, h: 720, br: 4_500_000, fps: 60 }, sharp: { w: 1920, h: 1080, br: 9_000_000, fps: 60 }, watch: { w: 1280, h: 720, br: 3_500_000, fps: 30 } };
+async function setQuality(h, name) {
+  const q = QUAL[name] || QUAL.balanced, vt = h.stream.getVideoTracks()[0]; if (!vt) return; h.qual = name;
+  try { await vt.applyConstraints({ width: { max: q.w }, height: { max: q.h }, frameRate: { max: q.fps } }); } catch { /* keep what we have */ }
+  const s = vt.getSettings(), down = s.width && s.width > q.w ? s.width / q.w : 1; // if the capture didn't shrink, the encoder does
+  for (const sn of h.pc.getSenders()) {
+    if (!sn.track || sn.track.kind !== 'video') continue;
+    const p = sn.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    Object.assign(p.encodings[0], { maxBitrate: q.br, maxFramerate: q.fps, scaleResolutionDownBy: down });
+    p.degradationPreference = 'maintain-framerate'; await sn.setParameters(p).catch(() => {});
+  }
+}
 function hostMsg(m) {
   const h = spHost; if (!h) return;
   if (m.t === 'in') api.shareInput(m.l);
+  else if (m.t === 'q' && QUAL[m.v] && m.v !== 'watch') setQuality(h, m.v);
   else if (m.t === 'ctlreq') {
     if (h.remote) { api.shareControl(true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.asking) return;

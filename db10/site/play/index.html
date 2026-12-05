@@ -71,6 +71,7 @@ body.desk #ctl{display:none}
   <div class="top">
     <button id="b-end">✕</button>
     <select id="lay"><option value="drive">🚗 Driving</option><option value="minecraft">⛏ Minecraft</option><option value="general">🎮 General</option><option value="mouse">🖱 Mouse only</option></select>
+    <select id="qual" title="Picture quality: lower = less lag"><option value="smooth">⚡ Smooth</option><option value="balanced">⚖ Balanced</option><option value="sharp">✨ Sharp</option></select>
     <button id="b-keys">⌨ Keys</button>
     <button id="b-snd">🔇</button>
     <button id="b-fs">⛶</button>
@@ -161,8 +162,8 @@ async function onOffer(d) {
   if (pc) pc.close();
   pc = new RTCPeerConnection({ iceServers: ICE });
   pc.onicecandidate = e => { if (e.candidate) send({ ty: 'ice', c: e.candidate.toJSON() }); };
-  pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; } catch {} say('Connecting to your PC…', 15000); };
-  pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => dc.send(JSON.stringify({ t: 'ctlreq' })); dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
+  pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {} say('Connecting to your PC…', 15000); };
+  pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
   // ask for VP8: iPhones prefer H.264, which the PC can't always encode (black picture)
@@ -307,14 +308,26 @@ $('pad').addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); else say('Mouse locked. Press Esc to free it.'); });
 addEventListener('blur', releaseAll);
 
-// live status (helps find why a picture doesn't show)
+// picture quality: lower means less lag on a slow connection
+$('qual').value = store.get('db10-qual') || 'balanced';
+function sendQual() { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'q', v: $('qual').value })); }
+$('qual').onchange = () => { store.set('db10-qual', $('qual').value); sendQual(); say({ smooth: 'Smooth: lower picture, least lag.', balanced: 'Balanced: 720p.', sharp: 'Sharp: 1080p. Needs fast internet on both ends.' }[$('qual').value], 3000); };
+// live status: ping, frames per second and speed, so lag can be explained
+let lastB = 0, lastT = 0;
 setInterval(async () => {
   const el = $('dbg'); if (!el) return; if (!pc) { el.textContent = ''; return; }
-  let bytes = 0, frames = 0, codec = '?', dec = 0;
-  try { const st = await pc.getStats(); const cs = {}; st.forEach(r => { if (r.type === 'codec') cs[r.id] = r.mimeType; });
-    st.forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') { bytes = r.bytesReceived || 0; frames = r.framesReceived || 0; dec = r.framesDecoded || 0; codec = cs[r.codecId] || '?'; } }); } catch {}
-  const v = $('v');
-  el.textContent = `${pc.connectionState}/${pc.iceConnectionState} · ${codec.replace('video/', '')} · ${(bytes / 1e6).toFixed(1)}MB · got ${frames} shown ${dec} · ${v.videoWidth}x${v.videoHeight}${v.paused ? ' paused' : ''}`;
+  let bytes = 0, fps = 0, rtt = null, lost = 0, route = '', w = 0, h = 0;
+  try { const st = await pc.getStats(), cand = {};
+    st.forEach(r => { if (r.type === 'local-candidate' || r.type === 'remote-candidate') cand[r.id] = r; });
+    st.forEach(r => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') { bytes = r.bytesReceived || 0; fps = r.framesPerSecond || 0; lost = r.packetsLost || 0; w = r.frameWidth || 0; h = r.frameHeight || 0; }
+      if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') { rtt = r.currentRoundTripTime; const l = cand[r.localCandidateId], rm = cand[r.remoteCandidateId]; route = l && rm ? (l.candidateType === 'host' && rm.candidateType === 'host' ? 'same Wi-Fi' : l.candidateType === 'relay' || rm.candidateType === 'relay' ? 'relay' : 'internet') : ''; }
+    }); } catch {}
+  const now = performance.now(), mbps = lastT ? (bytes - lastB) * 8 / ((now - lastT) / 1000) / 1e6 : 0; lastB = bytes; lastT = now;
+  if (pc.connectionState !== 'connected') { el.textContent = `${pc.connectionState}/${pc.iceConnectionState}`; return; }
+  const ms = rtt == null ? '?' : Math.round(rtt * 1000);
+  el.textContent = `${ms} ms · ${Math.round(fps)} fps · ${mbps.toFixed(1)} Mbps · ${h ? h + 'p' : ''} · ${route}${lost ? ' · lost ' + lost : ''}`;
+  el.style.color = rtt != null && rtt > 0.12 ? '#fc8' : '#9fe';
 }, 1000);
 
 if (tok) start(); else show('s-login');
