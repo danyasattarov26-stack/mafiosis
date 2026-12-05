@@ -833,7 +833,7 @@ api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (
 api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
 api.on('external-missing', x => { const g = catalog.games.find(y => y.id === x.id); toast(`Couldn't find ${g ? g.name : 'the game'} where you pointed DB10. Press "Change game file…" on its page.`, null, 7000); });
 api.on('playing', p => { playing = p; if (!p && spHost) stopHost(true); beat(); if (document.querySelector('#library.on')) renderLibrary(); });
-api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
+api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = u.live ? '✨ New update ready: click to refresh' : `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 
 
 /* ----- spectate and remote play: watch a friend's game, and play it with their OK. Requests go through the
@@ -1004,6 +1004,7 @@ function closeViewer(tell) {
   $('ver').textContent = `DB10 Launcher ${await api.version()}`;
   applyTheme(); await loadAvatars().catch(() => {});
   renderStore();
+  if (api.uiReady) api.uiReady(); // tells the launcher these screens started fine
   if (await api.hasToken()) { const r = await api.account('me'); if (r && r.me) { me = r.me; startPresence(); } }
   renderMe(); track('open', { v: await api.version(), os: api.web ? 'web' : navigator.platform });
   // wishlisted games that came out since last time
@@ -1023,5 +1024,5 @@ document.getElementById('phone-btn').onclick = () => {
   const t = document.createElement('button'); t.className = 'btn small'; const lab = () => (t.textContent = awakeOn() ? '☕ Keep PC awake: ON' : '💤 Keep PC awake: OFF'); lab();
   t.onclick = () => { try { localStorage.setItem('db10-awake', awakeOn() ? '0' : '1'); } catch {} if (api.keepAwake) api.keepAwake(awakeOn()); lab(); };
   const x = document.createElement('button'); x.className = 'btn small'; x.textContent = 'Close'; x.onclick = () => wrap.remove();
-  wrap.append(t, x); toast('📱 On your phone, open db10-games.vercel.app/play and sign in with this account. Keep this launcher open.', wrap, 30000);
+  wrap.append(t, x); toast('📱 On your phone, open db10.fun/play and sign in with this account. Keep this launcher open.', wrap, 30000);
 };

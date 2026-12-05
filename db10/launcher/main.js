@@ -7,6 +7,7 @@
   - Play time, installed versions, enabled mods and settings are kept in library.json; the account token is
     encrypted with the OS keychain (safeStorage) when available.
   - The launcher updates itself with electron-updater from the GitHub releases.
+  - Its screens (ui/) also update live from the store (launcher/ui/ui.json), with no reinstall: see checkUi().
 */
 const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen } = require('electron');
 // show the PC's real local address to WebRTC, so phones on the same Wi-Fi can reach it (iPhones can't resolve the hidden .local names)
@@ -28,6 +29,50 @@ const libFile = () => path.join(DATA(), 'library.json');
 let lib = { games: {}, settings: { closeToLibrary: true } };
 function loadLib() { try { lib = Object.assign(lib, JSON.parse(fs.readFileSync(libFile(), 'utf8'))); } catch { /* first run */ } }
 function saveLib() { try { fs.writeFileSync(libFile(), JSON.stringify(lib, null, 1)); } catch { /* disk full */ } push('library', lib); }
+/* ----- live screen updates: ui/ files come from the store and are kept in app-data, one folder per ui number ----- */
+const BUNDLED_UI = path.join(__dirname, 'ui'), LIVE = () => path.join(DATA(), 'ui-live');
+const uiInfo = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'ui.json'), 'utf8')); } catch { return null; } };
+const coreOk = min => { const a = app.getVersion().split('.').map(Number), b = String(min || '0.0.0').split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return true; };
+const usable = m => m && Number.isInteger(m.ui) && coreOk(m.minCore) && !(lib.badUi || []).includes(m.ui);
+let uiRoot = BUNDLED_UI, uiNew = null, coreReady = false, uiOkTimer = null;
+function pickUi() {
+  const b = uiInfo(BUNDLED_UI) || { ui: 0 };
+  let cur = null; try { cur = JSON.parse(fs.readFileSync(path.join(LIVE(), 'current.json'), 'utf8')).ui; } catch { /* none yet */ }
+  const dir = cur ? path.join(LIVE(), String(cur)) : null, m = dir && uiInfo(dir);
+  uiRoot = m && m.ui === cur && m.ui > b.ui && usable(m) ? dir : BUNDLED_UI;
+  try { for (const d of fs.readdirSync(LIVE())) if (d !== 'current.json' && path.join(LIVE(), d) !== uiRoot) fs.rmSync(path.join(LIVE(), d), { recursive: true, force: true }); } catch { /* no live folder */ }
+}
+async function checkUi() {
+  try {
+    const r = await net.fetch(STORE + 'launcher/ui/ui.json', { cache: 'no-store' }); if (!r.ok) return;
+    const m = await r.json(), have = uiInfo(uiRoot) || { ui: 0, files: {} };
+    if (!usable(m) || m.ui <= Math.max(have.ui || 0, uiNew || 0) || typeof m.files !== 'object') return;
+    const crypto = require('crypto'), dir = path.join(LIVE(), String(m.ui)), tmp = dir + '.part';
+    fs.rmSync(tmp, { recursive: true, force: true });
+    for (const [f, sha] of Object.entries(m.files)) {
+      const out = path.normalize(path.join(tmp, f)); if (!out.startsWith(tmp + path.sep)) throw new Error('bad path ' + f);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      const mine = path.join(uiRoot, f);
+      if ((have.files || {})[f] === sha && fs.existsSync(mine)) { fs.copyFileSync(mine, out); continue; } // unchanged: copy what we have
+      const res = await net.fetch(STORE + 'launcher/ui/' + f.split('/').map(encodeURIComponent).join('/'), { cache: 'no-store' });
+      if (!res.ok) throw new Error('missing ' + f);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (crypto.createHash('sha256').update(buf).digest('hex') !== sha) throw new Error('changed while downloading ' + f);
+      fs.writeFileSync(out, buf);
+    }
+    fs.writeFileSync(path.join(tmp, 'ui.json'), JSON.stringify(m));
+    fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(tmp, dir);
+    fs.writeFileSync(path.join(LIVE(), 'current.json'), JSON.stringify({ ui: m.ui }));
+    uiNew = m.ui; if (!coreReady) push('update', { state: 'ready', version: m.label || 'the newest version', live: true });
+  } catch { /* offline or half-published: try again later */ }
+}
+// a new set of screens must say it started (uiReady); if it doesn't, it's dropped and the bundled one comes back
+function watchUi() {
+  clearTimeout(uiOkTimer); if (uiRoot === BUNDLED_UI) return;
+  const bad = (uiInfo(uiRoot) || {}).ui;
+  uiOkTimer = setTimeout(() => { lib.badUi = [...(lib.badUi || []), bad].slice(-20); saveLib(); uiRoot = BUNDLED_UI; if (mainWin && !mainWin.isDestroyed()) mainWin.loadURL('db10://launcher/index.html'); }, 20000);
+}
+ipcMain.on('uiReady', e => { if (mainWin && e.sender === mainWin.webContents) clearTimeout(uiOkTimer); });
 const entry = id => (lib.games[id] = lib.games[id] || { installed: null, playSeconds: 0, lastPlayed: 0, mods: [] });
 
 let catalog = null, mainWin = null;
@@ -116,9 +161,10 @@ function serve() {
   protocol.handle('db10', async req => {
     const u = new URL(req.url);
     if (u.host === 'launcher') { // the launcher's own pages
-      const root = path.join(__dirname, 'ui'), file = path.normalize(path.join(root, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
+      const root = uiRoot, file = path.normalize(path.join(root, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
       if (!file.startsWith(root) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
-      return net.fetch(require('url').pathToFileURL(file).href);
+      const r = await net.fetch(require('url').pathToFileURL(file).href), h = new Headers(r.headers); h.set('Cache-Control', 'no-cache'); // screens can change live
+      return new Response(r.body, { status: r.status, headers: h });
     }
     if (u.host === 'shots') { // screenshots taken with F12
       const f = path.join(SHOTS(), path.basename(decodeURIComponent(u.pathname)));
@@ -389,7 +435,7 @@ function createMain() {
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   mainWin.once('ready-to-show', () => mainWin.show());
   mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  mainWin.loadURL('db10://launcher/index.html');
+  mainWin.loadURL('db10://launcher/index.html'); watchUi();
 }
 
 ipcMain.on('db10-save', (ev, id) => { ev.returnValue = pendingSave.get(id) || null; pendingSave.delete(id); });
@@ -449,15 +495,19 @@ ipcMain.handle('openExternal', (_e, url) => { if (/^https:\/\//.test(url)) shell
 ipcMain.handle('account', async (_e, op, body) => { try { return await account(op, body); } catch (err) { return { error: err.message }; } });
 ipcMain.handle('hasToken', () => !!readToken());
 ipcMain.handle('version', () => app.getVersion());
-ipcMain.handle('restartToUpdate', () => { if (autoUpdater) autoUpdater.quitAndInstall(); });
+ipcMain.handle('restartToUpdate', () => {
+  if (coreReady && autoUpdater) return autoUpdater.quitAndInstall();
+  if (uiNew) { pickUi(); uiNew = null; if (mainWin && !mainWin.isDestroyed()) { mainWin.loadURL('db10://launcher/index.html'); watchUi(); } }
+});
 
 app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
 app.whenReady().then(async () => {
-  loadLib(); if (!lib.device) { lib.device = require('crypto').randomUUID(); saveLib(); } await loadCatalog(); serve(); createMain();
+  loadLib(); if (!lib.device) { lib.device = require('crypto').randomUUID(); saveLib(); } pickUi(); await loadCatalog(); serve(); createMain();
+  setTimeout(checkUi, 8000); setInterval(checkUi, 30 * 60e3);
   if (autoUpdater && app.isPackaged && process.platform !== 'darwin') {
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-available', i => push('update', { state: 'downloading', version: i.version }));
-    autoUpdater.on('update-downloaded', i => push('update', { state: 'ready', version: i.version }));
+    autoUpdater.on('update-downloaded', i => { coreReady = true; push('update', { state: 'ready', version: i.version }); });
     autoUpdater.checkForUpdates().catch(() => {});
     setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3);
   }

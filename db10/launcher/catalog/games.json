@@ -2,9 +2,11 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.4.10",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.4.10.exe",
+    "version": "1.5.0",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.5.0.exe",
     "notes": [
+      "Faster updates: from now on, most launcher updates arrive in the background and apply with one click, with no reinstall. If an update ever fails to start, the launcher goes back to the previous version by itself.",
+      "The Analytics tab scrolls again.",
       "Admins: give out points to any player from the Analytics tab.",
       "Remote play fix: your phone can now connect to your PC on the same Wi-Fi and get the picture.",
       "Fixes: your phone now finds your PC for remote play, and friend invites, who's online and spectate requests arrive again.",
@@ -21,7 +23,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.4.10-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.5.0-mac-arm64.tar.xz"
   },
   "games": [
     {

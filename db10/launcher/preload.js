@@ -35,5 +35,6 @@ contextBridge.exposeInMainWorld('db10', {
   hasToken: () => ipcRenderer.invoke('hasToken'),
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
+  uiReady: () => ipcRenderer.send('uiReady'),
   on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });
