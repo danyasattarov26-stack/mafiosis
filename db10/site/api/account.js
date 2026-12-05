@@ -30,6 +30,8 @@
   Without BLOB_READ_WRITE_TOKEN (local dev) accounts live in memory.
 */
 import crypto from 'node:crypto';
+// compressed responses carry a weak tag (W/"…") that a conditional write never matches
+const strongTag = t => String(t || '').replace(/^W\//, '').replace(/-gzip"$|-br"$/, '"');
 import { get, put, del, list, BlobPreconditionFailedError } from '@vercel/blob';
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
@@ -52,9 +54,9 @@ const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32,
 const memory = new Map();
 const store = process.env.BLOB_READ_WRITE_TOKEN ? {
   async read(n) {
-    const r = await get(`db10/users/${key(n)}.json`, { access: 'private', useCache: false });
+    const r = await get(`db10/users/${key(n)}.json`, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
     if (!r || r.statusCode !== 200) return { user: null, etag: null };
-    return { user: JSON.parse(await new Response(r.stream).text()), etag: r.blob.etag };
+    return { user: JSON.parse(await new Response(r.stream).text()), etag: strongTag(r.blob.etag) };
   },
   async write(n, user, etag) {
     await put(`db10/users/${key(n)}.json`, JSON.stringify(user), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
@@ -84,9 +86,9 @@ async function update(n, fn) {
 // small JSON files beside the accounts: reviews per game, cloud saves per player and game
 async function readJson(p) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) { const v = memory.get(p); return { v: v ? structuredClone(v) : null, etag: v ? 'mem' : null }; }
-  const r = await get(p, { access: 'private', useCache: false });
+  const r = await get(p, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
   if (!r || r.statusCode !== 200) return { v: null, etag: null };
-  return { v: JSON.parse(await new Response(r.stream).text()), etag: r.blob.etag };
+  return { v: JSON.parse(await new Response(r.stream).text()), etag: strongTag(r.blob.etag) };
 }
 async function writeJson(p, v, etag) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) { memory.set(p, structuredClone(v)); return; }
