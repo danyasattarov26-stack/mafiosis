@@ -1,0 +1,59 @@
+@classroom | something in a classroom | school | Name something you'd find in a classroom
+desk, chair, whiteboard, teacher, pencil, pen, book, board, clock, poster, ruler, eraser/rubber, computer, projector, map, globe, backpack, notebook, paper, scissors, glue, crayons, markers, chalk, chalkboard, bin, window, door, bookshelf, calendar, timetable, register, pencil sharpener, stapler, calculator, laptop, tablet, plant, fish tank, hand sanitiser, tissues, coat hooks, display board, interactive whiteboard, speaker, worksheet, textbook, lunchbox, students/pupils, homework
+
+@fridge | something in a fridge | household | Name something you'd find in a fridge
+milk, butter, cheese, eggs, juice, yoghurt/yogurt, ham, leftovers, water, ketchup, mayonnaise, lettuce, tomatoes, cucumber, carrots, apples, grapes, chicken, bacon, sausages, jam, chocolate, cola, beer, wine, cream, sour cream, salami, pizza, olives, pickles, mustard, hummus, salsa, coleslaw, cake, jelly, custard, orange juice, lemons, peppers, celery, mushrooms, fish, salmon, tofu, ice, medicine, batteries, film
+
+@playground | something at a playground | places | Name something you'd find at a playground
+swing, slide, seesaw, sandpit/sandbox, climbing frame/jungle gym, roundabout/merry-go-round, monkey bars, bench, kids/children, parents, ball, bin, fence, gate, trees, grass, rope swing, zip line, tunnel, spring rider, balance beam, trampoline, ice cream van, sand, bucket, spade, scooter, bike, skateboard, chalk, hopscotch, football, frisbee, picnic table, water fountain, sign, rubber mat, wood chips, pirate ship, tyre swing, climbing wall, basketball hoop, splash pad, dog
+
+@wedding | something at a wedding | holidays | Name something you'd see at a wedding
+bride, groom, rings, cake, dress, flowers, bouquet, veil, suit, church, priest, vicar, guests, bridesmaids, best man, speeches, first dance, music, dj, band, champagne, toast, photographer, confetti, rice, cars, limo, invitations, tables, place cards, buffet, dinner, vows, kiss, garter, tiara, page boy, flower girl, aisle, altar, arch, candles, lanterns, gifts, guestbook, horseshoe, tears, tie, hats, chapel
+
+@sky | something in the sky | weather | Name something you see in the sky
+sun, moon, clouds, stars, birds, plane/aeroplane/airplane, rainbow, kite, helicopter, lightning, balloon, hot air balloon, rain, snow, shooting star, comet, satellite, drone, jet, contrail/vapour trail, sunset, sunrise, aurora/northern lights, eclipse, fireworks, smoke, fog, mist, butterfly, bee, bat, eagle, seagull, blimp, paraglider, parachute, rocket, space station, planet, venus, mars, milky way, constellation, ufo, glider, fighter jet, flock of birds, hail, thunder cloud
+
+@flies | something that flies | everyday | Name something that flies
+bird, plane/aeroplane/airplane, butterfly, bee, fly, helicopter, kite, bat, eagle, rocket, drone, balloon, hot air balloon, mosquito, dragonfly, ladybird/ladybug, wasp, moth, owl, parrot, pigeon, duck, goose, seagull, jet, glider, blimp, frisbee, paper aeroplane, superman, dragon, fairy, angel, witch on a broom, flying fish, flying squirrel, bumblebee, hornet, crow, swan, hawk, falcon, hummingbird, albatross, pelican, flamingo, ufo, time, dust, leaves
+
+@buttons | something with buttons | household | Name something with buttons
+shirt, remote control, phone, keyboard, calculator, coat, jacket, microwave, lift/elevator, game controller, computer, laptop, washing machine, cardigan, jeans, doorbell, tv, radio, camera, oven, dishwasher, mouse, cash register, cash machine/atm, vending machine, piano, accordion, toaster, alarm clock, blender, coffee machine, printer, car, steering wheel, keyboard instrument, pyjamas, dress, waistcoat, blouse, duvet cover, pillowcase, telephone, intercom, arcade machine, kettle, games console, watch, smartwatch, joystick
+
+@plugin | something you plug in | household | Name something you plug in
+phone charger/charger, tv, computer, laptop, lamp, toaster, kettle, microwave, fridge, hairdryer, iron, vacuum cleaner/hoover, washing machine, fan, heater, games console, speaker, printer, router, blender, mixer, coffee machine, electric toothbrush, shaver, straighteners, curling iron, radio, alarm clock, fairy lights, christmas lights, electric car, e-bike, dishwasher, tumble dryer, oven, slow cooker, air fryer, monitor, keyboard, headphones, tablet, camera, sewing machine, drill, electric blanket, aquarium pump, nightlight, guitar amp
+
+@morning | something you do in the morning | abstract | Name something you do in the morning
+wake up, brush teeth, shower, eat breakfast, get dressed, drink coffee, make the bed, wash face, check phone, go to work, go to school, brush hair, feed the dog, walk the dog, exercise, go for a run, read the news, make tea, have a cup of tea, stretch, yawn, snooze the alarm, turn off the alarm, take a bath, shave, put on makeup, pack lunch, make breakfast, listen to the radio, watch tv, meditate, do yoga, open the curtains, water plants, feed the cat, take vitamins, catch the bus, drive to work, check emails, say good morning, kiss goodbye, go to the toilet, drink water, iron clothes, read a book, pray, jog
+
+@fear | something people are afraid of | abstract | Name something people are afraid of
+spiders, snakes, heights, the dark, clowns, death, flying, public speaking, needles, sharks, ghosts, dogs, failure, being alone, the dentist, deep water, small spaces, crowds, insects, rats, mice, bees, wasps, thunder, lightning, storms, fire, doctors, hospitals, blood, germs, change, rejection, commitment, spiders webs, monsters, zombies, the future, getting old, losing someone, birds, frogs, open spaces, holes, mirrors, dolls, the ocean, bridges, lifts/elevators
+
+@wood | something made of wood | materials | Name something made of wood
+table, chair, door, pencil, house, tree house, bed, desk, floor, fence, shelf, spoon, chopping board, boat, guitar, violin, piano, baseball bat, cricket bat, matches, toothpick, chopsticks, picture frame, cupboard, wardrobe, bookcase, ladder, bench, deck, shed, barrel, crate, pallet, ruler, clothes peg, broom handle, rolling pin, toy blocks, jenga, chess pieces, puppet, canoe, cabin, log, bridge, totem pole, paper, cork, coffin
+
+@glass | something made of glass | materials | Name something made of glass
+window, cup/glass, bottle, mirror, jar, glasses/spectacles, vase, light bulb, windscreen/windshield, phone screen, tv screen, lens, marble, fish tank, ornament, bauble, table top, door, greenhouse, chandelier, wine glass, test tube, beaker, thermometer, hourglass, snow globe, magnifying glass, telescope, microscope slide, christmas decoration, stained glass window, perfume bottle, light shade, oven door, shower screen, skylight, paperweight, bead, contact lens, crystal ball, cufflinks, sunglasses, solar panel, watch face, camera lens, picture frame glass, measuring jug, pyrex dish
+
+@soft | something soft | everyday | Name something soft
+pillow, blanket, teddy bear, cotton wool, cloud, kitten, puppy, bed, cushion, feather, marshmallow, bread, sponge, fur, hair, wool, silk, velvet, cotton, towel, slippers, jumper/sweater, scarf, hat, socks, butter, ice cream, cheese, snow, grass, moss, sand, baby, skin, cheeks, lips, bunny, duvet, mattress, sofa, fleece, dough, play-doh, cake, jelly, pudding, foam, rabbit fur
+
+@incar | something in a car | vehicles | Name something you'd find in a car
+steering wheel, seats, seatbelt, radio, mirror, gearstick, glovebox, sat nav/gps, air freshener, phone holder, cup holder, sunglasses, map, umbrella, coins, tissues, sweets, water bottle, jump leads, spare tyre, jack, first aid kit, warning triangle, ice scraper, car seat, child seat, rubbish, receipts, parking ticket, keys, charger, cable, blanket, pillow, dog, dog hair, shopping bags, snacks, crisps, wrappers, sun visor, handbrake, pedals, horn, airbag, speedometer, fuel gauge, ashtray, lighter
+
+@circus | something at the circus | holidays | Name something you'd see at the circus
+clown, acrobat, juggler, ringmaster, tent/big top, trapeze, tightrope, lion tamer, elephant, lion, tiger, horse, unicycle, popcorn, candy floss/cotton candy, ring, stilts, fire breather, magician, knife thrower, strongman, contortionist, human cannonball, safety net, spotlight, drums, music band, tickets, audience, seats, balloons, face paint, red nose, custard pie, ball, hoop, trampoline, seals, dogs, monkeys, bears, trapeze artist, tumbling, motorbike globe, aerial silks, ringmaster's hat, whip, peanuts, hot dog, souvenir
+
+@museum | something in a museum | places | Name something you'd see in a museum
+dinosaur bones/dinosaur skeleton, paintings, statues, mummy, sculptures, artefacts/artifacts, fossils, coins, swords, armour/armor, pottery, vases, jewellery, maps, old books, photos, tour guide, security guard, gift shop, cafe, tickets, display case, glass case, labels, signs, audio guide, school groups, tourists, benches, posters, models, rocks, minerals, gems, crowns, costumes, old clothes, weapons, tools, masks, totem pole, stuffed animals, whale skeleton, space rocket, old cars, planes, trains, meteorite, mona lisa, cave paintings
+
+@airport | something at an airport | vehicles | Name something you'd see at an airport
+planes/aeroplanes/airplanes, suitcases/luggage, passports, pilots, flight attendants, security, gates, runway, control tower, check-in desk, departures board, tickets, boarding pass, duty free, shops, cafes, toilets, trolleys, conveyor belt/baggage carousel, x-ray machine, metal detector, queue, waiting area, travellers, families, taxi, bus, car park, escalator, travelator/moving walkway, lounge, jet bridge, customs, passport control, announcements, clocks, signs, helicopters, fuel truck, baggage handlers, sniffer dog, police, wheelchair, pram, neck pillow, souvenirs, perfume, sunglasses, magazines
+
+@supermarket | something in a supermarket | shopping | Name something you'd find in a supermarket
+food, trolley/cart, basket, milk, bread, fruit, vegetables, checkout, cashier, till, shelves, aisles, bananas, apples, eggs, cheese, meat, fish, frozen food, freezer, cereal, sweets, crisps, drinks, water, juice, wine, beer, toilet paper, shampoo, soap, flowers, magazines, newspapers, bags, self checkout, barcode scanner, receipts, price tags, offers, special offers, bakery, deli counter, pharmacy, staff, security guard, car park, trolley bay, coupons, loyalty card
+
+@farm | something on a farm | animals | Name something you'd find on a farm
+cows, pigs, sheep, chickens, horses, tractor, barn, farmer, hay, fields, goats, ducks, dog, cat, eggs, milk, fence, gate, mud, crops, wheat, corn, scarecrow, combine harvester, silo, stable, pond, geese, turkeys, rooster, trough, bales, wellies/wellington boots, pitchfork, wheelbarrow, chicken coop, pig sty, orchard, apple trees, vegetables, potatoes, plough/plow, trailer, quad bike, sheepdog, lambs, calves, farmhouse, windmill, beehives
+
+@office | something in an office | jobs | Name something you'd find in an office
+desk, chair, computer, phone, printer, paper, pen, stapler, filing cabinet, coffee machine, water cooler, laptop, keyboard, mouse, monitor, calendar, clock, notebook, post-it notes, paper clips, scissors, tape, envelope, folder, binder, whiteboard, meeting room, projector, plant, boss, colleagues, receptionist, lift/elevator, kitchen, fridge, microwave, kettle, mugs, bin, shredder, photocopier, scanner, headset, desk lamp, calculator, diary, id badge, lanyard, cubicle, coat stand

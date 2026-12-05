@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d12">
+<title>DB10 Remote Play</title>
+<style>
+:root{--bg:#0b0d12;--card:#161a23;--line:#262c39;--txt:#e9edf5;--dim:#8a93a6;--acc:#3ddc84;--red:#ff5566}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;touch-action:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;overflow:auto;touch-action:pan-y}
+.screen.on{display:flex}
+h1{margin:0;font-size:22px}.dim{color:var(--dim);font-size:13px;text-align:center}
+input{width:min(320px,100%);padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px;user-select:text;-webkit-user-select:text}
+.btn{border:0;border-radius:10px;padding:12px 18px;font-weight:700;font-size:15px;background:var(--card);color:var(--txt);border:1px solid var(--line)}
+.btn.go{background:var(--acc);color:#06210f;border:0}.btn.red{background:var(--red);color:#fff;border:0}
+#games{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;width:min(640px,100%)}
+.g{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-size:13px;font-weight:600}
+.g img{width:56px;height:56px;border-radius:12px;object-fit:cover;display:block;margin:0 auto 6px}
+.g.playing{border-color:var(--acc)}
+.err{color:var(--red);font-size:13px;min-height:18px}
+#play{display:none;position:fixed;inset:0;background:#000}
+#play.on{display:block}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#pad{position:absolute;inset:0}
+.top{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:5}
+.top button,.top select{background:rgba(20,24,33,.72);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600}
+.ctl{position:absolute;inset:0;z-index:4;pointer-events:none}
+.ctl>*{pointer-events:auto}
+.k{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);color:#fff;font-weight:800;font-size:14px;text-align:center;line-height:1.05;backdrop-filter:blur(2px)}
+.k.dn{background:rgba(61,220,132,.55);border-color:var(--acc)}
+.k.sq{border-radius:14px}
+.joy{position:absolute;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.22)}
+.joy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.35)}
+#keys{position:absolute;inset:0;z-index:8;background:rgba(8,10,14,.93);display:none;flex-direction:column;padding:10px max(10px,env(safe-area-inset-right)) 10px max(10px,env(safe-area-inset-left));gap:6px;overflow:auto;touch-action:pan-y}
+#keys.on{display:flex}
+#keys .row{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+#keys .row button{min-width:40px;padding:9px 6px;border-radius:7px;background:#1d2230;color:#fff;border:1px solid #2d3445;font-weight:700;font-size:13px}
+#keys .row button.dn{background:var(--acc);color:#06210f}
+#keys .bar{display:flex;gap:8px;justify-content:space-between;align-items:center}
+#msg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:6px 12px;border-radius:8px;font-size:13px;z-index:9;display:none}
+#rot{display:none;position:fixed;inset:0;z-index:20;background:var(--bg);align-items:center;justify-content:center;text-align:center;padding:30px;font-size:17px}
+@media (orientation:portrait) and (pointer:coarse){#play.on~#rot{display:flex}}
+body.desk #ctl{display:none}
+</style>
+</head>
+<body>
+<div class="screen" id="s-login">
+  <h1>📱 DB10 Remote Play</h1>
+  <div class="dim">Play the games on your PC from this phone, tablet or laptop.<br>Sign in with the same DB10 account as your launcher.</div>
+  <input id="u" placeholder="Name" autocomplete="username" autocapitalize="off">
+  <input id="p" type="password" placeholder="Password" autocomplete="current-password">
+  <button class="btn go" id="login">Sign in</button>
+  <div class="err" id="lerr"></div>
+</div>
+<div class="screen" id="s-home">
+  <h1 id="hi">Looking for your PC…</h1>
+  <div class="dim" id="pcst">Open the DB10 launcher on your PC and keep it running.</div>
+  <button class="btn go" id="stream" disabled>▶ Stream my PC</button>
+  <div class="dim">Or start a game:</div>
+  <div id="games"></div>
+  <div class="dim" style="margin-top:10px">Tip: add this page to your home screen for full screen. <a href="#" id="out" style="color:var(--dim)">Sign out</a></div>
+</div>
+<div id="play">
+  <video id="v" playsinline autoplay muted></video>
+  <div id="pad"></div>
+  <div class="ctl" id="ctl"></div>
+  <div class="top">
+    <button id="b-end">✕</button>
+    <select id="lay"><option value="drive">🚗 Driving</option><option value="minecraft">⛏ Minecraft</option><option value="general">🎮 General</option><option value="mouse">🖱 Mouse only</option></select>
+    <select id="qual" title="Picture quality: lower = less lag"><option value="smooth">⚡ Smooth</option><option value="balanced">⚖ Balanced</option><option value="sharp">✨ Sharp</option></select>
+    <button id="b-keys">⌨ Keys</button>
+    <button id="b-snd">🔇</button>
+    <button id="b-fs">⛶</button>
+  </div>
+  <div id="keys">
+    <div class="bar"><b>All keys</b><span class="dim" id="khint">Tap = press. Turn on Hold to keep a key down.</span><span><button class="btn" id="k-hold">Hold: off</button> <button class="btn go" id="k-close">Done</button></span></div>
+    <div id="kgrid"></div>
+  </div>
+  <div id="msg"></div>
+  <div id="dbg" style="position:absolute;left:8px;top:max(6px,env(safe-area-inset-top));z-index:6;font:11px/1.3 ui-monospace,monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none;max-width:70vw"></div>
+</div>
+<div id="rot">🔄 Turn your phone sideways to play.</div>
+<script type="module">
+import { SimplePool, finalizeEvent, generateSecretKey } from '/app/nostr.js';
+const API = '/api/account', KIND = 25418;
+const RELAYS = ['wss://relay.nostr.net', 'wss://relay.primal.net', 'wss://nostr.data.haus', 'wss://relay.ditto.pub', 'wss://yabu.me', 'wss://nostr-pub.wellorder.net'];
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+const $ = id => document.getElementById(id);
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+let tok = store.get('db10-token'), me = null, sk, myPk, pcPk = null, pool, sub, sid = Math.random().toString(36).slice(2, 10);
+let pc = null, dc = null, iceQ = [], helloT = null, pcInfo = null;
+const auth = () => (tok ? { authorization: 'Bearer ' + tok } : {});
+const get = async q => (await fetch(API + '?' + new URLSearchParams(q), { headers: auth() })).json();
+const post = async b => (await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(b) })).json();
+const show = id => { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); };
+const say = (t, ms = 2500) => { const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(say.t); say.t = setTimeout(() => (m.style.display = 'none'), ms); };
+
+// ---- sign in ----
+$('login').onclick = async () => {
+  $('lerr').textContent = '';
+  const r = await post({ op: 'login', name: $('u').value.trim(), password: $('p').value }).catch(() => ({ error: 'No internet.' }));
+  if (!r.token) return ($('lerr').textContent = r.error || 'Could not sign in.');
+  tok = r.token; store.set('db10-token', tok); start();
+};
+$('p').onkeydown = e => { if (e.key === 'Enter') $('login').click(); };
+$('out').onclick = e => { e.preventDefault(); store.set('db10-token', null); location.reload(); };
+
+async function start() {
+  const r = await get({ op: 'me' }).catch(() => null);
+  if (!r || !r.me) { tok = null; store.set('db10-token', null); return show('s-login'); }
+  me = r.me; show('s-home');
+  let h = store.get('db10-phone-key'); if (!h) { h = hex(generateSecretKey()); store.set('db10-phone-key', h); }
+  sk = unhex(h); myPk = finalizeEvent({ kind: 1, created_at: 0, tags: [], content: '' }, sk).pubkey;
+  await post({ op: 'setdevkey', pk: myPk }).catch(() => {});
+  pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null;
+  pool = new SimplePool();
+  sub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': ['db10s-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 20 }, { onevent: onEvent });
+  hello(); helloT = setInterval(() => { if (!pcInfo) hello(); }, 3000);
+}
+function send(obj) {
+  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10s-' + me.name.toLowerCase()]], content: JSON.stringify({ sp: 1, from: me.name, at: Date.now(), sid, ...obj }) }, sk);
+  Promise.any(pool.publish(RELAYS, ev)).catch(() => {});
+}
+async function hello() { if (!pcPk) pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null; send({ ty: 'hello' }); }
+const seen = new Set();
+async function onEvent(ev) {
+  if (seen.has(ev.id) || ev.pubkey === myPk) return; seen.add(ev.id);
+  if (ev.pubkey !== pcPk) { pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null; if (ev.pubkey !== pcPk) return; }
+  let d; try { d = JSON.parse(ev.content); } catch { return; }
+  if (!d.sp || d.sid !== sid) return;
+  if (d.ty === 'pc') { pcInfo = d; renderHome(); }
+  else if (d.ty === 'offer') onOffer(d);
+  else if (d.ty === 'ice') { if (pc && pc.remoteDescription) pc.addIceCandidate(d.c).catch(() => {}); else iceQ.push(d.c); } // they can arrive before the offer: keep them
+  else if (d.ty === 'stop' || d.ty === 'bye') endStream('Your PC stopped the stream.');
+}
+function renderHome() {
+  $('hi').textContent = '🖥 Your PC is online'; $('pcst').textContent = pcInfo.playing ? 'Playing now: ' + (pcInfo.games.find(g => g.id === pcInfo.playing) || { name: pcInfo.playing }).name : 'Nothing running yet.';
+  $('stream').disabled = false;
+  $('games').innerHTML = '';
+  for (const g of pcInfo.games) {
+    const b = document.createElement('button'); b.className = 'g' + (g.id === pcInfo.playing ? ' playing' : '');
+    const im = document.createElement('img'); im.src = g.icon; im.alt = ''; b.append(im, document.createTextNode(g.name));
+    b.onclick = () => { send({ ty: 'launch', game: g.id }); pcInfo.playing = g.id; say('Starting ' + g.name + '…'); setTimeout(() => watch(g.id), 2500); };
+    $('games').append(b);
+  }
+}
+$('stream').onclick = () => watch(pcInfo && pcInfo.playing);
+
+// ---- stream ----
+function watch(gameId) {
+  $('play').classList.add('on'); pickLayout(gameId); say('Connecting to your PC…', 15000);
+  try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
+  iceQ = []; send({ ty: 'watch' });
+}
+async function onOffer(d) {
+  if (pc) pc.close();
+  pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.onicecandidate = e => { if (e.candidate) send({ ty: 'ice', c: e.candidate.toJSON() }); };
+  pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {} say('Connecting to your PC…', 15000); };
+  pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
+  pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
+  await pc.setRemoteDescription(d.sdp);
+  // codec order: see codecRank
+  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = codecRank; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
+  watchFrames();
+  for (const c of iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
+  await pc.setLocalDescription(await pc.createAnswer());
+  send({ ty: 'answer', sdp: pc.localDescription });
+}
+// if no picture shows up, tap anywhere starts the video (some phones need a tap), and say so
+function watchFrames() {
+  clearTimeout(watchFrames.t); watchFrames.t = setTimeout(() => { const v = $('v'); if (pc && !(v.videoWidth > 0)) say(`No picture yet (link: ${pc.connectionState}). Tap the screen once. If it stays black, check the PC is not locked or asleep.`, 7000); }, 6000);
+}
+document.addEventListener('touchend', () => { const v = $('v'); if (v.srcObject && v.paused) v.play().catch(() => {}); }, true);
+function endStream(why) {
+  if (pc) { send({ ty: 'stop' }); pc.close(); } pc = dc = null; releaseAll();
+  $('v').srcObject = null; $('play').classList.remove('on'); show('s-home');
+  try { document.exitFullscreen?.(); } catch {}
+  if (why) { $('pcst').textContent = why; } pcInfo = null; hello();
+}
+$('b-end').onclick = () => endStream();
+$('b-snd').onclick = () => { const v = $('v'); v.muted = !v.muted; $('b-snd').textContent = v.muted ? '🔇' : '🔊'; v.play().catch(() => {}); };
+$('b-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); };
+
+// ---- input: batched every 16 ms ----
+let q = [], held = new Set();
+setInterval(() => { if (q.length && dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'in', l: q })); q = []; }, 16);
+const kd = c => { if (held.has(c)) return; held.add(c); q.push({ t: 'kd', c }); };
+const ku = c => { if (!held.has(c)) return; held.delete(c); q.push({ t: 'ku', c }); };
+function releaseAll() { for (const c of [...held]) ku(c); for (const b of [0, 1, 2]) if (mHeld[b]) { mHeld[b] = 0; q.push({ t: 'mu', b }); } }
+const mHeld = [0, 0, 0];
+const md = b => { if (!mHeld[b]) { mHeld[b] = 1; q.push({ t: 'md', b }); } }, mu = b => { if (mHeld[b]) { mHeld[b] = 0; q.push({ t: 'mu', b }); } };
+// a button holds keys (or a mouse button: "M0", "M2", or wheel "WU"/"WD") while pressed
+function press(list, on) { for (const c of list) { if (c[0] === 'M') on ? md(+c[1]) : mu(+c[1]); else if (c === 'WU' || c === 'WD') { if (on) q.push({ t: 'mw', y: c === 'WU' ? -120 : 120 }); } else on ? kd(c) : ku(c); } }
+
+// touchpad: drag = move mouse, tap = left click, two-finger tap = right click, two-finger drag = scroll
+const SENS = 2.2; let tp = null;
+$('pad').addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (!tp) tp = { t0: Date.now(), moved: 0, n: e.touches.length, last: avg(e.touches) }; else { tp.n = Math.max(tp.n, e.touches.length); tp.last = avg(e.touches); }
+}, { passive: false });
+$('pad').addEventListener('touchmove', e => {
+  e.preventDefault(); if (!tp) return; const p = avg(e.touches), dx = p.x - tp.last.x, dy = p.y - tp.last.y; tp.last = p; tp.moved += Math.abs(dx) + Math.abs(dy);
+  if (e.touches.length >= 2) { tp.sc = (tp.sc || 0) + dy; if (Math.abs(tp.sc) > 25) { q.push({ t: 'mw', y: tp.sc > 0 ? -120 : 120 }); tp.sc = 0; } }
+  else q.push({ t: 'mr', x: Math.round(dx * SENS), y: Math.round(dy * SENS) });
+}, { passive: false });
+$('pad').addEventListener('touchend', e => {
+  e.preventDefault(); if (!tp || e.touches.length) return;
+  if (Date.now() - tp.t0 < 250 && tp.moved < 12) { const b = tp.n >= 2 ? 2 : 0; q.push({ t: 'md', b }); setTimeout(() => q.push({ t: 'mu', b }), 40); }
+  tp = null;
+}, { passive: false });
+function avg(ts) { let x = 0, y = 0; for (const t of ts) { x += t.clientX; y += t.clientY; } return { x: x / ts.length, y: y / ts.length }; }
+
+// ---- per-game layouts: main buttons on screen, everything else in ⌨ Keys ----
+// pos: [side, x, y] from the left or right edge and bottom, in px; size in px
+const LAYOUTS = {
+  drive: { joy: null, btns: [
+    { l: '◀', k: ['ArrowLeft'], at: ['L', 20, 30], s: 86 }, { l: '▶', k: ['ArrowRight'], at: ['L', 122, 30], s: 86 },
+    { l: 'GAS', k: ['ArrowUp'], at: ['R', 20, 110], s: 92 }, { l: 'BRAKE', k: ['ArrowDown'], at: ['R', 122, 40], s: 86 },
+    { l: 'HAND\nBRAKE', k: ['Space'], at: ['R', 20, 20], s: 74 }, { l: 'CAM', k: ['KeyC'], at: ['L', 20, 150], s: 54 },
+    { l: 'RESET', k: ['KeyR'], at: ['L', 84, 150], s: 54 }, { l: 'ESC', k: ['Escape'], at: ['L', 148, 150], s: 54 },
+    { l: '⇧\nGEAR', k: ['KeyQ'], at: ['R', 222, 104], s: 54 }, { l: '⇩\nGEAR', k: ['KeyZ'], at: ['R', 222, 40], s: 54 }] },
+  minecraft: { joy: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], sprint: 'ControlLeft', btns: [
+    { l: 'JUMP', k: ['Space'], at: ['R', 24, 30], s: 82 }, { l: '⛏', k: ['M0'], at: ['R', 120, 70], s: 70 }, { l: 'USE', k: ['M2'], at: ['R', 40, 126], s: 62 },
+    { l: 'SNEAK', k: ['ShiftLeft'], at: ['R', 200, 20], s: 58 }, { l: 'INV', k: ['KeyE'], at: ['R', 120, 150], s: 52 }, { l: 'ESC', k: ['Escape'], at: ['L', 20, 190], s: 48 },
+    { l: '◀\nSLOT', k: ['WU'], at: ['R', 244, 150], s: 48 }, { l: 'SLOT\n▶', k: ['WD'], at: ['R', 190, 150], s: 48 }, { l: 'DROP', k: ['KeyQ'], at: ['L', 76, 190], s: 48 }] },
+  general: { joy: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], btns: [
+    { l: 'SPACE', k: ['Space'], at: ['R', 24, 30], s: 80 }, { l: 'L', k: ['M0'], at: ['R', 118, 60], s: 64 }, { l: 'R', k: ['M2'], at: ['R', 40, 120], s: 58 },
+    { l: 'E', k: ['KeyE'], at: ['R', 190, 20], s: 52 }, { l: 'SHIFT', k: ['ShiftLeft'], at: ['R', 190, 80], s: 52 }, { l: 'ESC', k: ['Escape'], at: ['L', 20, 190], s: 48 }, { l: '↵', k: ['Enter'], at: ['L', 76, 190], s: 48 }] },
+  mouse: { joy: null, btns: [{ l: 'L', k: ['M0'], at: ['R', 24, 30], s: 66 }, { l: 'R', k: ['M2'], at: ['R', 100, 30], s: 58 }, { l: 'ESC', k: ['Escape'], at: ['L', 20, 30], s: 52 }] },
+};
+const LAY_OF = { 'beamng-drive': 'drive', 'moped-garage': 'drive', 'road-dodger': 'drive', minecraft: 'minecraft' };
+function pickLayout(id) { const l = store.get('db10-lay-' + (id || 'pc')) || LAY_OF[id] || 'general'; $('lay').value = l; $('lay').dataset.game = id || 'pc'; buildLayout(l); }
+$('lay').onchange = () => { store.set('db10-lay-' + $('lay').dataset.game, $('lay').value); buildLayout($('lay').value); };
+function place(el, at, s) { el.style.width = el.style.height = s + 'px'; el.style.bottom = `calc(${at[2]}px + env(safe-area-inset-bottom))`; el.style[at[0] === 'L' ? 'left' : 'right'] = `calc(${at[1]}px + env(safe-area-inset-${at[0] === 'L' ? 'left' : 'right'}))`; }
+function buildLayout(name) {
+  releaseAll(); const box = $('ctl'); box.innerHTML = ''; const L = LAYOUTS[name];
+  for (const b of L.btns) {
+    const el = document.createElement('div'); el.className = 'k'; el.innerHTML = b.l.replace('\n', '<br>'); place(el, b.at, b.s); box.append(el);
+    el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('dn'); press(b.k, true); }, { passive: false });
+    const up = e => { e.preventDefault(); el.classList.remove('dn'); press(b.k, false); };
+    el.addEventListener('touchend', up, { passive: false }); el.addEventListener('touchcancel', up, { passive: false });
+  }
+  if (L.joy) {
+    const j = document.createElement('div'); j.className = 'joy'; j.innerHTML = '<i></i>'; place(j, ['L', 26, 26], 140); box.append(j);
+    const knob = j.firstChild, [U, Lf, D, R] = L.joy; let id = null;
+    const set = (dx, dy) => {
+      const r = Math.min(1, Math.hypot(dx, dy) / 56), a = Math.atan2(dy, dx); knob.style.transform = `translate(${Math.cos(a) * r * 50}px,${Math.sin(a) * r * 50}px)`;
+      const on = r > 0.3, x = Math.cos(a), y = Math.sin(a);
+      (on && y < -0.38 ? kd : ku)(U); (on && y > 0.38 ? kd : ku)(D); (on && x < -0.38 ? kd : ku)(Lf); (on && x > 0.38 ? kd : ku)(R);
+      if (L.sprint) (on && r > 0.97 && y < -0.7 ? kd : ku)(L.sprint); // push all the way up to sprint
+    };
+    j.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); const t = e.changedTouches[0]; id = t.identifier; const rc = j.getBoundingClientRect(); j.c = { x: rc.left + 70, y: rc.top + 70 }; set(t.clientX - j.c.x, t.clientY - j.c.y); }, { passive: false });
+    j.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === id) set(t.clientX - j.c.x, t.clientY - j.c.y); }, { passive: false });
+    const end = e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === id) { id = null; knob.style.transform = ''; set(0, 0); } };
+    j.addEventListener('touchend', end, { passive: false }); j.addEventListener('touchcancel', end, { passive: false });
+  }
+}
+
+// ---- ⌨ Keys: the whole keyboard ----
+const KB = [
+  ['Escape:Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'],
+  ['Backquote:`', ...'1234567890'.split('').map(n => 'Digit' + n + ':' + n), 'Minus:-', 'Equal:=', 'Backspace:⌫'],
+  ['Tab:Tab', ...'QWERTYUIOP'.split('').map(c => 'Key' + c + ':' + c), 'BracketLeft:[', 'BracketRight:]', 'Backslash:\\'],
+  ['CapsLock:Caps', ...'ASDFGHJKL'.split('').map(c => 'Key' + c + ':' + c), 'Semicolon:;', 'Quote:\'', 'Enter:Enter'],
+  ['ShiftLeft:Shift', ...'ZXCVBNM'.split('').map(c => 'Key' + c + ':' + c), 'Comma:,', 'Period:.', 'Slash:/', 'ShiftRight:Shift R'],
+  ['ControlLeft:Ctrl', 'AltLeft:Alt', 'Space:Space', 'AltRight:Alt R', 'ControlRight:Ctrl R', 'ArrowLeft:←', 'ArrowUp:↑', 'ArrowDown:↓', 'ArrowRight:→'],
+  ['Insert:Ins', 'Delete:Del', 'Home:Home', 'End:End', 'PageUp:PgUp', 'PageDown:PgDn', ...'0123456789'.split('').map(n => 'Numpad' + n + ':Num' + n), 'NumpadAdd:Num+', 'NumpadSubtract:Num-', 'NumpadEnter:NumEnter'],
+  ['M0:Left click', 'M2:Right click', 'M1:Middle click', 'WU:Wheel ↑', 'WD:Wheel ↓'],
+];
+const MODS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight']);
+let hold = false;
+for (const row of KB) {
+  const r = document.createElement('div'); r.className = 'row';
+  for (const it of row) {
+    const [c, l] = it.split(/:(.*)/s); const b = document.createElement('button'); b.textContent = l || c; b.dataset.c = c; r.append(b);
+    b.onclick = () => {
+      if (c === 'WU' || c === 'WD') return press([c], true);
+      const isHeld = c[0] === 'M' ? mHeld[+c[1]] : held.has(c);
+      if (hold || MODS.has(c)) { press([c], !isHeld); b.classList.toggle('dn', !isHeld); return; } // mods stay down until tapped again, like sticky keys
+      press([c], true); setTimeout(() => { press([c], false); for (const m of [...held]) if (MODS.has(m)) { ku(m); $('kgrid').querySelector(`[data-c="${m}"]`)?.classList.remove('dn'); } }, 60);
+    };
+  }
+  $('kgrid').append(r);
+}
+$('b-keys').onclick = () => $('keys').classList.add('on');
+$('k-close').onclick = () => $('keys').classList.remove('on');
+$('k-hold').onclick = () => { hold = !hold; $('k-hold').textContent = 'Hold: ' + (hold ? 'on' : 'off'); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+
+// ---- on a laptop or PC: real keyboard and mouse. Click the picture to lock in (see lockIn) ----
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+if (!TOUCH) document.body.classList.add('desk');
+const inPlay = () => $('play').classList.contains('on') && !$('keys').classList.contains('on');
+// laptops: "lock in" = full screen + keyboard lock + mouse lock, so Ctrl/Alt shortcuts and Esc go to the PC instead of the browser.
+// Holding Esc (the browser's own rule) gives the keyboard and mouse back. Ctrl+Alt+Del and Win+L always stay with this computer.
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const kbLocked = () => !TOUCH && !!document.fullscreenElement && !!(navigator.keyboard && navigator.keyboard.lock);
+const mapKey = c => (MAC && (c === 'MetaLeft' || c === 'MetaRight') ? c.replace('Meta', 'Control') : c); // Mac ⌘ works like Ctrl on the PC
+async function lockIn() {
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch {}
+  try { if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(); } catch {}
+  try { $('pad').requestPointerLock?.(); } catch {}
+  say(kbLocked() ? '🔒 Your keyboard and mouse now control your PC, shortcuts included. Hold Esc to get them back.' : 'Mouse locked. Press Esc to free it. (This browser can\'t send Ctrl shortcuts: use Chrome, Edge or Yandex for that.)', 5000);
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { navigator.keyboard?.unlock?.(); } catch {} releaseAll(); } });
+addEventListener('keydown', e => { if (!inPlay() || TOUCH && !e.code) return; if (e.code === 'Escape' && !e.shiftKey && !kbLocked()) return; e.preventDefault(); if (!e.repeat) kd(mapKey(e.code)); });
+addEventListener('keyup', e => { if (!inPlay()) return; if (e.code === 'Escape' && e.shiftKey && !kbLocked()) { kd('Escape'); } e.preventDefault(); ku(mapKey(e.code)); });
+$('pad').addEventListener('mousedown', e => { if (TOUCH) return; if (document.pointerLockElement !== $('pad')) { lockIn(); return; } e.preventDefault(); md(e.button); });
+addEventListener('mouseup', e => { if (!TOUCH && document.pointerLockElement === $('pad')) mu(e.button); });
+addEventListener('mousemove', e => { if (document.pointerLockElement === $('pad')) q.push({ t: 'mr', x: e.movementX, y: e.movementY }); });
+addEventListener('wheel', e => { if (document.pointerLockElement === $('pad')) q.push({ t: 'mw', y: e.deltaY > 0 ? 120 : -120 }); }, { passive: true });
+$('pad').addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); });
+addEventListener('blur', releaseAll);
+
+// H.264 High/Main first: graphics cards encode those (Constrained Baseline often ends up on the processor), then Baseline, then VP8
+const codecRank = x => {
+  if (/h264/i.test(x.mimeType)) { const f = x.sdpFmtpLine || '', p = ((f.match(/profile-level-id=([0-9a-f]{6})/i) || [])[1] || '').toLowerCase(), b = p.startsWith('64') ? 0 : p.startsWith('4d') ? 1 : p.startsWith('42e0') ? 2 : 3; return /packetization-mode=1/.test(f) ? b : b + 4; }
+  return /vp8/i.test(x.mimeType) ? 8 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 10 : 9;
+};
+// picture quality: lower means less lag on a slow connection
+$('qual').value = store.get('db10-qual') || 'balanced';
+function sendQual() { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'q', v: $('qual').value })); }
+$('qual').onchange = () => { store.set('db10-qual', $('qual').value); sendQual(); say({ smooth: 'Smooth: lower picture, least lag.', balanced: 'Balanced: 720p.', sharp: 'Sharp: 1080p. Needs fast internet on both ends.' }[$('qual').value], 3000); };
+// live status: ping, frames per second and speed, so lag can be explained
+let lastB = 0, lastT = 0, pcSt = null, busyTold = 0;
+setInterval(async () => {
+  const el = $('dbg'); if (!el) return; if (!pc) { el.textContent = ''; return; }
+  let bytes = 0, fps = 0, rtt = null, lost = 0, route = '', w = 0, h = 0;
+  try { const st = await pc.getStats(), cand = {};
+    st.forEach(r => { if (r.type === 'local-candidate' || r.type === 'remote-candidate') cand[r.id] = r; });
+    st.forEach(r => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') { bytes = r.bytesReceived || 0; fps = r.framesPerSecond || 0; lost = r.packetsLost || 0; w = r.frameWidth || 0; h = r.frameHeight || 0; }
+      if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') { rtt = r.currentRoundTripTime; const l = cand[r.localCandidateId], rm = cand[r.remoteCandidateId]; route = l && rm ? (l.candidateType === 'host' && rm.candidateType === 'host' ? 'same Wi-Fi' : l.candidateType === 'relay' || rm.candidateType === 'relay' ? 'relay' : 'internet') : ''; }
+    }); } catch {}
+  const now = performance.now(), mbps = lastT ? (bytes - lastB) * 8 / ((now - lastT) / 1000) / 1e6 : 0; lastB = bytes; lastT = now;
+  if (pc.connectionState !== 'connected') { el.textContent = `${pc.connectionState}/${pc.iceConnectionState}`; return; }
+  const ms = rtt == null ? '?' : Math.round(rtt * 1000);
+  el.textContent = `${ms} ms · ${Math.round(fps)} fps · ${mbps.toFixed(1)} Mbps · ${h ? h + 'p' : ''} · ${route}${lost ? ' · lost ' + lost : ''}`;
+  if (pcSt) el.textContent += ` · PC: ${pcSt.codec}${pcSt.hw === true ? ' (GPU)' : pcSt.hw === false ? ' (CPU)' : ''}, sends ${pcSt.fps} fps${pcSt.lim !== 'none' ? ', held back by ' + (pcSt.lim === 'cpu' ? 'its processor' : pcSt.lim === 'bandwidth' ? 'internet speed' : pcSt.lim) : ''}`;
+  el.style.color = (rtt != null && rtt > 0.12) || (pcSt && pcSt.lim !== 'none') ? '#fc8' : '#9fe';
+  if (pcSt && pcSt.lim === 'cpu' && $('qual').value !== 'smooth' && Date.now() - busyTold > 60000) { busyTold = Date.now(); say('Your PC is too busy to stream smoothly. Try ⚡ Smooth, or lower the game\'s graphics.', 6000); }
+}, 1000);
+
+if (tok) start(); else show('s-login');
+</script>
+</body>
+</html>

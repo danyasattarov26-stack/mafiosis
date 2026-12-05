@@ -1,0 +1,97 @@
+# Plain everyday prompts (no letter variants), so Easy mode has plenty to ask.
+
+@beach | something at the beach | nature | Name something you'd find at the beach
+sand, sea/ocean, shells/seashell, towel, umbrella/parasol, sunscreen/sun cream, sandcastle, bucket, spade, waves, seagull, crab, rocks, lifeguard, ice cream, sunglasses, swimsuit, surfboard, beach ball, deckchair, pier, seaweed, starfish, driftwood, flip-flops, rock pool, sun lounger, windbreak, kite, boat, jellyfish, pebbles, lighthouse, beach hut, cooler, frisbee, snorkel, bodyboard, dunes, palm tree, coconut, sea glass, footprints, tide, cliffs, donkey, fish and chips, volleyball net
+
+@bathroom | something in a bathroom | household | Name something in a bathroom
+toilet, sink, bath/bathtub, shower, towel, toothbrush, toothpaste, soap, shampoo, mirror, toilet paper/toilet roll, conditioner, hairbrush, comb, razor, bath mat, shower curtain, sponge, deodorant, mouthwash, floss/dental floss, plunger, toilet brush, scales, hairdryer, cotton buds, tissues, lotion, perfume, aftershave, medicine cabinet, plasters/band-aids, nail clippers, tweezers, bubble bath, rubber duck, loofah, shower gel, bin, laundry basket, towel rail, extractor fan, tiles, tap/faucet, makeup, face wash
+
+@suitcase | something you'd pack for a holiday | holidays | Name something you'd pack for a holiday
+clothes, passport, toothbrush, sunscreen/sun cream, swimsuit, sunglasses, phone charger/charger, underwear, socks, shoes, toothpaste, book, camera, hat, flip-flops, shorts, t-shirts, pyjamas, towel, money, wallet, tickets, headphones, medicine, shampoo, deodorant, makeup, hairbrush, jacket, umbrella, snacks, travel adaptor/adapter, laptop, tablet, water bottle, pillow, map, guidebook, razor, glasses, contact lenses, first aid kit, insect repellent, swimming goggles, beach bag, sandals, earplugs, eye mask
+
+@birthday | something at a birthday party | holidays | Name something you'd see at a birthday party
+cake, balloons, presents/gifts, candles, party hats, cards, ice cream, music, games, decorations, banner, friends, party bags, sweets/candy, pizza, streamers, confetti, pinata, bouncy castle, magician, clown, sandwiches, crisps/chips, juice, cupcakes, party poppers, invitations, birthday song, photos, dancing, musical chairs, pass the parcel, face painting, fairy cakes, jelly, sausage rolls, birthday girl/birthday boy, wrapping paper, plates, napkins, piñata stick, karaoke, disco ball, fireworks, sparklers
+
+@school | a school supply | school | Name a school supply
+pencil, pen, rubber/eraser, ruler, notebook, backpack/school bag, scissors, glue, sharpener, calculator, crayons, markers, highlighter, paper, folder, binder, pencil case, colouring pencils/colored pencils, protractor, compass, stapler, paper clips, sticky notes/post-its, lunchbox, water bottle, textbook, dictionary, planner, whiteboard pen, index cards, tape, glue stick, felt tips, paint, paintbrush, set square, graph paper, laptop, tablet, headphones, hole punch, chalk, uniform, tie, ring binder
+
+@cold | something cold | everyday | Name something cold
+ice, snow, ice cream, fridge, freezer, winter, ice cube, antarctica, the arctic, popsicle/ice lolly, snowman, glacier, iceberg, frost, cold drink, milk, water, wind, north pole, south pole, penguin, polar bear, hail, sleet, igloo, slushie, frozen yoghurt, ice rink, ice pack, air conditioning, metal, marble, tiles, cold weather, the moon, space, mountains, a cold shower, snowball, icicle, gazpacho, sorbet, cucumber, beer, lemonade, iced tea
+
+@hot | something hot | everyday | Name something hot
+sun, fire, oven, stove, coffee, tea, soup, lava, desert, summer, kettle, iron, chilli/chili, pepper, curry, sauna, hot tub, hot water bottle, candle, radiator, heater, fireplace, volcano, barbecue, toaster, hair straighteners, hairdryer, frying pan, pizza, hot chocolate, steam, the sahara, a heatwave, a bath, the equator, a light bulb, a match, a furnace, boiling water, hot sauce, jalapeno, the earth's core, a car engine, a radiator, a laptop, sand, a greenhouse, mercury
+
+@round | something round | everyday | Name something round
+ball, circle, coin, plate, wheel, clock, pizza, moon, sun, earth/globe, orange, apple, ring, button, bubble, donut, cookie, tyre/tire, cd, frisbee, bowl, cup, lid, egg, pea, marble, grape, cherry, bagel, pancake, eye, balloon, planet, roundabout, hula hoop, drum, bracelet, steering wheel, dartboard, tennis ball, football, basketball, bowling ball, pearl, peach, melon, coaster, polo mint, wreath
+
+@yellow | something yellow | colours | Name something yellow
+banana, sun, lemon, sunflower, cheese, butter, school bus, taxi, duck/rubber duck, egg yolk, corn, pineapple, mustard, chick, bee, daffodil, gold, pikachu, spongebob, minion, bananas, highlighter, post-it note, tennis ball, canary, pasta, honey, custard, lemonade, sand, star, smiley face, the simpsons, banana split, yellow pepper, mango, dandelion, buttercup, traffic light, warning sign, raincoat, rubber gloves, sponge, crayon, sweetcorn, lion
+
+@red | something red | colours | Name something red
+apple, strawberry, tomato, fire truck/fire engine, blood, rose, heart, stop sign, cherry, ladybug/ladybird, lips, fire, ketchup, santa, chilli/chili, red pepper, postbox/mailbox, london bus, telephone box, raspberry, watermelon, lobster, crab, cardinal, robin, poppy, ruby, wine, brick, stop light, mars, elmo, clifford, superman's cape, spider-man, mario, coca-cola can, lipstick, nail polish, flag, tulip, radish, beetroot, cranberry, pomegranate, rudolph's nose, ferrari, valentine's card
+
+@green | something green | colours | Name something green
+grass, leaf/leaves, tree, frog, broccoli, lime, cucumber, apple, peas, lettuce, spinach, kiwi, avocado, money, shrek, hulk, kermit, emerald, cactus, moss, olive, grapes, pickle, celery, traffic light, crocodile, turtle, lizard, snake, parrot, grasshopper, caterpillar, christmas tree, holly, mint, pistachio, seaweed, alien, slime, grinch, recycling bin, jade, green pepper, courgette/zucchini, kale, sprouts, shamrock, football pitch
+
+@blue | something blue | colours | Name something blue
+sky, sea/ocean, water, blueberry, jeans, whale, smurf, sapphire, bluebird, blue jay, police car, ink, sonic, cookie monster, stitch, dory, eeyore, bluebell, forget-me-not, ice, glacier, earth, neptune, uranus, eyes, blue cheese, mouthwash, toothpaste, swimming pool, raincoat, uniform, facebook logo, twitter bird, ikea, tiffany box, navy, peacock, kingfisher, dolphin, blue whale, jellyfish, denim jacket, blue tit, butterfly, cornflower, hydrangea, lapis lazuli, turquoise
+
+@shoe | a type of shoe | clothing | Name a type of shoe
+trainers/sneakers, boots, sandals, flip-flops, high heels/heels, slippers, loafers, wellies/wellington boots/rain boots, flats/ballet flats, crocs, clogs, brogues, oxfords, moccasins, espadrilles, wedges, stilettos, platform shoes, mules, ankle boots, cowboy boots, hiking boots, football boots/cleats, running shoes, converse, plimsolls, boat shoes, chelsea boots, uggs, doc martens, tap shoes, ballet shoes, ice skates, roller skates, ski boots, snow boots, waders, kitten heels, peep toes, slingbacks, gladiator sandals, slides, driving shoes, monk straps, derby shoes, desert boots, combat boots, court shoes
+
+@hat | a type of hat | clothing | Name a type of hat
+cap/baseball cap, beanie, cowboy hat, top hat, sun hat, bucket hat, beret, fedora, sombrero, crown, helmet, bowler hat, party hat, chef's hat, witch's hat, wizard hat, santa hat, bobble hat, trilby, panama hat, straw hat, hard hat, flat cap, balaclava, turban, headscarf, visor, snapback, trucker hat, stetson, boater, deerstalker, fez, beret basque, pork pie hat, cloche, fascinator, tiara, graduation cap/mortarboard, sailor hat, pirate hat/tricorn, ushanka, bearskin, pith helmet, ten-gallon hat, newsboy cap, earmuffs
+
+@sandwich | a sandwich filling | food | Name a sandwich filling
+ham, cheese, chicken, tuna, egg mayo/egg, peanut butter, jam/jelly, bacon, turkey, salami, lettuce, tomato, cucumber, prawn/prawns, beef/roast beef, blt, club, coronation chicken, cheese and pickle, nutella, banana, avocado, hummus, falafel, pastrami, corned beef, meatballs, sausage, fish fingers, crisps, chips, salmon, smoked salmon, cream cheese, mozzarella, pesto, mushrooms, peppers, onion, coleslaw, egg and cress, marmite, chorizo, brie, halloumi, pulled pork, steak, philly cheesesteak
+
+@salad | a salad ingredient | food | Name a salad ingredient
+lettuce, tomato, cucumber, onion, carrot, peppers, spinach, rocket/arugula, olives, cheese, feta, croutons, chicken, egg, avocado, sweetcorn, radish, celery, beetroot, red onion, spring onion, cabbage, kale, walnuts, pine nuts, sunflower seeds, dressing, vinaigrette, mayonnaise, bacon bits, tuna, quinoa, couscous, chickpeas, beans, mozzarella, parmesan, cranberries, apple, grapes, orange, pomegranate, mushrooms, sprouts, watercress, anchovies, capers, edamame
+
+@farmanimal | a farm animal | animals | Name a farm animal
+cow, pig, sheep, chicken, horse, goat, duck, donkey, turkey, goose, rooster/cockerel, hen, lamb, calf, piglet, bull, ox, llama, alpaca, rabbit, dog, cat, sheepdog, pony, mule, bee, buffalo, yak, emu, ostrich, quail, pheasant, guinea fowl, peacock, water buffalo, camel, reindeer, mouse, rat, barn owl, ferret, guinea pig, deer, bison, highland cow, kid, foal, chick, duckling
+
+@pet | a pet | animals | Name a pet
+dog, cat, fish/goldfish, hamster, rabbit, guinea pig, bird, parrot, budgie, turtle, tortoise, snake, lizard, mouse, rat, gerbil, ferret, horse, pony, chinchilla, hedgehog, frog, spider, tarantula, gecko, bearded dragon, iguana, canary, cockatiel, axolotl, hermit crab, stick insect, chicken, duck, goat, pig, sugar glider, degu, cockatoo, lovebird, snail, ant farm, sea monkeys, chameleon, newt, koi, betta fish, rat snake, corn snake, python
+
+@halloween | a Halloween costume | holidays | Name a Halloween costume
+witch, ghost, vampire, zombie, skeleton, pumpkin, mummy, werewolf, devil, cat, pirate, superhero, princess, spider-man, batman, clown, frankenstein, dracula, angel, wizard, fairy, ninja, scarecrow, bat, spider, black cat, grim reaper, monster, alien, robot, cowboy, police officer, doctor, nurse, firefighter, elsa, harry potter, darth vader, stormtrooper, minion, pikachu, dinosaur, shark, banana, hot dog, nun, jester, pumpkin king, jack-o'-lantern, cheerleader
+
+@superpower | a superpower | film | Name a superpower
+flying/flight, invisibility, super strength, super speed, teleportation, mind reading/telepathy, time travel, healing, x-ray vision, laser eyes, shape-shifting, telekinesis, breathing underwater, invulnerability, immortality, fire powers, ice powers, controlling weather, controlling time, freezing time, super hearing, night vision, shrinking, growing, stretching, wall crawling, web slinging, talking to animals, mind control, force fields, electricity, magnetism, regeneration, duplication, phasing, super jump, sonic scream, precognition/seeing the future, luck, elasticity, energy blasts, plant control, water control, earth control, gravity control, teleporting others, summoning, intangibility
+
+@chore | a household chore | household | Name a household chore
+washing up/doing the dishes, hoovering/vacuuming, laundry/washing clothes, cleaning, dusting, ironing, making the bed, cooking, taking out the bin/taking out the trash, mopping, sweeping, tidying, cleaning the bathroom, cleaning the toilet, walking the dog, feeding the pet, shopping/grocery shopping, mowing the lawn, gardening, weeding, washing the car, cleaning windows, folding clothes, putting away clothes, changing the sheets, cleaning the oven, defrosting the freezer, recycling, emptying the dishwasher, loading the dishwasher, wiping the table, setting the table, clearing the table, raking leaves, shovelling snow, cleaning out the fridge, watering plants, cleaning the gutters, paying bills, tidying your room, cleaning the litter tray, decluttering, polishing, scrubbing the floor
+
+@room | a room in a house | household | Name a room in a house
+kitchen, bedroom, bathroom, living room/lounge/sitting room, dining room, garage, attic/loft, basement/cellar, hallway/hall, office/study, toilet/loo, laundry room/utility room, playroom, guest room, conservatory, porch, nursery, pantry, walk-in wardrobe/closet, games room, gym, cinema room, library, music room, sunroom, spare room, box room, landing, en suite, cloakroom, mudroom, den, snug, wine cellar, workshop, shed, greenhouse, balcony, patio, staircase, panic room, boot room, larder, scullery, drawing room, parlour
+
+@shop | a shop on a high street | shopping | Name a shop you'd find on a high street
+supermarket, bakery, butcher, pharmacy/chemist, newsagent, bookshop/bookstore, clothes shop, shoe shop, charity shop, coffee shop/cafe, bank, post office, hairdresser, barber, florist, greengrocer, fishmonger, jeweller, optician, toy shop, sports shop, phone shop, pet shop, hardware store, off-licence/liquor store, betting shop, launderette, dry cleaner, estate agent, travel agent, tattoo parlour, nail salon, pound shop, gift shop, card shop, music shop, gaming shop, electronics shop, furniture shop, bike shop, deli, sweet shop, ice cream parlour, chip shop, kebab shop, pizza place, restaurant, pub
+
+@hospital | something in a hospital | jobs | Name something you'd find in a hospital
+doctor, nurse, bed, wheelchair, stethoscope, ambulance, patient, x-ray, surgeon, operating theatre, stretcher, needle/syringe, bandage, plaster cast, medicine, pills, drip/iv, thermometer, mask, gloves, scrubs, waiting room, reception, heart monitor, defibrillator, oxygen tank, crutches, scalpel, mri scanner, ultrasound, blood pressure monitor, gown, pharmacy, ward, cafe, vending machine, flowers, get well cards, visitors, porter, paramedic, maternity ward, baby, a&e/emergency room, lift, car park, chapel, x-ray machine, plasters
+
+@camping | something you take camping | nature | Name something you take camping
+tent, sleeping bag, torch/flashlight, matches, lighter, marshmallows, camping stove, pillow, mat, backpack, water bottle, compass, map, knife, rope, first aid kit, bug spray, sunscreen, food, cooler, chair, lantern, firewood, axe, pots and pans, kettle, mugs, plates, cutlery, tin opener, toilet paper, toothbrush, towel, raincoat, boots, hat, gloves, warm clothes, batteries, phone, power bank, binoculars, fishing rod, guitar, cards, hammock, tarp, tent pegs, mallet
+
+@nursery | a nursery rhyme | books | Name a nursery rhyme
+twinkle twinkle little star, humpty dumpty, baa baa black sheep, jack and jill, mary had a little lamb, old macdonald had a farm, hickory dickory dock, itsy bitsy spider/incy wincy spider, row row row your boat, the wheels on the bus, london bridge is falling down, ring a ring o' roses, hey diddle diddle, little miss muffet, three blind mice, pat-a-cake, rock-a-bye baby, little bo peep, little boy blue, jack be nimble, old mother hubbard, sing a song of sixpence, the grand old duke of york, polly put the kettle on, hot cross buns, this little piggy, one two buckle my shoe, five little ducks, five little monkeys, head shoulders knees and toes, if you're happy and you know it, the farmer in the dell, pop goes the weasel, mary mary quite contrary, georgie porgie, little jack horner, oranges and lemons, ding dong bell, wee willie winkie, the muffin man, i'm a little teapot, ten green bottles, hush little baby, simple simon, the queen of hearts, old king cole, little tommy tucker, doctor foster, goosey goosey gander
+
+@carpart | a part of a car | vehicles | Name a part of a car
+wheel, tyre/tire, engine, steering wheel, seat, door, window, windscreen/windshield, mirror, brakes, seatbelt, headlights, bonnet/hood, boot/trunk, bumper, horn, gearstick/gear shift, clutch, accelerator, battery, exhaust, radiator, wipers/windscreen wipers, indicator, dashboard, speedometer, handbrake, airbag, radio, glovebox, sunroof, roof rack, spare tyre, number plate/license plate, fuel tank, spark plug, alternator, gearbox, axle, suspension, steering column, cup holder, sun visor, rear-view mirror, wing mirror, aerial, hubcap, carburettor, catalytic converter, fan belt
+
+@app | a phone app | technology | Name a phone app
+whatsapp, instagram, tiktok, youtube, facebook, snapchat, spotify, netflix, google maps, gmail, messenger, twitter/x, uber, amazon, calculator, camera, clock, calendar, settings, safari, chrome, weather, notes, photos, discord, telegram, signal, pinterest, reddit, linkedin, zoom, teams, duolingo, candy crush, roblox, minecraft, among us, pokemon go, shazam, waze, deliveroo, uber eats, just eat, doordash, airbnb, booking.com, paypal, venmo, google drive, chatgpt, threads, twitch
+
+@sticky | something sticky | everyday | Name something sticky
+glue, honey, tape, syrup, jam, gum/chewing gum, toffee, caramel, candy floss, slime, sap, sticky notes/post-its, stickers, velcro, plasters, peanut butter, marshmallow, treacle, molasses, toffee apple, lollipop, spider web, blu tack, sellotape, duct tape, superglue, mud, paint, nail polish, lip gloss, hair gel, chocolate, sticky toffee pudding, fly paper, maple syrup, golden syrup, resin, tar, glue stick, sticky rice, barbecue sauce, ketchup, flypaper, gummy bears, cola spill, fruit juice, nectar, chewing tobacco
+
+@winter | something you see in winter | weather | Name something you see in winter
+snow, snowman, ice, frost, christmas tree, christmas lights, scarf, gloves, hat, coat, boots, sledge/sled, icicles, fireplace, hot chocolate, snowflakes, snowball, robin, santa, reindeer, penguins, ice skating, skiing, snowboard, bare trees, fog, rain, short days, dark evenings, heaters, blankets, puddles, grit, gritter, snowplough, frozen lake, ice rink, christmas market, advent calendar, mittens, earmuffs, woolly jumper, wellies, steamy breath, frosted windows, cold noses, holly, mistletoe
+
+@garden | something in a garden | nature | Name something in a garden
+grass, flowers, tree, shed, fence, plants, bench, lawnmower, hose, watering can, bird, birdbath, bird feeder, pond, fish, swing, trampoline, slide, barbecue, table, chairs, umbrella, gnome, path, patio, hedge, bush, vegetables, tomatoes, roses, daisies, weeds, soil, compost, worms, snails, slugs, bees, butterflies, ladybirds, spade, rake, wheelbarrow, greenhouse, gate, statue, fountain, hammock, washing line, decking, plant pot
+
+@zoo | an animal at the zoo | animals | Name an animal you'd see at the zoo
+lion, tiger, elephant, giraffe, monkey, zebra, penguin, gorilla, bear, polar bear, panda, hippo, rhino, kangaroo, koala, meerkat, chimpanzee, orangutan, crocodile, snake, flamingo, parrot, seal, sea lion, otter, leopard, cheetah, jaguar, wolf, camel, lemur, red panda, sloth, tortoise, ostrich, emu, peacock, bat, owl, eagle, tapir, okapi, capybara, wallaby, llama, alpaca, yak, bison, snow leopard

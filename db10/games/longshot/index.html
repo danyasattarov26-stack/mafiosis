@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Longshot</title>
+<link rel="icon" href="assets/icon.png">
+<style>
+  :root { --a: #ffb547; --a2: #ff6a3d; --ink: #f4efe6; --dim: rgba(244,239,230,.6); --panel: rgba(14,13,12,.78); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a09; color: var(--ink); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; user-select: none; }
+  canvas { display: block; }
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; z-index: 20; }
+  .screen[hidden], [hidden] { display: none !important; }
+  .shade { background: radial-gradient(ellipse at 30% 50%, rgba(10,9,8,.25), rgba(10,9,8,.85)); }
+  .menu { position: fixed; left: 7vw; top: 50%; transform: translateY(-50%); width: min(420px, 86vw); z-index: 21; }
+  .logo { font-weight: 900; font-size: clamp(46px, 7vw, 88px); letter-spacing: .06em; line-height: .9; margin: 0; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  .logo span { color: var(--a); }
+  .tag { color: var(--dim); margin: 10px 0 26px; font-size: 15px; letter-spacing: .02em; }
+  .btn { display: flex; align-items: center; gap: 10px; width: 100%; margin: 7px 0; padding: 13px 18px; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; background: rgba(20,18,16,.72); color: var(--ink); font-weight: 700; font-size: 16px; line-height: 1; font-family: inherit; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; backdrop-filter: blur(6px); transition: transform .12s, background .12s, border-color .12s; }
+  .btn:hover, .btn:focus-visible { background: rgba(255,181,71,.16); border-color: var(--a); transform: translateX(4px); outline: none; }
+  .btn.main { background: linear-gradient(90deg, var(--a), var(--a2)); color: #1a120a; border: 0; font-size: 18px; padding: 16px 18px; }
+  .btn.main:hover, .btn.main:focus-visible { filter: brightness(1.08); }
+  .btn:disabled { opacity: .4; cursor: default; transform: none; }
+  .btn small { margin-left: auto; font-weight: 600; letter-spacing: 0; text-transform: none; opacity: .7; font-size: 13px; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { flex: 1; }
+  input.code { flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.45); color: #fff; font-weight: 800; font-size: 18px; font-family: inherit; letter-spacing: .25em; text-transform: uppercase; margin: 7px 0; }
+  .note { color: var(--dim); font-size: 13px; margin: 10px 2px; line-height: 1.45; }
+  .seg { display: flex; gap: 6px; margin: 4px 0 10px; }
+  .seg button { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.35); color: var(--dim); font-weight: 700; font-size: 13px; font-family: inherit; cursor: pointer; }
+  .seg button.on { color: #1a120a; background: var(--a); border-color: var(--a); }
+  .card { background: var(--panel); border: 1px solid rgba(255,255,255,.1); border-radius: 16px; padding: 26px 28px; width: min(520px, 92vw); backdrop-filter: blur(10px); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .card h2 { margin: 0 0 14px; letter-spacing: .08em; text-transform: uppercase; }
+  .set { display: grid; grid-template-columns: 1fr 1.4fr 48px; align-items: center; gap: 10px; margin: 12px 0; font-size: 14px; }
+  .set input[type=range] { width: 100%; accent-color: var(--a); }
+  .set output { text-align: right; color: var(--dim); }
+  .bigcode { font-weight: 900; font-size: 54px; line-height: 1; letter-spacing: .25em; color: var(--a); margin: 6px 0 4px; text-align: center; }
+  pre.credits { white-space: pre-wrap; font-size: 12px; line-height: 1.5; max-height: 52vh; overflow: auto; color: var(--dim); user-select: text; }
+  .controls { position: fixed; right: 4vw; bottom: 5vh; z-index: 21; font-size: 13px; color: var(--dim); text-align: right; line-height: 1.7; }
+  .controls b { color: var(--ink); font-weight: 700; display: inline-block; min-width: 54px; padding: 1px 6px; margin-left: 8px; border: 1px solid rgba(255,255,255,.25); border-radius: 5px; text-align: center; font-size: 12px; }
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #score { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; font-weight: 800; letter-spacing: .06em; }
+  #score .s { font-size: 34px; min-width: 40px; text-align: center; }
+  #score .me { color: #8fd3ff; } #score .op { color: #ff8a6a; }
+  #score .mid { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--dim); gap: 2px; }
+  #score .mid b { font-size: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .pill { background: rgba(0,0,0,.45); border-radius: 10px; padding: 6px 14px; backdrop-filter: blur(4px); }
+  #hp { position: absolute; left: 28px; bottom: 26px; width: 260px; }
+  #hp .bar { height: 10px; border-radius: 6px; background: rgba(255,255,255,.15); overflow: hidden; margin-top: 6px; }
+  #hp .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #7be08f, #c8f27a); transition: width .2s; }
+  #hp .n { font-weight: 800; font-size: 30px; line-height: 1; }
+  #ammo { position: absolute; right: 30px; bottom: 26px; text-align: right; }
+  #ammo .rounds { display: flex; gap: 5px; justify-content: flex-end; margin-bottom: 6px; }
+  #ammo .rounds i { width: 8px; height: 26px; border-radius: 3px 3px 1px 1px; background: linear-gradient(#e9c069, #9a6b25); }
+  #ammo .rounds i.spent { background: rgba(255,255,255,.15); }
+  #ammo .hint { color: var(--dim); font-size: 13px; letter-spacing: .05em; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+  #spread { position: absolute; left: 50%; top: 50%; border: 1.5px solid rgba(255,255,255,.55); border-radius: 50%; transform: translate(-50%,-50%); }
+  #hit { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; transition: opacity .25s; }
+  #hit::before, #hit::after { content: ''; position: absolute; left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; background: #fff; transform: rotate(45deg); box-shadow: 0 0 2px #000; }
+  #hit::after { transform: rotate(-45deg); }
+  #hit.kill::before, #hit.kill::after { background: #ff4a3d; }
+  #center { position: absolute; left: 50%; top: 32%; transform: translate(-50%,-50%); text-align: center; text-shadow: 0 4px 24px rgba(0,0,0,.7); }
+  #center .big { font-weight: 900; font-size: 72px; line-height: 1; letter-spacing: .08em; }
+  #center .small { font-size: 18px; color: var(--dim); margin-top: 8px; letter-spacing: .1em; text-transform: uppercase; }
+  #feed { position: absolute; right: 24px; top: 20px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 14px; font-weight: 700; }
+  #feed div { animation: fadeout 5s forwards; }
+  @keyframes fadeout { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  #dmg { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(190,20,10,.55)); opacity: 0; transition: opacity .5s; }
+  #scope { position: absolute; inset: 0; opacity: 0; }
+  #scope.on { opacity: 1; }
+  #scope .lens { position: absolute; left: 50%; top: 50%; width: 84vmin; height: 84vmin; transform: translate(-50%,-50%); border-radius: 50%; box-shadow: 0 0 0 200vmax #000, inset 0 0 6vmin 2vmin rgba(0,0,0,.85); }
+  #scope svg { position: absolute; left: 50%; top: 50%; width: 84vmin; height: 84vmin; transform: translate(-50%,-50%); }
+  #breath { position: absolute; left: 50%; top: calc(50% + 34vmin); width: 120px; height: 4px; margin-left: -60px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; }
+  #breath i { display: block; height: 100%; background: #9fd8ff; }
+  #loading { z-index: 40; background: #0b0a09; }
+  #loading .bar { width: 260px; height: 4px; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; margin-top: 18px; }
+  #loading .bar i { display: block; height: 100%; width: 0; background: var(--a); transition: width .2s; }
+  #toast { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); background: var(--panel); padding: 10px 18px; border-radius: 10px; z-index: 50; font-size: 14px; }
+  @media (max-width: 700px) { .controls { display: none; } .menu { left: 50%; transform: translate(-50%,-50%); } }
+</style>
+</head>
+<body>
+<div id="loading" class="screen"><div class="logo">LONG<span>SHOT</span></div><div class="bar"><i id="load-bar"></i></div><div class="note" id="load-text">Loading the yard…</div></div>
+
+<div id="title" class="screen shade" hidden>
+  <div class="menu">
+    <h1 class="logo">LONG<span>SHOT</span></h1>
+    <div class="tag">One rifle. One shot. First to 5 wins.</div>
+    <button class="btn main" data-go="friend">⚔ Duel a friend</button>
+    <div class="row"><input class="code" id="code" maxlength="6" placeholder="CODE" aria-label="Room code"><button class="btn" data-go="join" style="flex:0 0 120px">Join</button></div>
+    <button class="btn" data-go="quick">Quick match <small>anyone online</small></button>
+    <button class="btn" data-go="bot">Practice vs bot <small id="diff-label">Normal</small></button>
+    <div class="seg" id="diff"><button data-d="easy">Easy</button><button data-d="normal" class="on">Normal</button><button data-d="hard">Hard</button></div>
+    <div class="row"><button class="btn" data-go="settings">Settings</button><button class="btn" data-go="credits">Credits</button></div>
+    <p class="note" id="online-note" hidden>Online duels need a newer browser. Practice works everywhere.</p>
+    <p class="note" id="record"></p>
+  </div>
+  <div class="controls"><div>Move<b>WASD</b></div><div>Aim / scope<b>RMB</b></div><div>Shoot<b>LMB</b></div><div>Hold breath<b>Shift</b></div><div>Crouch<b>C</b></div><div>Jump<b>Space</b></div><div>Reload<b>R</b></div><div>Controller works too</div></div>
+</div>
+
+<div id="lobby" class="screen shade" hidden><div class="card">
+  <h2 id="lobby-title">Duel a friend</h2>
+  <div class="note">Room code</div><div class="bigcode" id="lobby-code">······</div>
+  <p class="note" id="lobby-status">Waiting for your friend to join…</p>
+  <div class="row"><button class="btn main" id="invite">Copy invite link</button><button class="btn" id="lobby-leave">Leave</button></div>
+  <p class="note">Your friend can type the code under "Duel a friend", open the link, or press Join on you in the DB10 launcher.</p>
+</div></div>
+
+<div id="settings" class="screen shade" hidden><div class="card">
+  <h2>Settings</h2>
+  <div class="set"><label for="s-sens">Mouse sensitivity</label><input type="range" id="s-sens" min="0.2" max="3" step="0.05"><output></output></div>
+  <div class="set"><label for="s-zsens">Scoped sensitivity</label><input type="range" id="s-zsens" min="0.2" max="1.5" step="0.05"><output></output></div>
+  <div class="set"><label for="s-fov">Field of view</label><input type="range" id="s-fov" min="60" max="100" step="1"><output></output></div>
+  <div class="set"><label for="s-vol">Volume</label><input type="range" id="s-vol" min="0" max="1" step="0.05"><output></output></div>
+  <div class="set"><label for="s-inv">Invert look</label><input type="checkbox" id="s-inv"><output></output></div>
+  <button class="btn" id="settings-back">Back</button>
+</div></div>
+
+<div id="credits" class="screen shade" hidden><div class="card" style="width:min(760px,94vw)">
+  <h2>Credits</h2><p class="note">Longshot by DB10. Models, textures, sky and sounds from Patch's library, Poly Haven, Scenario, Kenney and Freesound.</p>
+  <pre class="credits" id="credits-text">Loading…</pre><button class="btn" id="credits-back">Back</button>
+</div></div>
+
+<div id="pause" class="screen shade" hidden><div class="card" style="width:min(380px,90vw)">
+  <h2>Paused</h2><p class="note" id="pause-note"></p>
+  <button class="btn main" id="resume">Resume</button><button class="btn" data-go="settings">Settings</button><button class="btn" id="quit">Leave match</button>
+</div></div>
+
+<div id="over" class="screen shade" hidden><div class="card" style="text-align:center">
+  <div class="logo" id="over-title" style="font-size:64px">VICTORY</div>
+  <p class="note" id="over-stats"></p>
+  <div class="row"><button class="btn main" id="rematch">Rematch</button><button class="btn" id="over-menu">Menu</button></div>
+  <p class="note" id="over-wait" hidden>Waiting for your rival…</p>
+</div></div>
+
+<div id="hud" hidden>
+  <div id="dmg"></div>
+  <div id="scope"><div class="lens"></div>
+    <svg viewBox="-100 -100 200 200"><g stroke="#000" stroke-width="0.5" fill="none">
+      <line x1="-100" y1="0" x2="-8" y2="0" stroke-width="1.6"/><line x1="8" y1="0" x2="100" y2="0" stroke-width="1.6"/><line x1="0" y1="8" x2="0" y2="100" stroke-width="1.6"/><line x1="0" y1="-100" x2="0" y2="-8" stroke-width="0.6"/>
+      <line x1="-8" y1="0" x2="8" y2="0"/><line x1="0" y1="-8" x2="0" y2="8"/>
+      <g stroke-width="0.6"><line x1="-2" y1="16" x2="2" y2="16"/><line x1="-3" y1="26" x2="3" y2="26"/><line x1="-2" y1="36" x2="2" y2="36"/><line x1="16" y1="-2" x2="16" y2="2"/><line x1="26" y1="-3" x2="26" y2="3"/><line x1="-16" y1="-2" x2="-16" y2="2"/><line x1="-26" y1="-3" x2="-26" y2="3"/></g>
+      <circle cx="0" cy="0" r="0.8" fill="#d42" stroke="none"/></g></svg>
+    <div id="breath"><i></i></div>
+  </div>
+  <div id="spread"></div><div id="cross"></div><div id="hit"></div>
+  <div id="score"><div class="pill" id="me-name" style="font-size:13px">YOU</div><div class="s me" id="s-me">0</div><div class="mid"><span id="round">ROUND 1</span><b id="timer">2:00</b></div><div class="s op" id="s-op">0</div><div class="pill" id="op-name" style="font-size:13px">RIVAL</div></div>
+  <div id="feed"></div>
+  <div id="center"><div class="big" id="c-big"></div><div class="small" id="c-small"></div></div>
+  <div id="hp"><div class="n" id="hp-n">100</div><div class="bar"><i id="hp-bar"></i></div></div>
+  <div id="ammo"><div class="rounds" id="rounds"></div><div class="hint" id="ammo-hint">R RELOAD</div></div>
+</div>
+<div id="toast" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
