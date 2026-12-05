@@ -166,7 +166,7 @@ async function onOffer(d) {
   pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
-  // ask for VP8: iPhones prefer H.264, which the PC can't always encode (black picture)
+  // codec order: see codecRank
   for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = codecRank; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
   watchFrames();
   for (const c of iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
@@ -294,18 +294,30 @@ $('k-close').onclick = () => $('keys').classList.remove('on');
 $('k-hold').onclick = () => { hold = !hold; $('k-hold').textContent = 'Hold: ' + (hold ? 'on' : 'off'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 
-// ---- on a laptop or PC: real keyboard and mouse. Click the picture to lock the mouse; Esc frees it (hold Shift+Esc to send Esc) ----
+// ---- on a laptop or PC: real keyboard and mouse. Click the picture to lock in (see lockIn) ----
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 if (!TOUCH) document.body.classList.add('desk');
 const inPlay = () => $('play').classList.contains('on') && !$('keys').classList.contains('on');
-addEventListener('keydown', e => { if (!inPlay() || TOUCH && !e.code) return; if (e.code === 'Escape' && !e.shiftKey) return; e.preventDefault(); if (!e.repeat) kd(e.code); });
-addEventListener('keyup', e => { if (!inPlay()) return; if (e.code === 'Escape' && e.shiftKey) { kd('Escape'); } e.preventDefault(); ku(e.code); });
-$('pad').addEventListener('mousedown', e => { if (TOUCH) return; if (document.pointerLockElement !== $('pad')) { $('pad').requestPointerLock?.(); return; } e.preventDefault(); md(e.button); });
+// laptops: "lock in" = full screen + keyboard lock + mouse lock, so Ctrl/Alt shortcuts and Esc go to the PC instead of the browser.
+// Holding Esc (the browser's own rule) gives the keyboard and mouse back. Ctrl+Alt+Del and Win+L always stay with this computer.
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const kbLocked = () => !TOUCH && !!document.fullscreenElement && !!(navigator.keyboard && navigator.keyboard.lock);
+const mapKey = c => (MAC && (c === 'MetaLeft' || c === 'MetaRight') ? c.replace('Meta', 'Control') : c); // Mac ⌘ works like Ctrl on the PC
+async function lockIn() {
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch {}
+  try { if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(); } catch {}
+  try { $('pad').requestPointerLock?.(); } catch {}
+  say(kbLocked() ? '🔒 Your keyboard and mouse now control your PC, shortcuts included. Hold Esc to get them back.' : 'Mouse locked. Press Esc to free it. (This browser can\'t send Ctrl shortcuts: use Chrome, Edge or Yandex for that.)', 5000);
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { navigator.keyboard?.unlock?.(); } catch {} releaseAll(); } });
+addEventListener('keydown', e => { if (!inPlay() || TOUCH && !e.code) return; if (e.code === 'Escape' && !e.shiftKey && !kbLocked()) return; e.preventDefault(); if (!e.repeat) kd(mapKey(e.code)); });
+addEventListener('keyup', e => { if (!inPlay()) return; if (e.code === 'Escape' && e.shiftKey && !kbLocked()) { kd('Escape'); } e.preventDefault(); ku(mapKey(e.code)); });
+$('pad').addEventListener('mousedown', e => { if (TOUCH) return; if (document.pointerLockElement !== $('pad')) { lockIn(); return; } e.preventDefault(); md(e.button); });
 addEventListener('mouseup', e => { if (!TOUCH && document.pointerLockElement === $('pad')) mu(e.button); });
 addEventListener('mousemove', e => { if (document.pointerLockElement === $('pad')) q.push({ t: 'mr', x: e.movementX, y: e.movementY }); });
 addEventListener('wheel', e => { if (document.pointerLockElement === $('pad')) q.push({ t: 'mw', y: e.deltaY > 0 ? 120 : -120 }); }, { passive: true });
 $('pad').addEventListener('contextmenu', e => e.preventDefault());
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); else say('Mouse locked. Press Esc to free it.'); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) releaseAll(); });
 addEventListener('blur', releaseAll);
 
 // H.264 High/Main first: graphics cards encode those (Constrained Baseline often ends up on the processor), then Baseline, then VP8
