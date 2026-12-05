@@ -65,12 +65,19 @@ const store = process.env.BLOB_READ_WRITE_TOKEN ? {
 };
 // read → change → write, retried if someone else wrote the same account in between
 async function update(n, fn) {
-  for (let i = 0; i < 5; i++) {
-    const { user, etag } = await store.read(n);
-    if (!user) return null;
-    const out = fn(user); if (out === false) return user;
-    try { await store.write(n, user, etag); return user; }
-    catch (e) { if (e instanceof BlobPreconditionFailedError || /precondition/i.test(e && e.message)) continue; throw e; }
+  let hiccups = 0;
+  for (let i = 0; i < 8; i++) {
+    if (i) await new Promise(r => setTimeout(r, Math.min(1200, 80 * 2 ** i) * (0.5 + Math.random())));
+    try {
+      const { user, etag } = await store.read(n);
+      if (!user) return null;
+      const out = fn(user); if (out === false) return user;
+      await store.write(n, user, etag); return user;
+    } catch (e) {
+      if (e instanceof BlobPreconditionFailedError || /precondition/i.test(e && e.message)) continue; // someone else wrote it: wait, then try again
+      if (++hiccups <= 2) { console.warn('account update retry', n, e && e.message); continue; } // brief storage hiccup
+      throw e;
+    }
   }
   throw new Error('busy');
 }
@@ -666,7 +673,7 @@ async function handlePost(request) {
       return json({ me: pub(mine) });
     }
     return json({ error: 'Unknown request.' }, 400);
-  } catch { return json({ error: 'Accounts are unavailable right now. Try again in a moment.' }, 503); }
+  } catch (e) { console.error('account', b && b.op, e && (e.stack || e.message)); return json({ error: 'Accounts are unavailable right now. Try again in a moment.' }, 503); }
 }
 
 export async function POST(request) {
