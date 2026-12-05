@@ -103,10 +103,10 @@
       "genre": "Platformer · Arcade",
       "color": "#c9c3ff",
       "bg": "#07051a",
-      "description": "A one-button space platformer. Run around a little moon, hop off, and let the next moon's gravity catch you. Grab stars to refill your air, and see how high you can climb.",
+      "description": "A one-button 3D space platformer. Run around a little planet, hop off, and let the next moon's gravity catch you. Grab stars to refill your air, and see how high you can climb.",
       "features": [
         "One button: hop. Gravity does the rest",
-        "Fast, crumbling and bouncy moons, and comets higher up",
+        "Now in 3D: ice, lava, crystal, grass and sand planets, gas giants and black holes",
         "Stars refill your air: keep moving",
         "Leaderboard, 6 achievements and weekly challenges",
         "Works with a controller"
@@ -114,13 +114,17 @@
       "keys": [],
       "news": [
         {
+          "date": "2026-12-05",
+          "text": "Moonhop 1.1 is 3D! A real astronaut, ice, lava, crystal, grass and sand planets, gas giants in the sky, and black holes that pull you in. Credits are in the pause menu."
+        },
+        {
           "date": "2026-12-03",
           "text": "Moonhop is out! A brand-new DB10 game."
         }
       ],
-      "version": "1.0.0",
-      "zip": "https://db10-games.vercel.app/downloads/moonhop-1.0.0.zip",
-      "size": 10708,
+      "version": "1.1.0",
+      "zip": "https://db10-games.vercel.app/downloads/moonhop-1.1.0.zip",
+      "size": 3500394,
       "icon": "img/moonhop-icon.png",
       "image": "img/moonhop.jpg",
       "price": "Free",
