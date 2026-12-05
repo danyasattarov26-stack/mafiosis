@@ -81,7 +81,7 @@ body.desk #ctl{display:none}
     <div id="kgrid"></div>
   </div>
   <div id="msg"></div>
-  <div id="dbg" style="position:absolute;left:8px;top:max(6px,env(safe-area-inset-top));z-index:6;font:11px/1.3 ui-monospace,monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none;max-width:40vw"></div>
+  <div id="dbg" style="position:absolute;left:8px;top:max(6px,env(safe-area-inset-top));z-index:6;font:11px/1.3 ui-monospace,monospace;color:#9fe;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none;max-width:70vw"></div>
 </div>
 <div id="rot">🔄 Turn your phone sideways to play.</div>
 <script type="module">
@@ -163,11 +163,11 @@ async function onOffer(d) {
   pc = new RTCPeerConnection({ iceServers: ICE });
   pc.onicecandidate = e => { if (e.candidate) send({ ty: 'ice', c: e.candidate.toJSON() }); };
   pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {} say('Connecting to your PC…', 15000); };
-  pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
+  pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
   // ask for VP8: iPhones prefer H.264, which the PC can't always encode (black picture)
-  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = x => /vp8/i.test(x.mimeType) ? 0 : /h264/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec/i.test(x.mimeType) ? 3 : 1; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
+  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = x => /h264/i.test(x.mimeType) ? (/packetization-mode=1/.test(x.sdpFmtpLine || '') ? 0 : 1) : /vp8/i.test(x.mimeType) ? 2 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 4 : 3; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
   watchFrames();
   for (const c of iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
   await pc.setLocalDescription(await pc.createAnswer());
@@ -313,7 +313,7 @@ $('qual').value = store.get('db10-qual') || 'balanced';
 function sendQual() { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'q', v: $('qual').value })); }
 $('qual').onchange = () => { store.set('db10-qual', $('qual').value); sendQual(); say({ smooth: 'Smooth: lower picture, least lag.', balanced: 'Balanced: 720p.', sharp: 'Sharp: 1080p. Needs fast internet on both ends.' }[$('qual').value], 3000); };
 // live status: ping, frames per second and speed, so lag can be explained
-let lastB = 0, lastT = 0;
+let lastB = 0, lastT = 0, pcSt = null, busyTold = 0;
 setInterval(async () => {
   const el = $('dbg'); if (!el) return; if (!pc) { el.textContent = ''; return; }
   let bytes = 0, fps = 0, rtt = null, lost = 0, route = '', w = 0, h = 0;
@@ -327,7 +327,9 @@ setInterval(async () => {
   if (pc.connectionState !== 'connected') { el.textContent = `${pc.connectionState}/${pc.iceConnectionState}`; return; }
   const ms = rtt == null ? '?' : Math.round(rtt * 1000);
   el.textContent = `${ms} ms · ${Math.round(fps)} fps · ${mbps.toFixed(1)} Mbps · ${h ? h + 'p' : ''} · ${route}${lost ? ' · lost ' + lost : ''}`;
-  el.style.color = rtt != null && rtt > 0.12 ? '#fc8' : '#9fe';
+  if (pcSt) el.textContent += ` · PC: ${pcSt.codec}${pcSt.hw === true ? ' (GPU)' : pcSt.hw === false ? ' (CPU)' : ''}, sends ${pcSt.fps} fps${pcSt.lim !== 'none' ? ', held back by ' + (pcSt.lim === 'cpu' ? 'its processor' : pcSt.lim === 'bandwidth' ? 'internet speed' : pcSt.lim) : ''}`;
+  el.style.color = (rtt != null && rtt > 0.12) || (pcSt && pcSt.lim !== 'none') ? '#fc8' : '#9fe';
+  if (pcSt && pcSt.lim === 'cpu' && $('qual').value !== 'smooth' && Date.now() - busyTold > 60000) { busyTold = Date.now(); say('Your PC is too busy to stream smoothly. Try ⚡ Smooth, or lower the game\'s graphics.', 6000); }
 }, 1000);
 
 if (tok) start(); else show('s-login');
