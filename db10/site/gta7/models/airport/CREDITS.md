@@ -1,0 +1,10 @@
+# Credits
+
+- Airfield Control Tower by Polyfork (https://polyfork.dev/asset/airfield-control-tower-ab8d3e), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Control Tower by Polyfork (https://polyfork.dev/asset/control-tower-c95a65), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Shuttle Hangar by Polyfork (https://polyfork.dev/asset/shuttle-hangar-8ff9a3), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Vehicle Depot Hangar by Polyfork (https://polyfork.dev/asset/vehicle-depot-hangar-6adb80), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Windsock by Polyfork (https://polyfork.dev/asset/windsock-d5df79), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Widebody Airliner by Polyfork (https://polyfork.dev/asset/widebody-airliner-ae0a5a), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Twin-Engine Piston Light Aircraft by Polyfork (https://polyfork.dev/asset/twin-engine-piston-light-f417c7), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Runway Guard Light by Polyfork (https://polyfork.dev/asset/runway-guard-light-5a6541), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
