@@ -52,7 +52,36 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => (e ? no(e) : ok(k.toString('hex')))));
 
 const memory = new Map();
-const store = process.env.BLOB_READ_WRITE_TOKEN ? {
+// Redis (Upstash) holds accounts, chats, feeds and pictures; file storage keeps only paid game builds
+const KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL, KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const HAS_KV = !!(KV_URL && KV_TOKEN);
+async function kv(...cmd) {
+  const r = await fetch(KV_URL, { method: 'POST', headers: { authorization: `Bearer ${KV_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify(cmd) });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok || j.error) throw new Error(`KV: ${j.error || r.status}`);
+  return j.result;
+}
+// each value is "<version>\n<json>"; a write names the version it read, like a file's etag ('*' = only if new)
+const KV_SET = `local cur = redis.call('GET', KEYS[1])
+local v = 0
+if cur then v = tonumber(string.match(cur, '^(%d+)\\n')) or 0 end
+if ARGV[1] == '*' then if cur then return -1 end
+elseif ARGV[1] ~= '' and tonumber(ARGV[1]) ~= v then return 0 end
+redis.call('SET', KEYS[1], (v + 1) .. '\\n' .. ARGV[2])
+return 1`;
+async function kvRead(p) {
+  const s = await kv('GET', p); if (s == null) return { v: null, etag: null };
+  const i = s.indexOf('\n'); return { v: JSON.parse(s.slice(i + 1)), etag: s.slice(0, i) };
+}
+async function kvWrite(p, v, etag) {
+  const r = await kv('EVAL', KV_SET, '1', p, etag ? String(etag) : '*', JSON.stringify(v));
+  if (r === 0) throw new Error('precondition failed'); if (r === -1) throw new Error('precondition failed: already exists');
+}
+const onBlob = p => p.startsWith('db10/paid/');
+const store = HAS_KV ? {
+  async read(n) { const { v, etag } = await kvRead(`db10/users/${key(n)}.json`); return { user: v, etag }; },
+  async write(n, user, etag) { await kvWrite(`db10/users/${key(n)}.json`, user, etag); },
+} : process.env.BLOB_READ_WRITE_TOKEN ? {
   async read(n) {
     const r = await get(`db10/users/${key(n)}.json`, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
     if (!r || r.statusCode !== 200) return { user: null, etag: null };
@@ -85,12 +114,14 @@ async function update(n, fn) {
 }
 // small JSON files beside the accounts: reviews per game, cloud saves per player and game
 async function readJson(p) {
+  if (HAS_KV) return kvRead(p);
   if (!process.env.BLOB_READ_WRITE_TOKEN) { const v = memory.get(p); return { v: v ? structuredClone(v) : null, etag: v ? 'mem' : null }; }
   const r = await get(p, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
   if (!r || r.statusCode !== 200) return { v: null, etag: null };
   return { v: JSON.parse(await new Response(r.stream).text()), etag: strongTag(r.blob.etag) };
 }
 async function writeJson(p, v, etag) {
+  if (HAS_KV) return kvWrite(p, v, etag);
   if (!process.env.BLOB_READ_WRITE_TOKEN) { memory.set(p, structuredClone(v)); return; }
   await put(p, JSON.stringify(v), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
 }
@@ -112,20 +143,28 @@ const editFeed = fn => editJson(FEED, list => { const o = fn(list); list.splice(
 const imgPath = id => `db10/community/img/${id}`;
 const AVATARS = 'db10/avatars/index.json', RELEASES = 'db10/releases.json';
 async function readBin(p) {
+  if (HAS_KV && !onBlob(p)) {
+    const s = await kv('GET', p); if (s == null || !s.startsWith('b:')) return null;
+    const i = s.indexOf('\n'), buf = Buffer.from(s.slice(i + 1), 'base64');
+    return { stream: new Blob([buf]).stream(), type: s.slice(2, i), size: buf.length };
+  }
   if (!HAS_BLOB) { const v = memory.get(p); return v ? { stream: new Blob([v.buf]).stream(), type: v.type, size: v.buf.length } : null; }
   const r = await get(p, { access: 'private' });
   return r && r.statusCode === 200 ? { stream: r.stream, type: r.blob.contentType, size: r.blob.size } : null;
 }
 async function writeBin(p, buf, type) {
+  if (HAS_KV && !onBlob(p)) { await kv('SET', p, `b:${type}\n${Buffer.from(buf).toString('base64')}`); return; }
   if (!HAS_BLOB) { memory.set(p, { buf, type }); return; }
   await put(p, buf, { access: 'private', contentType: type, addRandomSuffix: false, allowOverwrite: true });
 }
 async function removeBlobs(paths) {
   paths = paths.filter(Boolean); if (!paths.length) return;
+  if (HAS_KV) { const k = paths.filter(p => !onBlob(p)); for (let i = 0; i < k.length; i += 100) await kv('DEL', ...k.slice(i, i + 100)); paths = paths.filter(onBlob); if (!paths.length) return; }
   if (!HAS_BLOB) { paths.forEach(p => memory.delete(p)); return; }
   for (let i = 0; i < paths.length; i += 100) await del(paths.slice(i, i + 100)).catch(() => {});
 }
 async function listPaths(prefix) {
+  if (HAS_KV && !onBlob(prefix)) { const out = []; let c = '0'; do { const [n, keys] = await kv('SCAN', c, 'MATCH', `${prefix}*`, 'COUNT', '1000'); out.push(...keys); c = String(n); } while (c !== '0'); return out; }
   if (!HAS_BLOB) return [...memory.keys()].filter(k => k.startsWith(prefix));
   const out = []; let cursor;
   do { const r = await list({ prefix, cursor, limit: 1000 }); out.push(...r.blobs.map(b => b.pathname)); cursor = r.hasMore ? r.cursor : null; } while (cursor);
