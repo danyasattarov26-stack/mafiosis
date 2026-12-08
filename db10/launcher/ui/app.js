@@ -945,6 +945,20 @@ async function remoteSignal(d, pubkey) {
   }
 }
 // H.264 High/Main first: graphics cards encode those (Constrained Baseline often ends up on the processor), then Baseline, then VP8
+// ask the PC which formats its graphics card encodes at 720p60 (Chromium answers "powerEfficient" for hardware)
+let hwSeen = null;
+async function hwRank() {
+  if (!hwSeen) {
+    hwSeen = {};
+    const kinds = [['h264', 'video/H264;profile-level-id=640028'], ['h264b', 'video/H264;profile-level-id=42e01f'], ['vp9', 'video/VP9'], ['av1', 'video/AV1'], ['vp8', 'video/VP8']];
+    await Promise.all(kinds.map(async ([k, contentType]) => { try { const r = await navigator.mediaCapabilities.encodingInfo({ type: 'webrtc', video: { contentType, width: 1280, height: 720, bitrate: 4_500_000, framerate: 60 } }); hwSeen[k] = !!(r.supported && r.powerEfficient); } catch { hwSeen[k] = false; } }));
+    console.log('hardware encoders', hwSeen);
+  }
+  const hw = x => { const m = x.mimeType.toLowerCase(); if (m.includes('h264')) { const f = (x.sdpFmtpLine || '').toLowerCase(); return /profile-level-id=42/.test(f) ? hwSeen.h264b || hwSeen.h264 : hwSeen.h264; } return m.includes('vp9') ? hwSeen.vp9 : m.includes('av1') ? hwSeen.av1 : m.includes('vp8') ? hwSeen.vp8 : false; };
+  // hardware first (H.264 before VP9 before AV1: phones decode it best), then the usual order
+  const fam = x => /h264/i.test(x.mimeType) ? 0 : /vp9/i.test(x.mimeType) ? 1 : /av1/i.test(x.mimeType) ? 2 : 3;
+  return x => /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 100 : hw(x) ? fam(x) * 10 + codecRank(x) : 50 + codecRank(x);
+}
 const codecRank = x => {
   if (/h264/i.test(x.mimeType)) { const f = x.sdpFmtpLine || '', p = ((f.match(/profile-level-id=([0-9a-f]{6})/i) || [])[1] || '').toLowerCase(), b = p.startsWith('64') ? 0 : p.startsWith('4d') ? 1 : p.startsWith('42e0') ? 2 : 3; return /packetization-mode=1/.test(f) ? b : b + 4; }
   return /vp8/i.test(x.mimeType) ? 8 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 10 : 9;
@@ -957,7 +971,8 @@ async function startHost(viewer, sid, remote = false) {
   catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
-  for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs, r = codecRank; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
+  const rank = await hwRank(); // formats this PC's graphics card can encode go first, so the game keeps the processor
+  for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs; t.setCodecPreferences([...c].sort((a, b) => rank(a) - rank(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
   spHost = { viewer, label, remote, sid, pc, dc, stream, q: [] };
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
@@ -965,6 +980,7 @@ async function startHost(viewer, sid, remote = false) {
     if (!dc || dc.readyState !== 'open') return;
     try { const st = await pc.getStats(); let o = null, codec = ''; const cs = {}; st.forEach(r => { if (r.type === 'codec') cs[r.id] = r.mimeType; });
       st.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') { o = r; codec = cs[r.codecId] || ''; } });
+      if (o && pc.connectionState === 'connected') { spHost.still = (o.framesPerSecond || 0) < 1 ? (spHost.still || 0) + 1 : 0; if (spHost.still === 3 && Date.now() - (spHost.recapAt || 0) > 20000) { spHost.recapAt = Date.now(); recapture(spHost); } }
       if (o) dc.send(JSON.stringify({ t: 'st', codec: codec.replace('video/', ''), hw: o.powerEfficientEncoder, enc: o.encoderImplementation || '', lim: o.qualityLimitationReason || 'none', fps: Math.round(o.framesPerSecond || 0) }));
     } catch { /* closed */ }
   }, 2000);
@@ -976,6 +992,16 @@ async function startHost(viewer, sid, remote = false) {
   spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing ? playing.name : 'your desktop' });
   if (remote) { await api.shareControl(true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
   else toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
+}
+// the picture froze (some games stop the screen capture when they go full screen or the PC is busy): capture again
+async function recapture(h) {
+  try {
+    const q = QUAL[h.qual] || QUAL.balanced, s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: q.fps, max: 60 }, width: { max: q.w }, height: { max: q.h } }, audio: false });
+    const nt = s.getVideoTracks()[0]; if (!nt || spHost !== h) { s.getTracks().forEach(t => t.stop()); return; }
+    nt.contentHint = 'motion';
+    for (const sn of h.pc.getSenders()) if (sn.track && sn.track.kind === 'video') { const old = sn.track; await sn.replaceTrack(nt); old.stop(); h.stream.removeTrack(old); h.stream.addTrack(nt); }
+    await setQuality(h, h.qual); h.still = 0;
+  } catch { /* try again next time it freezes */ }
 }
 // WebRTC starts sending at a few hundred kbps and climbs slowly, so the first seconds look like a blurry 270p.
 // Asking it to start at 2.5 Mbps gives a sharp picture from the start (it still slows down if the connection can't keep up).

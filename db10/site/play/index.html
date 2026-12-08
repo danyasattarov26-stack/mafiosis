@@ -166,8 +166,7 @@ async function onOffer(d) {
   pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
-  // codec order: see codecRank
-  for (const t of pc.getTransceivers()) { if (t.receiver.track && t.receiver.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpReceiver.getCapabilities('video').codecs, r = codecRank; t.setCodecPreferences([...c].sort((a, b) => r(a) - r(b))); } catch {} } }
+  // keep the PC's order: it puts first what its graphics card can encode (old PCs still send their own H.264-first order)
   watchFrames();
   for (const c of iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
   await pc.setLocalDescription(await pc.createAnswer());

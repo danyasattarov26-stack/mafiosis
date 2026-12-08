@@ -1,11 +1,11 @@
 {
- "ui": 5,
+ "ui": 6,
  "minCore": "1.6.0",
- "label": "screens #5",
- "built": "2026-12-05T12:35:05.468Z",
- "core": "1.6.0",
+ "label": "screens #6",
+ "built": "2026-12-08T10:52:04.306Z",
+ "core": "1.7.0",
  "files": {
-  "app.js": "3bd537e651a348e6a2d7300376fdcb096062f2248edef840c246bd070f9d0957",
+  "app.js": "6ce081c0a52b01358b5293f596b93d0be19d38e7a8fea8163c98b86a5dde9b4b",
   "icon.png": "86ccb49e5bdcff63a15742a1252aecf68c2314688a759951d9250d55289bc695",
   "img/among-us-cover.jpg": "2891aa2ab416e3b941341babb5bc8cd825cdbac0e4a1ba5a12e1b1b9dd27c5bc",
   "img/among-us-icon.png": "6eb4b3de176b9384236724d56e4b261a659fcf077696dc2ac35c82c16787fff9",

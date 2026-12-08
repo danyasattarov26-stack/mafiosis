@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.6.0",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.6.0.exe",
+    "version": "1.7.0",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.7.0.exe",
     "notes": [
+      "Smoother remote play in heavy games: the launcher checks which video formats your graphics card can encode and streams in one of those, so the game keeps your processor. The stream also gets priority over the game, and if the picture ever freezes it restarts by itself.",
       "Add any game to your library, like on Steam: press ＋ Add a game in the Library to pick a game file on your PC, or import your installed Steam games. Rename them, give them a picture, and DB10 counts your play time.",
       "Remote play is smoother: the stream now uses your graphics card, starts sharp, and you can pick Smooth, Balanced or Sharp on your phone.",
       "Faster updates: from now on, most launcher updates arrive in the background and apply with one click, with no reinstall. If an update ever fails to start, the launcher goes back to the previous version by itself.",
@@ -25,7 +26,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.6.0-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.7.0-mac-arm64.tar.xz"
   },
   "games": [
     {

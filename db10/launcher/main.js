@@ -12,6 +12,11 @@
 const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen } = require('electron');
 // show the PC's real local address to WebRTC, so phones on the same Wi-Fi can reach it (iPhones can't resolve the hidden .local names)
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+// remote play: let the graphics card encode the stream (Chromium leaves basic H.264 to the processor by default,
+// which a heavy game starves), and use it even when Chromium's list of known-bad drivers is cautious
+app.commandLine.appendSwitch('enable-features', 'MediaFoundationH264CbpEncoding,MediaFoundationD3D11VideoCapture');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('force_high_performance_gpu');
 const path = require('path');
 const fs = require('fs');
 const AdmZip = require('adm-zip');
@@ -380,11 +385,17 @@ function takeBack() {
   if (share.control) { share.control = false; push('share-revoked', null); shareBar(); } else push('share-end', null);
 }
 ipcMain.handle('shareStart', (_e, gameId, viewer) => {
-  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 16), control: false };
+  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 16), control: false }; streamPriority(true);
   try { globalShortcut.register(SHARE_KEY, takeBack); } catch { /* taken by another app */ }
   shareBar(); return { ok: true, win: process.platform === 'win32' };
 });
-ipcMain.handle('shareStop', () => { share = null; try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
+// while sharing, the launcher's capture and encoding run above normal priority, so a heavy game can't starve them
+function streamPriority(up) {
+  if (process.platform !== 'win32') return;
+  const os = require('os'), pr = up ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL;
+  for (const m of app.getAppMetrics()) if (['GPU', 'Tab', 'Browser', 'Utility'].includes(m.type)) { try { os.setPriority(m.pid, pr); } catch { /* not allowed: fine */ } }
+}
+ipcMain.handle('shareStop', () => { streamPriority(false); share = null; try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
 ipcMain.handle('shareControl', (_e, on) => { if (!share) return false; share.control = !!on && process.platform === 'win32'; shareBar(); return share.control; });
 ipcMain.handle('shareEnd', () => push('share-end', null));
 ipcMain.handle('shareTakeBack', () => takeBack());
