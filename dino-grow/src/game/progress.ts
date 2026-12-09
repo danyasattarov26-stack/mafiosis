@@ -38,7 +38,7 @@ export function fresh(): Progress {
 export const stepOf = (p: Pick<Progress, 'stage' | 'grow'>) => p.stage * SIZES + p.grow;
 /** body length for a step */
 export const sizeAt = (step: number) => START * Math.pow(STEP, step);
-export const sizeOf = (p: Progress) => sizeAt(stepOf(p) + (p.top ? 0 : (p.food / need(p)) * 0.6));
+export const sizeOf = (p: Progress) => sizeAt(stepOf(p) + (p.top ? 0.6 : Math.min(1, p.food / need(p)) * 0.6));
 /** bites needed for this size: a little more each time */
 export function need(p: Pick<Progress, 'stage' | 'grow'>): number {
   return Math.round(8 + stepOf(p) * 0.45);

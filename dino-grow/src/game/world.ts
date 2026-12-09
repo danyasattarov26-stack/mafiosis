@@ -200,6 +200,36 @@ export class World {
     this.smoke.frustumCulled = false; this.group.add(this.smoke);
   }
 
+  private hidden = new Map<THREE.InstancedMesh, Set<number>>();
+  private orig = new Map<THREE.InstancedMesh, Float32Array>();
+  /** tuck away the trees standing between the camera and him, so he's never lost behind one */
+  clearView(cx: number, cz: number, px: number, pz: number, size: number): THREE.Vector3[] {
+    const knocked: THREE.Vector3[] = [];
+    const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const dx = px - cx, dz = pz - cz, L2 = dx * dx + dz * dz || 1;
+    for (const sc of this.trees) {
+      let orig = this.orig.get(sc.mesh);
+      if (!orig) { orig = sc.mesh.instanceMatrix.array.slice() as Float32Array; this.orig.set(sc.mesh, orig); }
+      const was = this.hidden.get(sc.mesh) ?? new Set<number>(), now = new Set<number>();
+      sc.spots.forEach((s, i) => {
+        // a giant knocks over the trees he walks into
+        const near = Math.hypot(s.x - px, s.z - pz);
+        if (size > 10 && near < size * 0.35 + s.s * 0.15) { now.add(i); if (!was.has(i)) knocked.push(new THREE.Vector3(s.x, height(s.x, s.z) + s.s * 0.6, s.z)); return; }
+        const t = THREE.MathUtils.clamp(((s.x - cx) * dx + (s.z - cz) * dz) / L2, 0, 1);
+        if (t >= 1) return;
+        const qx = cx + dx * t - s.x, qz = cz + dz * t - s.z;
+        // the crown is wide (about half its height), and he needs a little room around him too
+        if (qx * qx + qz * qz < (s.s * 0.45 + size * 0.5) ** 2 && Math.hypot(s.x - px, s.z - pz) > size * 0.2) now.add(i);
+      });
+      let dirty = false;
+      for (const i of now) if (!was.has(i)) { sc.mesh.setMatrixAt(i, zero); dirty = true; }
+      for (const i of was) if (!now.has(i)) { m.fromArray(orig, i * 16); sc.mesh.setMatrixAt(i, m); dirty = true; }
+      if (dirty) sc.mesh.instanceMatrix.needsUpdate = true;
+      this.hidden.set(sc.mesh, now);
+    }
+    return knocked;
+  }
+
   /** move the grass patch to the player, and animate water and smoke */
   update(dt: number, px: number, pz: number, size: number) {
     this.t += dt;

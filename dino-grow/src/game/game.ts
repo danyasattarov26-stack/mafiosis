@@ -1,0 +1,394 @@
+/*
+  The game itself: his animal on the island, the camera that pulls back as he grows,
+  moving by dragging a finger (or tapping where to go, or the arrow keys),
+  eating, growing, turning into the next animal, roaring, and the gentle wild animals.
+*/
+import * as THREE from 'three';
+import { Creature, loadBase, type Motion } from '../render/creature';
+import { World, height, isLand, SPAWN, softDot } from './world';
+import { FoodField } from './food';
+import { WildLife, lerpAngle } from './wild';
+import { Fx, CONFETTI, SPARKS } from './fx';
+import * as P from './progress';
+import { type Animal, type Vine } from '../data/tree';
+import { sound } from '../audio';
+import { save } from '../save';
+import { portrait } from '../render/portraits';
+
+export type Quality = 'low' | 'medium' | 'high';
+export interface Hooks {
+  /** progress changed (a bite, a new size, a new animal) */
+  changed(): void;
+  /** the beetle is full: show the three vines */
+  pick(): void;
+  /** he became a new animal */
+  became(a: Animal, first: boolean): void;
+  /** top of a vine (all = every vine done) */
+  top(all: boolean): void;
+}
+
+const LEAVES = ['#3f9a3e', '#78c850', '#5cbf3a', '#a2e06a', '#8a5a2b'];
+const SWIMMERS = new Set(['turtle', 'crocodile', 'frog', 'beelzebufo']);
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+
+export class Game {
+  r: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  cam = new THREE.PerspectiveCamera(50, 1, 0.05, 4000);
+  world: World;
+  food = new FoodField();
+  wild: WildLife;
+  fx = new Fx();
+  sun = new THREE.DirectionalLight('#fff4dd', 2.4);
+
+  p: P.Progress;
+  me!: Creature;
+  pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.y);
+  yaw = Math.PI;
+  vel = new THREE.Vector3();
+  /** body length on screen right now (eases toward the real one) */
+  size: number;
+  alt = 0;
+  paused = true;
+  motion: Motion = 'idle';
+  /** inside a turning-into-the-next-animal moment */
+  busy = false;
+  hooks: Partial<Hooks> = {};
+  /** extra things to move each frame (friends online) */
+  tickers: ((dt: number) => void)[] = [];
+
+  private input = new THREE.Vector2();      // -1..1 from the finger or keys
+  private target: THREE.Vector3 | null = null; // tap-to-go
+  private keys = new Set<string>();
+  private scared = 0;
+  private lastBite = 0;
+  private hungrySaid = -60;
+  private bigSaid = -60;
+  private yumCount = 0;
+  private stompT = 0;
+  private shake = 0;
+  private t = 0;
+  private saveT = 0;
+  private viewT = 0;
+  private hint: THREE.Mesh;
+  private cocoon: THREE.Mesh;
+  private pointer: { id: number; x: number; y: number; t: number; moved: boolean } | null = null;
+  stick = { on: false, x: 0, y: 0, kx: 0, ky: 0 };
+
+  constructor(public canvas: HTMLCanvasElement, p: P.Progress, public quality: Quality = 'high') {
+    this.p = p;
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+    this.r.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1));
+    this.r.outputColorSpace = THREE.SRGBColorSpace;
+    this.r.shadowMap.enabled = quality !== 'low'; this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.scene.background = new THREE.Color('#9fd8ff');
+    this.scene.fog = new THREE.Fog('#bfe6ff', 60, 500);
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#5d8a4a', 1.6));
+    this.sun.castShadow = quality !== 'low'; this.sun.shadow.mapSize.setScalar(quality === 'high' ? 2048 : 1024);
+    this.sun.shadow.bias = -0.0005; this.scene.add(this.sun, this.sun.target);
+    this.world = new World(quality);
+    this.wild = new WildLife(quality !== 'low');
+    this.scene.add(this.world.group, this.food.group, this.wild.group, this.fx.group);
+    // a bouncing arrow over the nearest food when he can't find any
+    this.hint = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.9, depthTest: false }));
+    this.hint.renderOrder = 10; this.hint.visible = false; this.scene.add(this.hint);
+    this.cocoon = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), new THREE.MeshStandardMaterial({ color: '#fff6c8', emissive: '#ffd84a', emissiveIntensity: 0.9, transparent: true, opacity: 0.9, roughness: 0.3 }));
+    this.cocoon.scale.set(1, 1.25, 1); this.cocoon.visible = false; this.scene.add(this.cocoon);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: '#fff1a0', transparent: true, opacity: 0.8, depthWrite: false }));
+    glow.scale.setScalar(3); this.cocoon.add(glow);
+
+    this.size = P.sizeOf(p);
+    this.ground();
+    this.spawnMe(false);
+    this.wild.setRoster(p.vine, p.stage, p.top);
+    this.bindInput();
+    addEventListener('resize', () => this.resize()); this.resize();
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      this.frame(dt);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  get animal() { return P.current(this.p); }
+  get flyer() { return this.animal.move === 'fly'; }
+  get swimmer() { return SWIMMERS.has(this.animal.key); }
+
+  private resize() {
+    this.r.setSize(innerWidth, innerHeight, false);
+    this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix();
+  }
+
+  /** put his current animal on screen */
+  private spawnMe(pop: boolean) {
+    const old = this.me;
+    this.me = new Creature(this.animal, { shadows: this.quality !== 'low' });
+    this.me.obj.scale.setScalar(pop ? 0.001 : this.size);
+    this.scene.add(this.me.obj);
+    if (old) this.me.ready.then(() => old.dispose()); // keep the old one until the new one is in (behind the cocoon)
+    // get the next pictures and model ready
+    portrait(this.animal.key);
+    const n = P.next(this.p); if (n) { portrait(n.key); loadBase(n.model); }
+  }
+
+  // ---------- input ----------
+  private bindInput() {
+    const c = this.canvas;
+    c.addEventListener('pointerdown', e => {
+      if (this.pointer) return;
+      this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      this.stick = { on: true, x: e.clientX, y: e.clientY, kx: e.clientX, ky: e.clientY };
+      c.setPointerCapture?.(e.pointerId);
+    });
+    c.addEventListener('pointermove', e => {
+      const pt = this.pointer; if (!pt || pt.id !== e.pointerId) return;
+      const dx = e.clientX - pt.x, dy = e.clientY - pt.y, d = Math.hypot(dx, dy);
+      if (d > 12) { pt.moved = true; this.target = null; }
+      const R = Math.min(innerWidth, innerHeight) * 0.09;
+      const k = Math.min(1, d / R);
+      this.input.set(d > 0 ? dx / d * k : 0, d > 0 ? dy / d * k : 0);
+      this.stick.kx = pt.x + (d > 0 ? dx / d * Math.min(d, R) : 0); this.stick.ky = pt.y + (d > 0 ? dy / d * Math.min(d, R) : 0);
+    });
+    const up = (e: PointerEvent) => {
+      const pt = this.pointer; if (!pt || pt.id !== e.pointerId) return;
+      this.pointer = null; this.stick.on = false; this.input.set(0, 0);
+      if (!pt.moved && performance.now() - pt.t < 350) this.tapAt(e.clientX, e.clientY);
+    };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    addEventListener('keydown', e => { this.keys.add(e.key.toLowerCase()); if (e.key === ' ') this.roar(); });
+    addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.keys.clear());
+  }
+  private tapAt(x: number, y: number) {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), this.cam);
+    // walk the ray until it meets the ground
+    const o = ray.ray.origin, d = ray.ray.direction, step = Math.max(0.2, this.size * 0.3);
+    for (let s = 0; s < 4000; s += step) {
+      tmp.copy(o).addScaledVector(d, s);
+      if (tmp.y < Math.max(0, height(tmp.x, tmp.z))) { this.target = tmp.clone(); this.fx.burst(tmp.clone().setY(Math.max(0, height(tmp.x, tmp.z)) + 0.1), this.size * 0.5, SPARKS, 10, 0.6, 0.5, 0.5); sound.tap(); return; }
+    }
+  }
+
+  // ---------- actions ----------
+  roar() {
+    if (this.busy || this.paused) return;
+    sound.call(this.animal.sound, this.size, 1);
+    this.me.flash = 1; this.scared = 2.5; this.shake = Math.min(1, this.size / 12);
+    this.fx.burst(this.mouth(), this.size * 0.8, ['#ffffff', '#ffe9a8'], 16, 1.4, 0.5, 0);
+  }
+  /** he picked a vine (at the full beetle, or a new one at the top) */
+  choose(v: Vine) {
+    P.pick(this.p, v);
+    sound.say('vine-' + v, true);
+    this.transform(true);
+  }
+  /** start again as an animal from the book */
+  become(key: string) {
+    if (!P.become(this.p, key)) return;
+    this.transform(false);
+  }
+
+  private mouth() {
+    return tmp2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.size * 0.42).add(this.pos).setY(this.pos.y + this.size * 0.22).clone();
+  }
+
+  private ground() {
+    const h = height(this.pos.x, this.pos.z);
+    const floor = this.swimmer ? Math.max(h, -this.size * 0.2) : Math.max(h, 0);
+    if (this.flyer) {
+      const up = this.input.lengthSq() > 0.01 || this.target ? Math.max(0, h) + this.cruise() : floor;
+      this.alt += (up - this.alt) * 0.04;
+      this.pos.y = Math.max(floor, this.alt);
+    } else { this.pos.y = floor; this.alt = floor; }
+  }
+  private cruise() { return this.size * 1.6 + 1.5; }
+
+  // ---------- eating and growing ----------
+  private ate(worth: number, at: THREE.Vector3, gold: boolean) {
+    const ev = P.eat(this.p, worth);
+    this.lastBite = this.t;
+    sound.bite(this.size); if (gold) sound.sparkle(8);
+    this.fx.burst(at, this.size * 0.4, gold ? ['#ffd23f', '#fff7b0', '#ffffff'] : SPARKS, gold ? 30 : 12, 1, 0.6, 0.6);
+    if (ev === 'bite') {
+      if (++this.yumCount % 7 === 0 && !sound.busy) sound.say('yum');
+      if (P.need(this.p) - this.p.food <= 2 && P.need(this.p) - this.p.food + worth > 2 && !sound.busy) sound.say('almost');
+    } else if (ev === 'grow') {
+      sound.sparkle(10); sound.say('grow', true);
+      this.fx.burst(this.pos.clone().setY(this.pos.y + this.size * 0.5), this.size, CONFETTI, 40, 1.2, 1, 1, false);
+      this.wild.setRoster(this.p.vine, this.p.stage, this.p.top);
+    } else if (ev === 'evolve') this.transform(true);
+    else if (ev === 'pick') { this.busy = true; this.hooks.pick?.(); }
+    else if (ev === 'top') this.celebrate();
+    save(this.p, ev !== 'bite');
+    this.hooks.changed?.();
+  }
+
+  /** the cocoon, the poof, and his new animal */
+  private transform(first: boolean) {
+    this.busy = true; this.target = null;
+    const a = this.animal;
+    sound.say('change', true);
+    const start = this.t, from = this.size;
+    this.cocoon.visible = true; this.cocoon.position.copy(this.pos).setY(this.pos.y + from * 0.35);
+    loadBase(a.model);
+    let swapped = false;
+    const step = () => {
+      const k = this.t - start;
+      const s = Math.max(from, P.sizeOf(this.p)) * 1.1;
+      this.cocoon.scale.set(s, s * 1.25, s).multiplyScalar(Math.min(1, k / 0.8) * (1 + Math.sin(k * 14) * 0.04 * Math.min(1, k)));
+      this.cocoon.rotation.y += 0.05;
+      (this.cocoon.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.6 + Math.sin(k * 10) * 0.3 + k * 0.3;
+      if (k > 0.8) this.me.obj.visible = false;
+      if (k > 1.9 && !swapped) {
+        swapped = true;
+        this.size = P.sizeOf(this.p);
+        this.spawnMe(true);
+        this.cocoon.visible = false;
+        sound.poof(); sound.sparkle(12);
+        const c = this.pos.clone().setY(this.pos.y + this.size * 0.4);
+        this.fx.burst(c, this.size * 1.4, ['#ffffff', '#fff1c0'], 40, 1.6, 0.7, 0.2);
+        this.fx.burst(c, this.size * 1.6, CONFETTI, 70, 1.4, 1.4, 1, false);
+        sound.say('as-' + a.key);
+        sound.call(a.sound, this.size, 0.8);
+        this.wild.setRoster(this.p.vine, this.p.stage, this.p.top);
+        this.food.clear();
+        this.ground();
+        save(this.p, true);
+        this.hooks.became?.(a, first);
+        this.hooks.changed?.();
+      }
+      if (swapped) {
+        const pk = Math.min(1, (k - 1.9) / 0.5);
+        this.me.obj.scale.setScalar(this.size * (pk < 1 ? 1.25 * pk - 0.25 * pk * pk * pk : 1));
+      }
+      if (k > 2.5) { this.busy = false; this.tickers.splice(this.tickers.indexOf(step), 1); this.me.obj.scale.setScalar(this.size); }
+    };
+    this.tickers.push(step);
+  }
+
+  private celebrate() {
+    const all = P.allDone(this.p);
+    this.busy = true;
+    sound.say(all ? 'all' : 'top', true);
+    sound.call(this.animal.sound, this.size, 1);
+    let n = 0;
+    const id = setInterval(() => {
+      const a = Math.random() * 6.28, r = this.size * (1 + Math.random() * 3);
+      this.fx.burst(this.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, this.size * (1.5 + Math.random() * 2), Math.sin(a) * r)), this.size * 1.2, CONFETTI, 60, 1.6, 1.6, 1, false);
+      sound.sparkle(6);
+      if (++n > 12) { clearInterval(id); this.busy = false; }
+    }, 350);
+    this.wild.setRoster(this.p.vine, this.p.stage, true);
+    this.hooks.top?.(all);
+  }
+
+  // ---------- every frame ----------
+  private frame(dt: number) {
+    this.t += dt;
+    for (const f of [...this.tickers]) f(dt);
+    const live = !this.paused;
+    if (live) this.step(dt);
+    else this.me.update(dt * 0.5);
+    this.fx.update(dt);
+    this.world.update(dt, this.pos.x, this.pos.z, this.size);
+    this.camera(dt);
+    this.r.render(this.scene, this.cam);
+  }
+
+  private step(dt: number) {
+    this.p.played += dt;
+    if ((this.saveT += dt) > 10) { this.saveT = 0; save(this.p); }
+    this.scared = Math.max(0, this.scared - dt);
+    // where he wants to go
+    const want = new THREE.Vector2(this.input.x, this.input.y);
+    const k = this.keys;
+    if (k.has('a') || k.has('arrowleft') || k.has('ф')) want.x -= 1;
+    if (k.has('d') || k.has('arrowright') || k.has('в')) want.x += 1;
+    if (k.has('w') || k.has('arrowup') || k.has('ц')) want.y -= 1;
+    if (k.has('s') || k.has('arrowdown') || k.has('ы')) want.y += 1;
+    if (want.lengthSq() > 0.01) this.target = null;
+    else if (this.target) {
+      const dx = this.target.x - this.pos.x, dz = this.target.z - this.pos.z, d = Math.hypot(dx, dz);
+      if (d < this.size * 0.4) this.target = null; else want.set(dx / d, dz / d).multiplyScalar(Math.min(1, d / (this.size * 1.5) + 0.4));
+    }
+    if (want.length() > 1) want.normalize();
+    if (this.busy) want.set(0, 0);
+    // the camera looks north, so screen up = world -z
+    const base = this.size * (this.flyer && this.alt > this.pos.y - 0.01 && this.pos.y > height(this.pos.x, this.pos.z) + 0.5 ? 3.2 : 2.3) + 0.6;
+    const sp = base * want.length();
+    if (sp > 0.01) this.yaw = lerpAngle(this.yaw, Math.atan2(want.x, want.y), Math.min(1, dt * 8));
+    const fx = Math.sin(this.yaw) * sp, fz = Math.cos(this.yaw) * sp;
+    // soft bumps fade
+    this.vel.multiplyScalar(Math.pow(0.04, dt));
+    let nx = this.pos.x + (fx + this.vel.x) * dt, nz = this.pos.z + (fz + this.vel.z) * dt;
+    const ok = (x: number, z: number) => Math.hypot(x, z) < 335 && (this.flyer || this.swimmer ? height(x, z) > -12 : isLand(x, z, 0.15));
+    if (!ok(nx, nz)) { if (ok(nx, this.pos.z)) nz = this.pos.z; else if (ok(this.pos.x, nz)) nx = this.pos.x; else { nx = this.pos.x; nz = this.pos.z; } }
+    this.pos.x = nx; this.pos.z = nz;
+    this.ground();
+    // grow smoothly toward his real size
+    const real = P.sizeOf(this.p);
+    if (!this.busy) { this.size += (real - this.size) * Math.min(1, dt * 2); this.me.obj.scale.setScalar(this.size); }
+    this.me.obj.position.copy(this.pos); this.me.obj.rotation.y = this.yaw;
+    this.me.obj.visible = !this.cocoon.visible || this.me.obj.visible;
+    const moving = sp > 0.05;
+    const inAir = this.flyer && this.pos.y > Math.max(0, height(this.pos.x, this.pos.z)) + this.size * 0.3;
+    this.motion = inAir ? (sp > base * 0.75 ? 'flyFast' : 'fly') : moving ? (sp > base * 0.75 ? 'run' : 'walk') : 'idle';
+    this.me.setMotion(this.motion,
+      THREE.MathUtils.clamp(sp / Math.max(0.05, this.size) * 0.45, 0.6, 2.2));
+    this.me.update(dt);
+    if (moving && !inAir && this.size > 4) { this.stompT -= dt; if (this.stompT <= 0) { this.stompT = 0.45 + this.size * 0.012; sound.stomp(this.size); this.shake = Math.max(this.shake, Math.min(0.25, this.size / 80)); } }
+
+    // food
+    this.food.update(dt, this.pos.x, this.pos.z, this.size, this.p.vine, this.flyer, this.cruise(), this.swimmer);
+    if (!this.busy && !this.p.top) {
+      const m = this.mouth();
+      for (const f of this.food.eatAt(m, this.size * 0.45, this.size * 1.4, dt)) this.ate(f.worth, f.base, f.kind === 'gold');
+    } else if (this.p.top && !this.busy) {
+      // a giant still munches for fun
+      for (const f of this.food.eatAt(this.mouth(), this.size * 0.45, this.size * 1.2, dt)) { sound.bite(this.size); this.fx.burst(f.base, this.size * 0.4, SPARKS, 12, 1, 0.6, 0.6); }
+    }
+    // a hint when he can't find food
+    const hungry = this.t - this.lastBite > 12 && !this.p.top && !this.busy;
+    const near = hungry ? this.food.nearest(this.pos) : null;
+    this.hint.visible = !!near;
+    if (near) {
+      this.hint.position.copy(near.base).setY(near.base.y + near.size * 1.4 + Math.abs(Math.sin(this.t * 4)) * near.size * 0.8);
+      this.hint.scale.setScalar(Math.max(near.size * 1.2, this.size * 0.25));
+      if (this.t - this.hungrySaid > 45 && this.t - this.lastBite > 20) { this.hungrySaid = this.t; sound.say('hungry'); }
+    }
+
+    // the other animals
+    const w = this.wild.update(dt, this.pos, this.size, this.scared);
+    if (w.caught && !this.busy) {
+      sound.star(); this.fx.burst(w.caught.pos.clone().setY(w.caught.pos.y + w.caught.size * 0.5), this.size * 0.6, ['#ffe14a', '#ffffff'], 24, 1.2, 0.8, 0.8);
+      if (!this.p.top) this.ate(2, w.caught.pos.clone(), false);
+    }
+    if (w.bump) { this.vel.addScaledVector(w.bump, this.size * 6 + 2); sound.boing(); this.me.flash = 0.5; }
+    if (w.roar && this.t - this.bigSaid > 30) { this.bigSaid = this.t; setTimeout(() => sound.say('big'), 900); }
+  }
+
+  private camera(dt: number) {
+    const s = this.size;
+    const dist = s * 2.1 + 1.8 + (this.flyer ? s * 0.7 : 0), up = s * 1.05 + 0.8;
+    const look = tmp.copy(this.pos).setY(this.pos.y + s * 0.35);
+    const want = tmp2.set(look.x, look.y + up, look.z + dist);
+    const gh = Math.max(0, height(want.x, want.z)) + s * 0.6 + 0.3;
+    if (want.y < gh) want.y = gh;
+    this.cam.position.lerp(want, Math.min(1, dt * 4));
+    if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 1.5); this.cam.position.x += (Math.random() - 0.5) * this.shake * s * 0.3; this.cam.position.y += (Math.random() - 0.5) * this.shake * s * 0.3; }
+    this.cam.lookAt(look);
+    if ((this.viewT -= dt) <= 0) { this.viewT = 0.2; if (s > 1.2) for (const k of this.world.clearView(this.cam.position.x, this.cam.position.z, this.pos.x, this.pos.z, s)) { this.fx.burst(k, s * 0.7, LEAVES, 30, 1.2, 1.2, 1, false); sound.stomp(s); this.shake = Math.max(this.shake, 0.3); } }
+    this.cam.near = Math.max(0.02, s * 0.08); this.cam.far = 3000; this.cam.updateProjectionMatrix();
+    const fog = this.scene.fog as THREE.Fog; fog.near = dist * 2 + 30; fog.far = dist * 8 + 380;
+    // the sun follows him so his shadow stays sharp
+    this.sun.position.copy(this.pos).add(new THREE.Vector3(30, 60, 40).multiplyScalar(Math.max(1, s / 4)));
+    this.sun.target.position.copy(this.pos);
+    const sc = this.sun.shadow.camera; const e = Math.max(6, s * 7); sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = 200 * Math.max(1, s / 4); sc.updateProjectionMatrix();
+  }
+
+  /** start the game in full (after the title tap) */
+  start() { this.paused = false; this.lastBite = this.t; }
+}

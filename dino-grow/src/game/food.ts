@@ -1,0 +1,106 @@
+/*
+  Food, always sized for him: berries, leaves, fruit, mushrooms, nectar and golden treats,
+  spread around wherever he is. What there is depends on his vine.
+*/
+import * as THREE from 'three';
+import { height, isLand } from './world';
+import type { Vine } from '../data/tree';
+
+export type FoodKind = 'berry' | 'leaf' | 'fruit' | 'mushroom' | 'nectar' | 'seed' | 'gold';
+export interface Food { mesh: THREE.Object3D; kind: FoodKind; size: number; worth: number; t: number; base: THREE.Vector3; air: boolean }
+
+const MENU: Record<Vine | 'bugs', FoodKind[]> = {
+  bugs: ['berry', 'seed', 'leaf', 'berry', 'mushroom'],
+  fly: ['nectar', 'fruit', 'berry', 'nectar'],
+  plant: ['leaf', 'berry', 'leaf', 'fruit', 'mushroom'],
+  omni: ['fruit', 'berry', 'mushroom', 'seed', 'fruit'],
+};
+
+function std(color: string, emissive = '#000000', ei = 0) { return new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive, emissiveIntensity: ei }); }
+const GEO = {
+  berry: new THREE.IcosahedronGeometry(0.5, 1),
+  leaf: (() => { const g = new THREE.SphereGeometry(0.5, 10, 6); g.scale(0.45, 0.12, 1); return g; })(),
+  fruit: new THREE.SphereGeometry(0.5, 14, 10),
+  stalk: new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5),
+  capTop: (() => { const g = new THREE.SphereGeometry(0.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); return g; })(),
+  stem: new THREE.CylinderGeometry(0.18, 0.22, 0.45, 8),
+  nectar: new THREE.IcosahedronGeometry(0.5, 2),
+  seed: (() => { const g = new THREE.SphereGeometry(0.5, 8, 6); g.scale(0.6, 0.6, 1); return g; })(),
+};
+const MAT = {
+  berry: [std('#e0283c', '#ff3355', 0.25), std('#6a3cd6', '#8a5cff', 0.25), std('#ff4f8a', '#ff4f8a', 0.25)],
+  leaf: [std('#4fcf3a', '#3a9a20', 0.3), std('#8ae04a', '#5aa020', 0.3)],
+  fruit: [std('#ff9a1f', '#ff8a00', 0.25), std('#ffd52a', '#ffcc00', 0.25), std('#ff5a3a', '#ff3a1a', 0.25)],
+  stalk: std('#6b4a2a'),
+  cap: [std('#e8322e', '#ff3a2e', 0.2), std('#c98a3a', '#c98a3a', 0.15)],
+  stem: std('#fff4dc'),
+  nectar: new THREE.MeshStandardMaterial({ color: '#ffb0f0', emissive: '#ff6ad5', emissiveIntensity: 0.8, transparent: true, opacity: 0.85, roughness: 0.2 }),
+  seed: [std('#f0c860', '#e0b040', 0.2)],
+  gold: new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb300', emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.25 }),
+};
+const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+
+function make(kind: FoodKind): THREE.Object3D {
+  const g = new THREE.Group();
+  switch (kind) {
+    case 'berry': g.add(new THREE.Mesh(GEO.berry, pick(MAT.berry))); break;
+    case 'leaf': { const m = new THREE.Mesh(GEO.leaf, pick(MAT.leaf)); m.rotation.x = -0.4; g.add(m); break; }
+    case 'fruit': { g.add(new THREE.Mesh(GEO.fruit, pick(MAT.fruit))); const s = new THREE.Mesh(GEO.stalk, MAT.stalk); s.position.y = 0.55; g.add(s); const l = new THREE.Mesh(GEO.leaf, MAT.leaf[0]); l.scale.setScalar(0.5); l.position.set(0.15, 0.62, 0); l.rotation.z = -0.6; g.add(l); break; }
+    case 'mushroom': { const st = new THREE.Mesh(GEO.stem, MAT.stem); st.position.y = -0.1; g.add(st); const c = new THREE.Mesh(GEO.capTop, pick(MAT.cap)); c.position.y = 0.1; g.add(c); break; }
+    case 'nectar': g.add(new THREE.Mesh(GEO.nectar, MAT.nectar)); break;
+    case 'seed': g.add(new THREE.Mesh(GEO.seed, pick(MAT.seed))); break;
+    case 'gold': g.add(new THREE.Mesh(GEO.fruit, MAT.gold)); break;
+  }
+  g.traverse(o => { o.castShadow = false; });
+  return g;
+}
+
+export class FoodField {
+  group = new THREE.Group();
+  items: Food[] = [];
+  private want = 34;
+
+  /** keep the food near (x,z) and sized for a body of `size`; flyers get theirs in the air at `alt` */
+  update(dt: number, x: number, z: number, size: number, vine: Vine | null, flyer: boolean, alt: number, swim: boolean) {
+    const far = size * 22 + 8;
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const f = this.items[i]; f.t += dt;
+      const d = Math.hypot(f.base.x - x, f.base.z - z);
+      // food from a much smaller size is too tiny now: let it go
+      if (d > far || f.size < size * 0.12) { this.remove(i); continue; }
+      f.mesh.position.copy(f.base); f.mesh.position.y += Math.sin(f.t * 2 + i) * f.size * (f.air ? 0.35 : 0.08);
+      f.mesh.rotation.y += dt * (f.kind === 'gold' ? 2 : 0.6);
+      const pop = Math.min(1, f.t * 3); f.mesh.scale.setScalar(f.size * (pop < 1 ? pop * (2 - pop) : 1) * (f.kind === 'gold' ? 1 + Math.sin(f.t * 6) * 0.08 : 1));
+    }
+    let tries = 0;
+    while (this.items.length < this.want && tries++ < 60) {
+      const a = Math.random() * Math.PI * 2, r = size * (2.5 + Math.random() * 14) + 1;
+      const fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r;
+      if (Math.hypot(fx, fz) > 340) continue;
+      const land = isLand(fx, fz, 0.4);
+      if (!land && !flyer && !swim) continue;
+      const kind: FoodKind = Math.random() < 0.06 ? 'gold' : pick(MENU[vine ?? 'bugs']);
+      const fs = size * (kind === 'gold' ? 0.4 : 0.3) * (0.85 + Math.random() * 0.3);
+      const gy = Math.max(0, height(fx, fz));
+      const air = flyer && (kind === 'nectar' || kind === 'fruit' || kind === 'gold' || Math.random() < 0.6);
+      const y = air ? gy + alt + (Math.random() - 0.4) * size * 0.8 : gy + fs * 0.5;
+      const mesh = make(kind); this.group.add(mesh);
+      this.items.push({ mesh, kind, size: fs, worth: kind === 'gold' ? 3 : 1, t: 0, base: new THREE.Vector3(fx, y, fz), air });
+    }
+  }
+
+  /** take the food that's touching the mouth at p (radius r); answers what was eaten */
+  eatAt(p: THREE.Vector3, r: number, pull: number, dt: number): Food[] {
+    const out: Food[] = [];
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const f = this.items[i], d = f.base.distanceTo(p);
+      if (d < r + f.size * 0.5) { out.push(f); this.remove(i); continue; }
+      // a gentle pull when close, so little fingers don't have to be exact
+      if (d < pull) f.base.lerp(p, Math.min(1, dt * 3));
+    }
+    return out;
+  }
+  nearest(p: THREE.Vector3) { let best: Food | null = null, bd = Infinity; for (const f of this.items) { const d = f.base.distanceTo(p); if (d < bd) { bd = d; best = f; } } return best; }
+  clear() { while (this.items.length) this.remove(0); }
+  private remove(i: number) { const f = this.items[i]; f.mesh.removeFromParent(); this.items.splice(i, 1); }
+}
