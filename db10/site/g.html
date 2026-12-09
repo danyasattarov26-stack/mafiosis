@@ -18,7 +18,7 @@ a.btn{background:#3ddc84;color:#06210f;font-weight:800;padding:12px 20px;border-
 <div class="msg" id="msg"><span class="dim">Loading…</span></div>
 <script>
 // short links: db10.fun/<short> opens that game. Full game ids work too (db10.fun/make-your-earth).
-const SHORT = { gst: 'game-store-together', mye: 'make-your-earth', rarefied: 'rarefied', standstill: 'standstill', crumple: 'crumple-zone',
+const SHORT = { dino: 'rasti-dino', gst: 'game-store-together', mye: 'make-your-earth', rarefied: 'rarefied', standstill: 'standstill', crumple: 'crumple-zone',
   trains: 'train-track-builder', cliff: 'cliff-climber', aura: 'aura-farming', dodger: 'road-dodger', sombras: 'sombras-de-lisboa',
   zombies: 'zombie-survivors', touchline: 'touchline', skyfarer: 'skyfarer', longshot: 'longshot', moonhop: 'moonhop', moped: 'moped-garage' };
 const slug = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase(), id = SHORT[slug] || slug, msg = document.getElementById('msg');

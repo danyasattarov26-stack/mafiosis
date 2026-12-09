@@ -20,6 +20,14 @@
   ],
   "rewrites": [
     {
+      "source": "/rasti-dino",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/dino",
+      "destination": "/g.html"
+    },
+    {
       "source": "/gst",
       "destination": "/g.html"
     },

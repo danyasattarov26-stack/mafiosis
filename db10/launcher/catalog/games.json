@@ -1,6 +1,6 @@
 {
   "store": "DB10",
-  "updated": "2026-12-03",
+  "updated": "2026-12-09",
   "launcher": {
     "version": "1.7.0",
     "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.7.0.exe",
@@ -29,6 +29,36 @@
     "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.7.0-mac-arm64.tar.xz"
   },
   "games": [
+    {
+      "id": "rasti-dino",
+      "name": "Расти, Дино!",
+      "url": "https://rasti-dino.vercel.app/",
+      "tagline": "Grow from a tiny ant into a giant dinosaur.",
+      "genre": "Kids · Adventure",
+      "color": "#7BC950",
+      "bg": "#14301a",
+      "description": "A gentle dinosaur game for little kids, in Russian. Start as an ant, become a beetle, then pick a vine (flyers, plant-eaters or everything-eaters) and eat your way up through 12 animals to a giant. You never lose: big animals only roar and bump you. Made for iPad and touch screens.",
+      "features": [
+        "36 animals on three vines",
+        "No reading needed: pictures and a Russian voice",
+        "A picture tree and a dino book to collect",
+        "Progress saves on its own",
+        "Great on iPad"
+      ],
+      "news": [
+        {
+          "date": "2026-12-09",
+          "text": "Расти, Дино! is here: grow from an ant into King T-rex, Sky King or Argentinosaurus."
+        }
+      ],
+      "version": "1.0.0",
+      "zip": "https://db10-games.vercel.app/downloads/rasti-dino-1.0.0.zip",
+      "size": 3853460,
+      "icon": "img/rasti-dino-icon.png",
+      "image": "img/rasti-dino.jpg",
+      "price": "Free",
+      "cover": "img/rasti-dino-cover.jpg"
+    },
     {
       "id": "longshot",
       "name": "Longshot",
