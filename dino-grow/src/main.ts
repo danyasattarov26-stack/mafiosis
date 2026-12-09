@@ -29,6 +29,8 @@ async function start() {
   const ui = new UI(game, net);
   (window as any).__game = game; (window as any).__ui = ui;
   net.autoJoin();
+  // ?patch-shot=1: no buttons, straight into the world (for cover pictures)
+  if (q.has('patch-shot')) { ui.root.style.display = 'none'; game.start(); return; }
   ui.title(() => {
     sound.unlock();
     game.start();
