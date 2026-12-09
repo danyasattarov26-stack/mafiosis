@@ -1,0 +1,931 @@
+{
+  "store": "DB10",
+  "updated": "2026-12-03",
+  "launcher": {
+    "version": "1.7.0",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.7.0.exe",
+    "notes": [
+      "Smoother remote play in heavy games: the launcher checks which video formats your graphics card can encode and streams in one of those, so the game keeps your processor. The stream also gets priority over the game, and if the picture ever freezes it restarts by itself.",
+      "Add any game to your library, like on Steam: press ＋ Add a game in the Library to pick a game file on your PC, or import your installed Steam games. Rename them, give them a picture, and DB10 counts your play time.",
+      "Remote play is smoother: the stream now uses your graphics card, starts sharp, and you can pick Smooth, Balanced or Sharp on your phone.",
+      "Faster updates: from now on, most launcher updates arrive in the background and apply with one click, with no reinstall. If an update ever fails to start, the launcher goes back to the previous version by itself.",
+      "The Analytics tab scrolls again.",
+      "Admins: give out points to any player from the Analytics tab.",
+      "Remote play fix: your phone can now connect to your PC on the same Wi-Fi and get the picture.",
+      "Fixes: your phone now finds your PC for remote play, and friend invites, who's online and spectate requests arrive again.",
+      "Play on your phone: open db10-games.vercel.app/play on your phone, sign in, and stream your PC's games with on-screen buttons and a full keyboard menu (Windows). Driving and Minecraft get their own layouts. Press 📱 in the launcher to keep your PC awake for it.",
+      "Spectate and remote play: press 👁 Watch on a friend who's playing to see their game live, then 🎮 Ask to play to take over with your keyboard and mouse (on Windows). They allow it first, and Ctrl+Shift+X takes control back any time.",
+      "Games from other stores in your library: BeamNG.drive, Minecraft, Moonsweepers and Among Us. Buy them on their store, or press \"I already own the game\", pick the game file once, and Play starts it from DB10.",
+      "Longshot online duels work in the launcher: Play online, or Join a friend who's in a match.",
+      "Points are DB10's currency now: earn them with daily quests, buy games with them (Longshot, Moped Garage), gift them to friends, and spend them on frames, banners, name colours and titles from Common to Mythic. Plus new covers for every game in your library.",
+      "Games work like Steam now: press Get to add a game to your library, Install it, then Play it offline or online. Your library follows your account to other PCs.",
+      "A new look for the DB10 icon, and \"Join\" on a friend who's in an online match: jump straight into their game. Plus a new game, Longshot: a 1v1 sniper duel.",
+      "Weekly challenges with a badge, a friend activity feed (and a heads-up when someone beats your score), downloads you can pause, resume and queue, Verify files, and community games: submit your own game and once an admin approves it, everyone can play it. Plus a new game, Moonhop, and leaderboards for Road Dodger.",
+      "Profile pictures, bios and account settings; chat with friends; leaderboards and achievements; wishlist; paid games; themes and a big-screen mode for TVs and controllers; reporting and moderation in Community.",
+      "New look, plus a Community tab: press F12 in any game to take a screenshot and share it, like and browse posts.",
+      "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
+      "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
+    ],
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.7.0-mac-arm64.tar.xz"
+  },
+  "games": [
+    {
+      "id": "longshot",
+      "name": "Longshot",
+      "url": "",
+      "tagline": "One rifle. One shot. First to 5 wins.",
+      "genre": "Shooter · Multiplayer",
+      "color": "#ffb547",
+      "bg": "#0b0a09",
+      "description": "A first-person 1v1 sniper duel in a desert container yard. Peek, scope in, hold your breath and take the shot before your rival does. A headshot ends the round, a body shot doesn't. Watch for the glint of their scope. Duel a friend with a room code, or practise against a bot on Easy, Normal or Hard.",
+      "features": [
+        "1v1 duels, first to 5 rounds: invite a friend or join their match from DB10",
+        "Bolt-action rifle with a real scope, sway and breath control",
+        "Headshots kill, body shots don't: aim for the head",
+        "Scope glint, bullet tracers and footsteps give your rival away",
+        "Bot to practise against on three levels, and controller support"
+      ],
+      "keys": [],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Online duels are here: Duel a friend with a code, Quick match anyone online, or press Join on a friend in DB10. Players connect directly to each other."
+        },
+        {
+          "date": "2026-12-03",
+          "text": "Longshot is out: the first DB10 sniper duel. Practise against the bot now; online duels open soon."
+        }
+      ],
+      "version": "1.1.0",
+      "zip": "https://db10-games.vercel.app/downloads/longshot-1.1.0.zip",
+      "size": 35211735,
+      "icon": "img/longshot-icon.png",
+      "image": "img/longshot.jpg",
+      "price": "🪙 1,500",
+      "boards": [
+        {
+          "id": "wins",
+          "name": "Duels won",
+          "unit": "wins",
+          "order": "desc"
+        }
+      ],
+      "achievements": [
+        {
+          "id": "first-win",
+          "icon": "🎯",
+          "name": "First blood",
+          "desc": "Win your first duel"
+        },
+        {
+          "id": "headhunter",
+          "icon": "💀",
+          "name": "Headhunter",
+          "desc": "3 headshots in one duel"
+        },
+        {
+          "id": "flawless",
+          "icon": "🛡️",
+          "name": "Flawless",
+          "desc": "Win a duel 5–0"
+        },
+        {
+          "id": "ghost",
+          "icon": "👻",
+          "name": "Ghost hunter",
+          "desc": "Beat the bot on Hard"
+        }
+      ],
+      "cover": "img/longshot-cover.jpg",
+      "pts": 1500,
+      "p2p": true
+    },
+    {
+      "id": "moonhop",
+      "name": "Moonhop",
+      "url": "",
+      "tagline": "Hop from moon to moon. Don't drift into the void.",
+      "genre": "Platformer · Arcade",
+      "color": "#c9c3ff",
+      "bg": "#07051a",
+      "description": "A one-button 3D space platformer. Run around a little planet, hop off, and let the next moon's gravity catch you. Grab stars to refill your air, and see how high you can climb.",
+      "features": [
+        "One button: hop. Gravity does the rest",
+        "Now in 3D: ice, lava, crystal, grass and sand planets, gas giants and black holes",
+        "Stars refill your air: keep moving",
+        "Leaderboard, 6 achievements and weekly challenges",
+        "Works with a controller"
+      ],
+      "keys": [],
+      "news": [
+        {
+          "date": "2026-12-05",
+          "text": "Moonhop 1.1 is 3D! A real astronaut, ice, lava, crystal, grass and sand planets, gas giants in the sky, and black holes that pull you in. Credits are in the pause menu."
+        },
+        {
+          "date": "2026-12-03",
+          "text": "Moonhop is out! A brand-new DB10 game."
+        }
+      ],
+      "version": "1.1.0",
+      "zip": "https://db10-games.vercel.app/downloads/moonhop-1.1.0.zip",
+      "size": 3500394,
+      "icon": "img/moonhop-icon.png",
+      "image": "img/moonhop.jpg",
+      "price": "Free",
+      "boards": [
+        {
+          "id": "best",
+          "name": "High score",
+          "unit": "pts",
+          "order": "desc"
+        }
+      ],
+      "achievements": [
+        {
+          "id": "first",
+          "icon": "🌙",
+          "name": "Lift-off",
+          "desc": "Finish your first run"
+        },
+        {
+          "id": "h500",
+          "icon": "⭐",
+          "name": "Starry-eyed",
+          "desc": "Climb 500 m"
+        },
+        {
+          "id": "h2000",
+          "icon": "🪐",
+          "name": "Orbit",
+          "desc": "Climb 2,000 m"
+        },
+        {
+          "id": "h5000",
+          "icon": "🌌",
+          "name": "Deep space",
+          "desc": "Climb 5,000 m"
+        },
+        {
+          "id": "stars30",
+          "icon": "✨",
+          "name": "Stargazer",
+          "desc": "Grab 30 stars in one run"
+        },
+        {
+          "id": "crumble10",
+          "icon": "🪨",
+          "name": "Rubble runner",
+          "desc": "Land on 10 crumbling moons in one run"
+        }
+      ],
+      "questGoals": {
+        "best": [
+          500,
+          1000,
+          2000
+        ]
+      },
+      "cover": "img/moonhop-cover.jpg"
+    },
+    {
+      "id": "rarefied",
+      "name": "Rarefied",
+      "url": "https://rarefied-sigma.vercel.app/",
+      "tagline": "Name the answer nobody else thinks of.",
+      "genre": "Trivia",
+      "color": "#2F80ED",
+      "bg": "#1A0B3D",
+      "description": "A trivia climb where rare answers lift you higher. Name a fruit, a mob or a GTA car: the more obscure your answer, the further you climb, from the meadow to the Multiverse.",
+      "features": [
+        "7 worlds: Sky, Minecraft, Roblox, GTA, Football, Abyss and Time Machine",
+        "20,000+ answers and 3,700 hidden jackpots",
+        "Boss rounds, power-ups, levels and weekly events",
+        "Party with up to 8 friends online, or 4 on one phone",
+        "English and Russian"
+      ],
+      "keys": [
+        {
+          "key": "F1",
+          "label": "Hint",
+          "js": "document.getElementById('hint-btn')?.click()"
+        },
+        {
+          "key": "F2",
+          "label": "Skip",
+          "js": "document.getElementById('skip-btn')?.click()"
+        }
+      ],
+      "news": [
+        {
+          "date": "2026-12-02",
+          "text": "Football world, boss rounds, power-ups, levels and weekly events, real sounds and voice answers."
+        },
+        {
+          "date": "2026-12-01",
+          "text": "Five themed worlds and Russian."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/rarefied-2026.12.2.zip",
+      "size": 3436225,
+      "icon": "img/rarefied-icon.png",
+      "image": "img/rarefied.jpg",
+      "price": "Free",
+      "boards": [
+        {
+          "id": "best",
+          "name": "Highest climb",
+          "unit": "m",
+          "order": "desc"
+        }
+      ],
+      "achievements": [
+        {
+          "id": "first",
+          "icon": "🧗",
+          "name": "First climb",
+          "desc": "Finish a climb in any world"
+        },
+        {
+          "id": "km1",
+          "icon": "⛰️",
+          "name": "One kilometre",
+          "desc": "Climb 1 km in one run"
+        },
+        {
+          "id": "km10",
+          "icon": "🏔️",
+          "name": "Above the clouds",
+          "desc": "Climb 10 km in one run"
+        },
+        {
+          "id": "km50",
+          "icon": "🚀",
+          "name": "Edge of space",
+          "desc": "Climb 50 km in one run"
+        },
+        {
+          "id": "worlds3",
+          "icon": "🌍",
+          "name": "World traveller",
+          "desc": "Set a best in 3 different worlds"
+        }
+      ],
+      "track": {
+        "prefix": "Rarefied:best",
+        "fields": [
+          "ten",
+          "endless"
+        ],
+        "board": "best",
+        "achievements": {
+          "first": [
+            "score",
+            1
+          ],
+          "km1": [
+            "score",
+            1000
+          ],
+          "km10": [
+            "score",
+            10000
+          ],
+          "km50": [
+            "score",
+            50000
+          ],
+          "worlds3": [
+            "keys",
+            3
+          ]
+        }
+      },
+      "questGoals": {
+        "best": [
+          1000,
+          3000,
+          6000
+        ]
+      },
+      "cover": "img/rarefied-cover.jpg"
+    },
+    {
+      "id": "standstill",
+      "name": "STANDSTILL",
+      "url": "https://standstill-omega.vercel.app/",
+      "tagline": "Time moves only when you move.",
+      "genre": "Action",
+      "color": "#E21B1B",
+      "bg": "#FFFFFF",
+      "description": "A first-person action game in white rooms: red crystal gunmen shatter, bullets crawl through the air, and one hit kills. Stand still and the world freezes.",
+      "features": [
+        "Five rooms ranked S to C, with replays",
+        "Gauntlet: endless, harder waves",
+        "Pistol, rifle, katana and anything you can throw",
+        "Online leaderboards",
+        "Works in VR on Meta Quest"
+      ],
+      "news": [
+        {
+          "date": "2026-11-19",
+          "text": "Katana, rifles and throwable bottles; Gauntlet mode."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/standstill-2026.12.2.zip",
+      "size": 643236,
+      "icon": "img/standstill-icon.png",
+      "image": "img/standstill.jpg",
+      "price": "Free",
+      "cover": "img/standstill-cover.jpg"
+    },
+    {
+      "id": "make-your-earth",
+      "name": "Make Your Earth",
+      "url": "https://make-your-earth.vercel.app/",
+      "tagline": "A whole planet. Any life you want.",
+      "genre": "Survival · Sandbox",
+      "color": "#4F8A32",
+      "bg": "#0B1A10",
+      "description": "A blocky planet you can shape however you like. Wake up holding an axe, then chop, mine, craft, build, hunt and survive, alone or with up to four friends.",
+      "features": [
+        "Endless procedural Earth with eight biomes",
+        "92 blocks, 257 items, 180 recipes, 30 animals",
+        "Blueprints and a Block Maker",
+        "Play with up to 5 players",
+        "Mods: switch them on in the launcher"
+      ],
+      "mods": {
+        "storageKey": "mye-mods",
+        "list": [
+          {
+            "id": "fireflies",
+            "name": "Fireflies",
+            "description": "Glowing fireflies drift around you on warm nights.",
+            "version": "1.0.0",
+            "author": "Make Your Earth"
+          },
+          {
+            "id": "tasty-foods",
+            "name": "Tasty Foods",
+            "description": "Pizza, sushi, chocolate, cookies and honey toast, with recipes.",
+            "version": "1.0.0",
+            "author": "Make Your Earth"
+          },
+          {
+            "id": "gem-blocks",
+            "name": "Gem Blocks",
+            "description": "Ruby, sapphire and amethyst blocks, crystal bricks and a gem lamp.",
+            "version": "1.0.0",
+            "author": "Make Your Earth"
+          },
+          {
+            "id": "starter-kit",
+            "name": "Starter Kit",
+            "description": "Every new life starts with bread, torches, a wooden sword and a water bottle.",
+            "version": "1.0.0",
+            "author": "Make Your Earth"
+          },
+          {
+            "id": "lucky-miner",
+            "name": "Lucky Miner",
+            "description": "Mining ore sometimes gives a bonus drop, with a sparkle.",
+            "version": "1.0.0",
+            "author": "Make Your Earth"
+          }
+        ]
+      },
+      "news": [
+        {
+          "date": "2026-11-26",
+          "text": "Mods, structures and the admin panel."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/make-your-earth-2026.12.2.zip",
+      "size": 10706366,
+      "icon": "img/make-your-earth-icon.png",
+      "image": "img/make-your-earth.jpg",
+      "price": "Free",
+      "cover": "img/make-your-earth-cover.jpg"
+    },
+    {
+      "id": "game-store-together",
+      "name": "Game Store Together",
+      "url": "https://game-store-together.vercel.app/",
+      "tagline": "Run the best LAN café in the city.",
+      "genre": "Management · Co-op",
+      "color": "#FFD166",
+      "bg": "#2B2D42",
+      "description": "A cozy first-person gaming-shop management game. Rent out PCs and consoles, stock snacks, hire staff and grow a laptop corner into a 7-floor LAN café, alone or with 3 friends.",
+      "features": [
+        "Co-op with up to 4 players",
+        "Build up to 7 floors, with rebirths",
+        "Staff that learn skills",
+        "Accounts, cloud saves and friends",
+        "Works on phones too"
+      ],
+      "news": [
+        {
+          "date": "2026-11-20",
+          "text": "Floors, the elevator, rebirth and the new office."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/game-store-together-2026.12.2.zip",
+      "size": 4229471,
+      "icon": "img/game-store-together-icon.png",
+      "image": "img/game-store-together.jpg",
+      "price": "Free",
+      "cover": "img/game-store-together-cover.jpg"
+    },
+    {
+      "id": "crumple-zone",
+      "name": "Crumple Zone",
+      "url": "https://crumple-zone-lyart.vercel.app/",
+      "tagline": "Every panel dents. Every window shatters.",
+      "genre": "Driving · Sandbox",
+      "color": "#FFB400",
+      "bg": "#15171C",
+      "description": "A soft-body driving and crash sandbox. Cars bend, dent and snap apart: wheels come off, glass shatters and engines die. Drive the valley, crash-test in the lab or race the ridge.",
+      "features": [
+        "Soft-body cars that really crumple",
+        "Hillside Valley, Crash Lab and Ridge Raceway",
+        "Five vehicles, including a flying supercar",
+        "Slow motion and drop tests",
+        "Gamepad, phone and VR"
+      ],
+      "news": [
+        {
+          "date": "2026-11-23",
+          "text": "Zephyr X can fly, and Ridge Raceway has AI rivals."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/crumple-zone-2026.12.2.zip",
+      "size": 241770,
+      "icon": "img/crumple-zone-icon.png",
+      "image": "img/crumple-zone.jpg",
+      "price": "Free",
+      "cover": "img/crumple-zone-cover.jpg"
+    },
+    {
+      "id": "train-track-builder",
+      "name": "Train Track Builder 3D",
+      "url": "https://train-track-builder-3d.vercel.app/",
+      "tagline": "Build crazy tracks, then ride them.",
+      "genre": "Building · Casual",
+      "color": "#E63946",
+      "bg": "#1D3557",
+      "description": "Snap together loops, flips, spirals and boosts in four worlds, then ride your track from behind the train or from the driver’s seat. Low gravity on the Moon!",
+      "features": [
+        "Four worlds, including a Moon Base",
+        "Loops, flips, spirals and boosts",
+        "Three trains",
+        "Ride from behind or the front",
+        "Great on phones"
+      ],
+      "news": [
+        {
+          "date": "2026-11-23",
+          "text": "Moon Base with low gravity."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/train-track-builder-2026.12.2.zip",
+      "size": 359761,
+      "icon": "img/train-track-builder-icon.png",
+      "image": "img/train-track-builder.jpg",
+      "price": "Free",
+      "cover": "img/train-track-builder-cover.jpg"
+    },
+    {
+      "id": "cliff-climber",
+      "name": "Cliff Climber",
+      "url": "https://cliff-climber-game-v1-danya.vercel.app/",
+      "tagline": "A man. A cauldron. A sledgehammer. A very tall pile of junk.",
+      "genre": "Platformer · Climbing",
+      "color": "#FF9A3C",
+      "bg": "#160B22",
+      "description": "Climb a towering junk mountain as a man in a cauldron with nothing but a sledgehammer. Swing the hammer with your mouse or finger, hook it on things and pull yourself up. One slip and down you go.",
+      "features": [
+        "Easy (with checkpoints), Normal and Brutal",
+        "Daily level, weekly challenge and an endless mountain",
+        "Play with friends",
+        "Customize your climber, plus a Create mode",
+        "Achievements"
+      ],
+      "news": [
+        {
+          "date": "2026-11-14",
+          "text": "Added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/cliff-climber-2026.12.2.zip",
+      "size": 279010,
+      "icon": "img/cliff-climber-icon.png",
+      "image": "img/cliff-climber.jpg",
+      "price": "Free",
+      "cover": "img/cliff-climber-cover.jpg"
+    },
+    {
+      "id": "aura-farming",
+      "name": "Aura Farming Simulator",
+      "url": "https://aurafarmingsimulator.vercel.app/",
+      "tagline": "Every trick is aura.",
+      "genre": "Sports · Tricks",
+      "color": "#FFD166",
+      "bg": "#000000",
+      "description": "Danya’s Game Studio: 31 3D trick modes, from football and downhill MTB to FMX, boxing, BMX and surf. Pull off tricks to farm aura, claim daily gifts, spin the lucky wheel and play online with friends.",
+      "features": [
+        "31 3D trick modes: football, bikes, fights, hoops, boards and more",
+        "Online play, friends, chat and trading",
+        "Aura Pass seasons, daily gifts and a lucky wheel",
+        "Casino Hub multiplayer lobby",
+        "Accounts keep your aura on every device"
+      ],
+      "news": [
+        {
+          "date": "2026-11-04",
+          "text": "Version 2.3 added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/aura-farming-2026.12.2.zip",
+      "size": 723539,
+      "icon": "img/aura-farming-icon.png",
+      "image": "img/aura-farming.jpg",
+      "price": "Free",
+      "cover": "img/aura-farming-cover.jpg"
+    },
+    {
+      "id": "road-dodger",
+      "name": "Road Dodger 3D",
+      "url": "https://road-dodger-3d-v3.vercel.app/",
+      "tagline": "Weave through traffic and keep it on the road.",
+      "genre": "Driving · Arcade",
+      "color": "#3FA9F5",
+      "bg": "#0B1320",
+      "description": "Weave through traffic, outrun the police and keep it on the road. Nine modes, from pure dodging to races, takedowns and a speed bomb that goes off if you slow down.",
+      "features": [
+        "Rush, Highway, Race and Police chase",
+        "Takedown, Speed bomb, Checkpoint, Coin rush and Elimination",
+        "Unlock cars in the garage",
+        "Rain, night and day roads"
+      ],
+      "news": [
+        {
+          "date": "2026-10-08",
+          "text": "Added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/road-dodger-2026.12.2.zip",
+      "size": 164807,
+      "icon": "img/road-dodger-icon.png",
+      "image": "img/road-dodger.jpg",
+      "price": "Free",
+      "boards": [
+        {
+          "id": "best",
+          "name": "High score",
+          "unit": "pts",
+          "order": "desc"
+        }
+      ],
+      "achievements": [
+        {
+          "id": "first",
+          "icon": "🚗",
+          "name": "On the road",
+          "desc": "Finish a run"
+        },
+        {
+          "id": "s100",
+          "icon": "💨",
+          "name": "Dodger",
+          "desc": "Score 100"
+        },
+        {
+          "id": "s500",
+          "icon": "🔥",
+          "name": "Road warrior",
+          "desc": "Score 500"
+        },
+        {
+          "id": "s1500",
+          "icon": "🏆",
+          "name": "Untouchable",
+          "desc": "Score 1,500"
+        }
+      ],
+      "track": {
+        "prefix": "rd3d.v2",
+        "fields": [
+          "best"
+        ],
+        "board": "best",
+        "achievements": {
+          "first": [
+            "score",
+            1
+          ],
+          "s100": [
+            "score",
+            100
+          ],
+          "s500": [
+            "score",
+            500
+          ],
+          "s1500": [
+            "score",
+            1500
+          ]
+        }
+      },
+      "questGoals": {
+        "best": [
+          300,
+          600,
+          1000
+        ]
+      },
+      "cover": "img/road-dodger-cover.jpg"
+    },
+    {
+      "id": "sombras-de-lisboa",
+      "name": "Sombras de Lisboa",
+      "url": "https://acsdlv4.vercel.app/",
+      "tagline": "A Irmandade dos Corvos.",
+      "genre": "Action · Stealth",
+      "color": "#C9A24A",
+      "bg": "#14110D",
+      "description": "A stealth-assassination game set in Lisbon on the eve of the 1755 earthquake. Five days before All Saints, the richest city in Europe is being bought by a secret order. You are Duarte Rebelo, a thief from Alfama.",
+      "features": [
+        "Open-world 18th-century Lisbon",
+        "Fully voiced story with hundreds of lines",
+        "Stealth, chases, horses and rooftops",
+        "Fan-made, inspired by Assassin’s Creed (not affiliated with Ubisoft)"
+      ],
+      "news": [
+        {
+          "date": "2026-10-02",
+          "text": "Version 4 added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/sombras-de-lisboa-2026.12.2.zip",
+      "size": 12215705,
+      "icon": "img/sombras-de-lisboa-icon.png",
+      "image": "img/sombras-de-lisboa.jpg",
+      "price": "Free",
+      "cover": "img/sombras-de-lisboa-cover.jpg"
+    },
+    {
+      "id": "zombie-survivors",
+      "name": "Rot Patrol",
+      "url": "https://zombie-survivors-super.vercel.app/",
+      "tagline": "Zombie Survivors: survive the horde.",
+      "genre": "Action · Roguelite",
+      "color": "#B6FF3B",
+      "bg": "#0B1008",
+      "description": "Survive the horde. Pick a character, fight through stages or an endless run, earn coins and buy permanent upgrades. Team up in co-op, or learn the ropes in the practice arena.",
+      "features": [
+        "Stages and an endless run",
+        "Characters and permanent upgrades",
+        "Co-op with friends",
+        "Bestiary, records and a practice arena"
+      ],
+      "news": [
+        {
+          "date": "2026-08-27",
+          "text": "Added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/zombie-survivors-2026.12.2.zip",
+      "size": 91064,
+      "icon": "img/zombie-survivors-icon.png",
+      "image": "img/zombie-survivors.jpg",
+      "price": "Free",
+      "cover": "img/zombie-survivors-cover.jpg"
+    },
+    {
+      "id": "touchline",
+      "name": "Touchline",
+      "url": "https://touchline-1.vercel.app/",
+      "tagline": "Arcade football. Build your squad, win the league.",
+      "genre": "Sports · Football",
+      "color": "#FFD34D",
+      "bg": "#0B1F12",
+      "description": "Arcade football with a club to run. Take Lumiar Athletic through an 11-matchday season: play the matches, build your squad, buy players in the transfer market and chase the cups.",
+      "features": [
+        "Arcade football matches",
+        "Season, cups and friendlies",
+        "Squad, store and transfers",
+        "Coins to build your club"
+      ],
+      "news": [
+        {
+          "date": "2026-08-04",
+          "text": "Added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/touchline-2026.12.2.zip",
+      "size": 55207,
+      "icon": "img/touchline-icon.png",
+      "image": "img/touchline.jpg",
+      "price": "Free",
+      "cover": "img/touchline-cover.jpg"
+    },
+    {
+      "id": "skyfarer",
+      "name": "Skyfarer",
+      "url": "https://skyfarer-five.vercel.app/",
+      "tagline": "Fly through the rings. Watch your altitude.",
+      "genre": "Flying · Arcade",
+      "color": "#7FD8FF",
+      "bg": "#0C2547",
+      "description": "A 3D plane game: fly through glowing rings, weave between mountains and soar over an endless landscape. Pick from dozens of planes and terrains, break orbit for space travel, and don’t hit the ground.",
+      "features": [
+        "Dozens of aircraft and terrains",
+        "Endless procedural landscapes",
+        "Space travel above 1,600 m",
+        "Shop and hangar"
+      ],
+      "news": [
+        {
+          "date": "2026-07-11",
+          "text": "Added to DB10."
+        }
+      ],
+      "version": "2026.12.2",
+      "zip": "https://db10-games.vercel.app/downloads/skyfarer-2026.12.2.zip",
+      "size": 212365,
+      "icon": "img/skyfarer-icon.png",
+      "image": "img/skyfarer.jpg",
+      "price": "Free",
+      "cover": "img/skyfarer-cover.jpg"
+    },
+    {
+      "id": "moped-garage",
+      "name": "Moped Garage",
+      "comingSoon": true,
+      "tagline": "Fix them. Tune them. Ride them.",
+      "genre": "Building · Driving",
+      "color": "#FF8A3D",
+      "bg": "#1B1410",
+      "description": "A moped workshop game. Coming soon to DB10.",
+      "features": [
+        "Coming soon"
+      ],
+      "news": [
+        {
+          "date": "2026-12-03",
+          "text": "Moped Garage will be free. Wishlist it to hear the moment it is out."
+        },
+        {
+          "date": "2026-12-02",
+          "text": "Announced: coming soon to DB10."
+        }
+      ],
+      "url": "",
+      "version": "",
+      "zip": "https://db10-games.vercel.app/api/account?op=download&game=moped-garage",
+      "size": 0,
+      "icon": "img/moped-garage-icon.png",
+      "image": "img/moped-garage.jpg",
+      "price": "🪙 4,000",
+      "paid": false,
+      "cover": "img/moped-garage-cover.jpg",
+      "pts": 4000
+    }
+  ],
+  "external": [
+    {
+      "id": "beamng-drive",
+      "name": "BeamNG.drive",
+      "tagline": "Crash anything. Physics does the rest.",
+      "genre": "Simulation · Driving",
+      "description": "A driving sandbox with soft-body physics: every car bends, crumples and breaks like the real thing. Drive, race, crash and mod.",
+      "external": {
+        "store": "Steam",
+        "buy": "https://store.steampowered.com/app/284160/BeamNGdrive/"
+      },
+      "price": "On Steam",
+      "features": [
+        "Bought on Steam, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "BeamNG.drive can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/beamng-drive-icon.png",
+      "image": "img/beamng-drive.jpg",
+      "cover": "img/beamng-drive-cover.jpg",
+      "color": "#ff7814",
+      "bg": "#1e140a",
+      "version": "—",
+      "size": 0
+    },
+    {
+      "id": "minecraft",
+      "name": "Minecraft",
+      "tagline": "Build anything. Survive the night.",
+      "genre": "Sandbox · Survival",
+      "description": "Explore a world made of blocks, gather, craft and build, alone or with friends. Minecraft is sold on minecraft.net, not on Steam.",
+      "external": {
+        "store": "minecraft.net",
+        "buy": "https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc"
+      },
+      "price": "On minecraft.net",
+      "features": [
+        "Bought on minecraft.net, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Minecraft can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/minecraft-icon.png",
+      "image": "img/minecraft.jpg",
+      "cover": "img/minecraft-cover.jpg",
+      "color": "#5ab43c",
+      "bg": "#14280f",
+      "version": "—",
+      "size": 0
+    },
+    {
+      "id": "moonsweepers",
+      "name": "Moonsweepers",
+      "tagline": "Sweep the moons. Mind the dark.",
+      "genre": "Action · Space",
+      "description": "Moonsweepers, from Steam. Already have it? Point DB10 at it and play it from here.",
+      "external": {
+        "store": "Steam",
+        "buy": "https://store.steampowered.com/search/?term=Moonsweepers"
+      },
+      "price": "On Steam",
+      "features": [
+        "Bought on Steam, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Moonsweepers can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/moonsweepers-icon.png",
+      "image": "img/moonsweepers.jpg",
+      "cover": "img/moonsweepers-cover.jpg",
+      "color": "#9678ff",
+      "bg": "#0a0a23",
+      "version": "—",
+      "size": 0
+    },
+    {
+      "id": "among-us",
+      "name": "Among Us",
+      "tagline": "Trust no one.",
+      "genre": "Party · Multiplayer",
+      "description": "Work together to fix the ship, while one of you is the impostor. Play with 4 to 15 players online.",
+      "external": {
+        "store": "Steam",
+        "buy": "https://store.steampowered.com/app/945360/Among_Us/"
+      },
+      "price": "On Steam",
+      "features": [
+        "Bought on Steam, played from your DB10 library",
+        "Press \"I already own the game\" and pick its game file once",
+        "Then the green Play button starts it"
+      ],
+      "news": [
+        {
+          "date": "2026-12-04",
+          "text": "Among Us can be in your DB10 library now: point DB10 at the game on your PC and play it from here."
+        }
+      ],
+      "icon": "img/among-us-icon.png",
+      "image": "img/among-us.jpg",
+      "cover": "img/among-us-cover.jpg",
+      "color": "#e62832",
+      "bg": "#0f0a1e",
+      "version": "—",
+      "size": 0
+    }
+  ]
+}

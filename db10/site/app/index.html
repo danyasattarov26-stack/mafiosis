@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" class="web">
+<head>
+<meta charset="utf-8">
+<title>DB10</title>
+<link rel="icon" href="/img/db10-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/img/db10-icon.png" alt=""><span>DB10</span></div>
+  <nav>
+    <button data-tab="store" class="on">STORE</button>
+    <button data-tab="library">LIBRARY</button>
+    <button data-tab="rewards">REWARDS</button>
+    <button data-tab="community">COMMUNITY</button>
+    <button data-tab="profile">PROFILE</button>
+    <button data-tab="analytics" id="nav-ana" hidden>ANALYTICS</button>
+    <button data-tab="friends">FRIENDS <span class="badge" id="req-badge" hidden></span></button>
+  </nav>
+  <a class="get-app" href="/">Get the launcher</a>
+  <div class="spacer"></div>
+  <button class="pill update" id="update-pill" hidden></button>
+  <button class="pill" id="phone-btn" title="Play your PC games from your phone">📱</button>
+  <button class="pill big-btn" id="big-btn" title="Big-screen mode (TV + controller)">📺</button>
+  <button class="pill pts-pill" id="me-pts" hidden title="Your points: finish daily quests to earn more">🪙 0</button>
+  <button class="account" id="account-btn"><span class="avatar" id="me-avatar">?</span><span id="me-name">Sign in</span></button>
+</header>
+
+<main>
+  <!-- STORE -->
+  <section id="store" class="tab on">
+    <div class="store-inner" id="store-home">
+      <h2 class="shelf">FEATURED &amp; RECOMMENDED</h2>
+      <div class="hero" id="hero"></div>
+      <div class="dots" id="hero-dots"></div>
+      <div class="challenge" id="challenge" hidden></div>
+      <div class="shelfrow"><h2 class="shelf">ALL DB10 GAMES</h2><div class="filters" id="store-filters"></div><select id="store-sort" aria-label="Sort"><option value="featured">Featured</option><option value="name">Name</option><option value="newest">Newest</option><option value="size">Smallest download</option></select></div>
+      <div class="grid" id="store-grid"></div>
+      <div class="submit-cta"><div><b>Made a game?</b><span class="muted">Submit it to DB10. Once an admin approves it, everyone can play it.</span></div><button class="btn install" id="submit-go">＋ Submit your game</button></div>
+    </div>
+    <div class="store-inner" id="store-page" hidden></div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="library" class="tab">
+    <aside class="side">
+      <button class="side-home" id="lib-home">HOME</button>
+      <input id="lib-search" placeholder="Search" autocomplete="off">
+      <div class="side-title">ALL GAMES <span id="lib-count"></span></div>
+      <ul id="lib-list"></ul>
+      <button class="btn dark small" id="add-game" style="margin:8px;width:calc(100% - 16px)">＋ Add a game</button>
+    </aside>
+    <div class="game" id="game-view"></div>
+  </section>
+
+  <!-- COMMUNITY -->
+  <section id="community" class="tab"><div class="comm-inner" id="community-view"></div></section>
+
+  <!-- PROFILE -->
+  <section id="analytics" class="tab"><div class="friends-inner ana" id="analytics-view"></div></section>
+  <section id="rewards" class="tab"><div class="friends-inner" id="rewards-view"></div></section>
+  <section id="profile" class="tab"><div class="friends-inner" id="profile-view"></div></section>
+
+  <!-- FRIENDS -->
+  <section id="friends" class="tab">
+    <div class="friends-inner" id="friends-view"></div>
+  </section>
+</main>
+
+<footer class="downloads" id="downloads"><span id="dl-text">No downloads</span><button class="btn dark small" id="dl-ctl" hidden></button><div class="dl-bar"><i id="dl-fill"></i></div><span class="ver" id="ver"></span></footer>
+<div class="toast" id="toast" hidden></div>
+<script src="web-bridge.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

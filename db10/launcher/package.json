@@ -1,0 +1,66 @@
+{
+  "name": "db10-launcher",
+  "version": "1.7.0",
+  "private": true,
+  "description": "The DB10 game launcher: store, library, friends and mods.",
+  "main": "main.js",
+  "author": "DB10",
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "26.0.12",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.3"
+  },
+  "productName": "DB10 Launcher",
+  "homepage": "https://db10-games.vercel.app/",
+  "repository": "github:danyasattarov26-stack/mafiosis",
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "electron-updater": "^6.6.2",
+    "koffi": "2.11.0"
+  },
+  "build": {
+    "appId": "fun.db10.launcher",
+    "productName": "DB10 Launcher",
+    "copyright": "DB10",
+    "files": [
+      "main.js",
+      "preload.js",
+      "preload-game.js",
+      "ui/**",
+      "catalog/**",
+      "package.json",
+      "!node_modules/koffi/src/**",
+      "!node_modules/koffi/doc/**",
+      "!node_modules/koffi/vendor/**",
+      "!node_modules/koffi/build/koffi/{freebsd*,openbsd*,linux*,musl*,win32_ia32,win32_arm64,darwin_x64}/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://db10-games.vercel.app/launcher/"
+      }
+    ],
+    "mac": {
+      "target": "dir",
+      "icon": "ui/icon.png",
+      "category": "public.app-category.games",
+      "identity": null
+    },
+    "electronLanguages": [
+      "en",
+      "ru"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ]
+  }
+}

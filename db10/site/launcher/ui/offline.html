@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Offline</title>
+<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#1b2838;color:#c7d5e0;font:16px/1.5 "Segoe UI",Arial,sans-serif;text-align:center}
+.card{max-width:440px;padding:32px;border-radius:6px;background:#2a475e}h1{margin:0 0 8px;font-size:24px;color:#fff}p{color:#acb2b8}</style></head>
+<body><div class="card"><div style="font-size:44px">📡</div><h1>You're offline</h1><p id="d"></p></div>
+<script>const n = new URLSearchParams(location.search).get('name') || 'This game';
+document.getElementById('d').textContent = `${n} needs the internet to play online. Install it in the DB10 Launcher to play without internet.`;</script></body></html>

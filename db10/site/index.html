@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DB10 Games</title>
+<meta name="description" content="DB10: free games by DB10. Get the DB10 Launcher for Windows, or play in your browser.">
+<link rel="icon" type="image/png" href="favicon.png">
+<meta name="theme-color" content="#171a21">
+<style>
+:root { --top:#171a21; --bg:#1b2838; --bg2:#16202d; --ink:#c7d5e0; --ink2:#8f98a0; --blue:#66c0f4; --blue2:#1a9fff; --line:#3d4f63; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+a { color: var(--blue); text-decoration: none; } a:hover { color: #fff; }
+header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 22px; height: 60px; padding: 0 max(16px, calc(50% - 520px)); background: var(--top); }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; font-size: 21px; letter-spacing: .06em; }
+.brand img { width: 32px; height: 32px; border-radius: 6px; }
+header nav { display: flex; gap: 18px; } header nav a { color: var(--ink); font-weight: 700; letter-spacing: .05em; font-size: 14px; }
+header .grow { flex: 1; }
+.dl-small { padding: 8px 14px; border-radius: 3px; background: linear-gradient(90deg, #75b022 5%, #588a1b 95%); color: #fff !important; font-weight: 600; }
+.wrap { width: min(1040px, 100%); margin: 0 auto; padding: 0 16px; }
+.hero { position: relative; padding: 70px 0 60px; background: radial-gradient(1200px 400px at 50% 0, rgba(26,159,255,.25), transparent), linear-gradient(180deg, #171a21, var(--bg)); }
+.hero h1 { margin: 0 0 10px; color: #fff; font-size: clamp(32px, 5vw, 52px); line-height: 1.1; font-weight: 800; }
+.hero p { max-width: 640px; font-size: 18px; margin: 0 0 26px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.big { display: inline-flex; align-items: center; gap: 12px; padding: 14px 26px; border-radius: 3px; color: #fff !important; font-size: 18px; font-weight: 700; background: linear-gradient(90deg, #47bfff 5%, #1a44c2 95%); box-shadow: 0 6px 22px rgba(26,100,255,.35); }
+.big:hover { filter: brightness(1.12); }
+.big small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
+.ghost { padding: 13px 20px; border-radius: 3px; background: rgba(103,193,245,.15); color: var(--blue) !important; font-weight: 600; }
+.note { color: var(--ink2); font-size: 13px; margin-top: 12px; }
+.launcher-shot { margin-top: 40px; border-radius: 6px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.6); border: 1px solid #2a3a4d; }
+.launcher-shot img { display: block; width: 100%; }
+h2 { color: #fff; font-weight: 400; letter-spacing: .08em; font-size: 15px; margin: 50px 0 14px; text-transform: uppercase; }
+.games { display: grid; gap: 18px; }
+.game { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); background: var(--bg2); box-shadow: 0 0 10px rgba(0,0,0,.45); scroll-margin-top: 80px; }
+.game .shot { min-height: 280px; background-size: cover; background-position: center; }
+.game .info { padding: 18px 20px; display: flex; flex-direction: column; }
+.game h3 { margin: 0; color: #fff; font-size: 24px; font-weight: 400; display: flex; align-items: center; gap: 10px; }
+.game h3 img { width: 34px; height: 34px; border-radius: 6px; }
+.genre { color: var(--ink2); font-size: 13px; margin: 2px 0 8px; }
+.game ul { margin: 6px 0 10px; padding-left: 18px; font-size: 14px; }
+.game .row { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { padding: 8px 14px; border-radius: 3px; background: rgba(103,193,245,.18); color: var(--blue) !important; font-weight: 600; font-size: 14px; }
+.btn.play { background: linear-gradient(90deg, #75b022 5%, #588a1b 95%); color: #fff !important; }
+.new { font-size: 13px; color: var(--ink2); border-top: 1px solid #2a3a4d; margin-top: 10px; padding-top: 8px; }
+.new b { color: var(--blue); font-weight: 400; margin-right: 8px; }
+.platforms { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.plat { background: var(--bg2); padding: 20px; border-radius: 4px; }
+.plat h4 { margin: 0 0 8px; color: #fff; font-size: 18px; font-weight: 400; }
+.plat ol { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+.changes { background: var(--bg2); padding: 16px 20px; border-radius: 4px; }
+.changes div { padding: 6px 0; border-bottom: 1px solid #22303f; } .changes div:last-child { border: 0; }
+.changes b { color: var(--blue); font-weight: 400; margin-right: 10px; }
+footer { margin-top: 60px; padding: 26px 0 40px; background: var(--top); color: var(--ink2); font-size: 13px; }
+@media (max-width: 760px) { header nav { display: none; } .game { grid-template-columns: 1fr; } .game .shot { min-height: 0; aspect-ratio: 16/9; } .platforms { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#"><img src="img/db10-icon.png" alt=""><span>DB10</span></a>
+  <nav><a href="#games">GAMES</a><a href="/app/">DB10 ON THE WEB</a><a href="#platforms">PLAY ANYWHERE</a><a href="#news">WHAT'S NEW</a></nav>
+  <div class="grow"></div>
+  <a class="dl-small" id="dl-top" href="#">Get the launcher</a>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <h1>All DB10 games.<br>One launcher.</h1>
+    <p>Install DB10 games on your PC, play them offline, switch on mods, see what your friends are playing, and get every update automatically. Free.</p>
+    <div class="cta">
+      <a class="big" id="dl-main" href="#"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg><span>Download for Windows<small id="dl-meta">DB10 Launcher · free</small></span></a>
+      <a class="ghost" id="dl-mac" href="#mac">Download for Mac (Apple chip)</a>
+      <a class="ghost" href="#games">Play in your browser</a>
+      <a class="ghost" href="/app/">Sign in on the web: friends, chat, community and leaderboards (works on phones)</a>
+    </div>
+    <p class="note">Windows 10 and 11. Windows may say "unknown publisher" the first time: click <b>More info → Run anyway</b>. The launcher isn't signed with a paid certificate yet.</p>
+    <div class="launcher-shot"><img src="img/launcher.png" alt="The DB10 Launcher: store, library and friends" loading="lazy"></div>
+  </div>
+</section>
+
+<div class="wrap">
+  <h2 id="games">Games</h2>
+  <div class="games" id="games-list"></div>
+
+  <h2 id="platforms">Play anywhere</h2>
+  <div class="platforms">
+    <div class="plat"><h4>🖥️ Windows</h4>Get the <a href="#" class="dl-link">DB10 Launcher</a>: install games, play offline, mods, friends and play time.</div>
+    <div class="plat" id="mac"><h4>🍎 Mac (M1–M4)</h4>Download, double-click to unpack, drag <b>DB10 Launcher</b> to Applications and open it. The first time, macOS says it can't verify the developer: open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. After that it opens normally.</div>
+    <div class="plat"><h4>📱 iPhone and iPad</h4>Open a game in Safari, then:
+      <ol><li>Tap the Share button (square with an arrow)</li><li>Tap <b>Add to Home Screen</b></li></ol>It gets its own icon and opens full screen.</div>
+    <div class="plat"><h4>🤖 Android</h4>Open a game in Chrome, then:
+      <ol><li>Tap the menu (⋮)</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b></li></ol>Every game also plays right in the browser.</div>
+  </div>
+
+  <h2 id="news">What's new</h2>
+  <div class="changes" id="changes"></div>
+</div>
+
+<footer><div class="wrap">DB10 · free games by DB10 · Some games are fan-made and not affiliated with the brands they reference.</div></footer>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+Promise.all([fetch('games.json', { cache: 'no-store' }).then(r => r.json()), fetch('api/account?op=releases').then(r => r.json()).catch(() => ({}))]).then(([cat, rel]) => {
+  for (const g of cat.games) if (rel.releases && rel.releases[g.id]) Object.assign(g, { comingSoon: false, version: rel.releases[g.id].version });
+  const url = cat.launcher.windows;
+  for (const a of [document.getElementById('dl-main'), document.getElementById('dl-top'), ...document.querySelectorAll('.dl-link')]) a.href = url;
+  document.getElementById('dl-meta').textContent = `DB10 Launcher ${cat.launcher.version} · free · about 80 MB`;
+  if (cat.launcher.mac) document.getElementById('dl-mac').href = cat.launcher.mac;
+  const box = document.getElementById('games-list');
+  for (const g of cat.games) {
+    const el = document.createElement('article'); el.className = 'game'; el.id = g.id;
+    el.innerHTML = `<div class="shot" style="background-image:url('${esc(g.image)}')"></div><div class="info">
+      <h3><img src="${esc(g.icon)}" alt="">${esc(g.name)}</h3><div class="genre">${esc(g.genre)} · ${esc(g.tagline)}</div>
+      <div>${esc(g.description)}</div><ul>${g.features.slice(0, 4).map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+      <div class="row">${g.comingSoon ? `<span class="btn" style="background:#6b4b10;color:#ffd27a!important">Coming soon${g.paid ? ' · ' + esc(g.price) : ''}</span>` : g.paid ? `<a class="btn play" href="${esc(url)}">Buy in the launcher · ${esc(g.price)}</a>` : `<a class="btn play" href="/${esc(g.id)}">▶ Play in browser</a><a class="btn" href="${esc(url)}">Get it in the launcher</a>`}</div>
+      ${g.news && g.news[0] ? `<div class="new"><b>${esc(g.news[0].date)}</b>${esc(g.news[0].text)}</div>` : ''}</div>`;
+    box.append(el);
+  }
+  const all = [...cat.games.flatMap(g => (g.news || []).map(n => ({ ...n, game: g.name }))), ...cat.launcher.notes.map(t => ({ date: cat.updated, game: 'DB10 Launcher', text: t }))].sort((a, b) => b.date.localeCompare(a.date));
+  document.getElementById('changes').innerHTML = all.map(n => `<div><b>${esc(n.date)}</b><span style="color:#fff">${esc(n.game)}</span> · ${esc(n.text)}</div>`).join('');
+});
+</script>
+</body>
+</html>
