@@ -174,6 +174,9 @@ export const MODELS: Record<string, ModelInfo> = {
   trex: { idle: 'Idle', walk: 'Walk', run: 'Run' },
 };
 
+/** the only lines recorded by a person; every other line is read by the iPad's own Russian voice */
+export const RECORDED = ['hello', 'pick', 'vine-fly', 'vine-plant', 'vine-omni', 'yum', 'almost', 'grow', 'change', 'wow', 'top', 'all', 'roar', 'big', 'hungry', 'secret', 'book', 'friend', 'bye'];
+
 /** every voice line the game can say, by key (the key is also the recording's file name) */
 export function voiceLines(): Record<string, string> {
   const l: Record<string, string> = {
@@ -186,6 +189,13 @@ export function voiceLines(): Record<string, string> {
     top: 'Ура! Ты стал самым большим! Молодец!',
     all: 'Ура-а! Ты прошёл все три ветки! Ты самый лучший динозавр!',
     roar: 'Р-р-р!',
+    change: 'Ого! Ты превращаешься!',
+    big: 'Ой, он больше тебя! Беги!',
+    hungry: 'Найди вкусную еду!',
+    secret: 'Это секрет! Кто же это?',
+    book: 'Это твоя книга динозавров!',
+    friend: 'К тебе пришли играть!',
+    bye: 'Пока! Возвращайся скорее!',
   };
   for (const v of VINE_ORDER) l['vine-' + v] = VINE_INFO[v].say;
   for (const a of ALL) {
