@@ -25,7 +25,7 @@ async function start() {
   p = better(p, cloud);
   // test hooks: ?step=N jumps ahead (for trying things out)
   const jump = Number(q.get('step'));
-  if (jump > 0) { p = P.fresh(); const v = q.get('vine'); if (v === 'fly' || v === 'plant' || v === 'omni') { P.pick(p, v); } for (let i = 0; i < jump; i++) { while (P.eat(p, 99) === 'bite'); if (P.mustPick(p)) break; } }
+  if (jump > 0) { p = P.fresh(); const v = q.get('vine'); if (v === 'fly' || v === 'plant' || v === 'omni' || v === 'sea') { P.pick(p, v); } for (let i = 0; i < jump; i++) { while (P.eat(p, 99) === 'bite'); if (P.mustPick(p)) break; } }
   // ?as=trex jumps straight to an animal; ?level=hard sets how hard
   const as = q.get('as');
   if (as && BY_KEY[as]) { p = P.fresh(); const v = vineOf(as); if (v) P.pick(p, v); p.seen.push(as); P.become(p, as); p.grow = Math.min(2, Number(q.get('grow') ?? 1)); p.top = false; }

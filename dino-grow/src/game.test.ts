@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import * as P from './game/progress';
 import { ALL, VINES, VINE_ORDER, MODELS, voiceLines, chain, BY_KEY, WILD_ONLY, OLD_VINES, RETIRED } from './data/tree';
 
-const SOUNDS = new Set(['bug', 'flutter', 'parrot', 'owl', 'ptero', 'snail', 'turtle', 'herb', 'giant', 'frog', 'small', 'croc', 'raptor', 'rex']);
+const SOUNDS = new Set(['bug', 'flutter', 'parrot', 'owl', 'ptero', 'snail', 'turtle', 'herb', 'giant', 'frog', 'small', 'croc', 'raptor', 'rex', 'bubble', 'sea']);
 
 describe('the tree', () => {
   it('has two bugs and three long vines, each animal bigger than the last', () => {
@@ -115,5 +115,34 @@ describe('saves', () => {
     p.level = 'normal'; expect(P.hurt(p, 3)).toBe('ouch'); expect(p.grow).toBe(1); expect(p.food).toBe(0);
     p.level = 'hard'; p.food = 1; expect(P.hurt(p, 3)).toBe('shrink'); expect(p.grow).toBe(0);
     expect(P.hurt(p, 99)).toBe('ouch'); expect(p.grow).toBe(0); expect(P.current(p).key).toBe('frog');
+  });
+});
+
+describe('the island', async () => {
+  const W = await import('./game/world');
+  const C = await import('./game/caves');
+  it('starts him on dry land, with the caves on dry, level ground', () => {
+    expect(W.passable(W.SPAWN.x, W.SPAWN.y, 'land', 0.02)).toBe(true);
+    for (const c of C.CAVES) {
+      expect(c.floor, `${c.x},${c.z}`).toBeGreaterThan(1);
+      expect(W.height(c.x, c.z)).toBeCloseTo(c.floor, 1);
+      // a small animal walks right through; something far too big can't get in; the rock beside the tunnel is solid
+      expect(W.passable(c.x, c.z, 'land', Math.min(0.5, c.w))).toBe(true);
+      expect(W.passable(c.x, c.z, 'land', c.H * 3)).toBe(false);
+      const [x, z] = [c.x - (c.w + c.thick * 0.5) * c.s, c.z + (c.w + c.thick * 0.5) * c.c];
+      expect(W.passable(x, z, 'land', 0.1)).toBe(false);
+    }
+  });
+  it('has water for every sea animal: the pond and river for little ones, the open sea for giants', () => {
+    expect(W.passable(W.POND.x, W.POND.y, 'sea', 0.25)).toBe(true);
+    expect(W.passable(W.LAGOON.x, W.LAGOON.y, 'sea', 17)).toBe(true);
+    for (const a of VINES.sea) if (a.aquatic) {
+      let found = false;
+      for (let k = 0; k < 64 && !found; k++) { const t = k / 64 * Math.PI * 2; found = W.passable(Math.cos(t) * 700, Math.sin(t) * 700, 'sea', a.len); }
+      expect(found, a.key).toBe(true);
+    }
+    // no one walks on the sea, and sea animals don't come out on land
+    expect(W.passable(700, 0, 'land', 1)).toBe(false);
+    expect(W.passable(W.SPAWN.x, W.SPAWN.y, 'sea', 0.25)).toBe(false);
   });
 });

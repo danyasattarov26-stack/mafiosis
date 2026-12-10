@@ -1,6 +1,7 @@
 /*
-  The island: hills, a jungle in the west, a meadow in the middle, a pond, a sandy beach all round,
-  and a friendly smoking volcano in the north. The sea stops anyone from wandering off.
+  The island: hills, a jungle in the west, a forest of giant monkey-puzzle trees in the north-west,
+  a meadow in the middle, a pond, a river from the volcano down to a big lagoon, a rocky ridge in the east,
+  caves to explore, a sandy beach all round, the deep sea beyond, and a friendly smoking volcano in the north.
   Plants and rocks come in every size, so an ant walks through a grass jungle
   and a giant steps over the ferns.
 */
@@ -8,29 +9,88 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NATURE, type NatureKind } from './nature';
 import { Grass } from './grass';
+import { CAVES, Caves, caveFlat, caveBlocks, nearCave, roofAt } from './caves';
 
-export const R = 360;                       // island radius
-export const VOLCANO = new THREE.Vector2(0, -175);
-export const POND = new THREE.Vector2(95, 55);
-export const SPAWN = new THREE.Vector2(30, 120);
+export const R = 560;                       // island radius
+export const VOLCANO = new THREE.Vector2(0, -270);
+export const POND = new THREE.Vector2(150, 85);
+export const LAGOON = new THREE.Vector2(365, 325);
+/** two little islands out at sea */
+export const ISLETS = [new THREE.Vector2(-470, -420), new THREE.Vector2(130, 640)];
+export const SPAWN = new THREE.Vector2(45, 185);
+/** the forest of giant monkey-puzzle trees */
+export const FOREST = new THREE.Vector2(-300, -230);
+/** the river: from the volcano's foot, through the pond, down to the lagoon; it's shallow at two fords */
+const RIVER = [[70, -150], [110, -40], [150, 85], [230, 170], [365, 325]].map(([x, z]) => new THREE.Vector2(x, z));
+const FORDS = [[92, -95], [190, 128]];
+/** the rocky ridge along the east coast */
+const RIDGE = [new THREE.Vector2(360, -280), new THREE.Vector2(450, -40)];
 /** open glades in the jungle (no trees), where big animals like to stand */
-export const GLADES = [{ x: -140, z: 40, r: 45 }, { x: -200, z: 160, r: 35 }, { x: -110, z: -60, r: 30 }, { x: 60, z: 20, r: 30 }];
+export const GLADES = [{ x: -218, z: 62, r: 70 }, { x: -311, z: 249, r: 54 }, { x: -171, z: -93, r: 47 }, { x: 93, z: 31, r: 47 }];
 const inGlade = (x: number, z: number) => GLADES.some(g => Math.hypot(x - g.x, z - g.z) < g.r);
 
 // ---------- shape of the land ----------
 const ss = THREE.MathUtils.smoothstep;
+/** distance to a segment, and how far along it */
+function seg(x: number, z: number, a: THREE.Vector2, b: THREE.Vector2): [number, number] {
+  const ex = b.x - a.x, ez = b.y - a.y, L2 = ex * ex + ez * ez, t = THREE.MathUtils.clamp(((x - a.x) * ex + (z - a.y) * ez) / L2, 0, 1);
+  return [Math.hypot(x - a.x - ex * t, z - a.y - ez * t), t * Math.sqrt(L2)];
+}
+/** distance to the river, and how far down it */
+function river(x: number, z: number): [number, number] {
+  let best = Infinity, along = 0, run = 0;
+  for (let i = 0; i < RIVER.length - 1; i++) {
+    const [q, t] = seg(x, z, RIVER[i], RIVER[i + 1]);
+    if (q < best) { best = q; along = run + t; }
+    run += RIVER[i].distanceTo(RIVER[i + 1]);
+  }
+  return [best, along];
+}
+/** 0..1: the east ridge */
+export function ridge(x: number, z: number) { const [q] = seg(x, z, RIDGE[0], RIDGE[1]); return Math.exp(-((q / 52) ** 2)); }
+/** 0..1: the monkey-puzzle forest */
+export const forest = (x: number, z: number) => 1 - ss(Math.hypot(x - FOREST.x, z - FOREST.y), 70, 175);
+/** 0..1: close to the pond, the river or the lagoon (for horsetails and reeds) */
+export function nearWater(x: number, z: number) {
+  const [q] = river(x, z);
+  return Math.max(1 - ss(q, 10, 45), 1 - ss(Math.hypot(x - POND.x, z - POND.y), 50, 120), 1 - ss(Math.hypot(x - LAGOON.x, z - LAGOON.y), 95, 170));
+}
+/** the land before the caves level their floors */
+function landHeight(x: number, z: number): number {
+  // the coast wobbles in and out (bays and headlands); past the beach the sea floor drops away fast
+  const a = Math.atan2(z, x), d = Math.hypot(x, z) * (1 - 0.07 * Math.sin(3 * a + 1) - 0.045 * Math.sin(5 * a + 2.3) - 0.025 * Math.sin(11 * a + 0.5));
+  const inland = 1 - ss(d, R * 0.75, R * 0.95);
+  let h = 8 * (1 - ss(d, R * 0.72, R * 0.97)) - 6 * ss(d, R * 0.9, R * 1.05) - 18 * ss(d, R * 1.0, R * 1.3) + 0.6;
+  for (const p of ISLETS) { const di = Math.hypot(x - p.x, z - p.y); if (di < 120) h += 26 * Math.exp(-((di / 48) ** 2)); }
+  h += (2.6 * Math.sin(x * 0.013 + 1.3) * Math.cos(z * 0.011 - 0.4) + 1.4 * Math.sin((x + z) * 0.027) + 0.6 * Math.cos(x * 0.06 - z * 0.045) + 2.5 * Math.sin(x * 0.0061 + 0.7) * Math.cos(z * 0.0053 - 1.1)) * inland;
+  // the east ridge: rocky hills by the sea
+  const rg = ridge(x, z);
+  if (rg > 0.001) h += rg * (34 + 8 * Math.sin(x * 0.045) * Math.cos(z * 0.05) + 4 * Math.sin(x * 0.13 + z * 0.11)) * (1 - ss(d, R * 0.9, R * 1.04));
+  // the volcano, with a crater on top
+  const dv = Math.hypot(x - VOLCANO.x, z - VOLCANO.y);
+  h += 70 * Math.pow(Math.max(0, 1 - dv / 163), 1.7) - 22 * Math.pow(Math.max(0, 1 - dv / 25), 1.5);
+  // water: the pond (a bowl about 3 m deep), the lagoon (12 m deep, open to the sea), and the river
+  const dp = Math.hypot(x - POND.x, z - POND.y);
+  let k = 1 - ss(dp, 25, 96);
+  if (k > 0) h = h * (1 - k) + Math.min(h, -3.2 + (dp / 1.556) ** 2 * 0.004) * k;
+  const dl = Math.hypot(x - LAGOON.x, z - LAGOON.y);
+  k = 1 - ss(dl, 80, 150);
+  if (k > 0) h = h * (1 - k) + Math.min(h, -12 + (dl / 95) ** 2 * 12) * k;
+  const [q, along] = river(x, z);
+  if (q < 40) {
+    const hw = 9 * Math.min(1, 0.45 + along / 60);
+    let tgt = -3.2 + (q / hw) ** 2 * 3;
+    for (const [fx, fz] of FORDS) { const f = 1 - ss(Math.hypot(x - fx, z - fz), 5, 12); if (f > 0) tgt = tgt + (Math.max(tgt, -0.06) - tgt) * f; }
+    k = 1 - ss(q, hw, hw + 18);
+    h = h * (1 - k) + Math.min(h, tgt) * k;
+  }
+  return h;
+}
+for (const c of CAVES) c.floor = Math.max(1.5, landHeight(c.x, c.z));
 /** height of the ground (the sea is at 0) */
 export function height(x: number, z: number): number {
-  const d = Math.hypot(x, z);
-  let h = 7 * (1 - ss(d, R * 0.72, R * 0.97)) - 5 * ss(d, R * 0.9, R * 1.15) + 0.6;
-  h += (2.6 * Math.sin(x * 0.013 + 1.3) * Math.cos(z * 0.011 - 0.4) + 1.4 * Math.sin((x + z) * 0.027) + 0.6 * Math.cos(x * 0.06 - z * 0.045)) * (1 - ss(d, R * 0.75, R * 0.95));
-  const dv = Math.hypot(x - VOLCANO.x, z - VOLCANO.y);
-  h += 52 * Math.pow(Math.max(0, 1 - dv / 105), 1.7) - 14 * Math.pow(Math.max(0, 1 - dv / 16), 1.5);
-  const dp = Math.hypot(x - POND.x, z - POND.y);
-  // the pond: a real bowl of water (about 3 m deep in the middle, 30 m across) with gently sloping banks
-  const k = 1 - ss(dp, 16, 62);
-  h = h * (1 - k) + (-3.2 + dp * dp * 0.004) * k;
-  return h;
+  const h = landHeight(x, z), [k, floor] = caveFlat(x, z);
+  return k > 0 ? h + (floor - h) * k : h;
 }
 /** how jungly a place is (0 meadow → 1 deep jungle) */
 export function jungle(x: number, z: number): number {
@@ -43,6 +103,22 @@ export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
 }
 /** on dry land (with a margin) */
 export const isLand = (x: number, z: number, margin = 0.3) => height(x, z) > margin;
+/** how something gets about: walking, swimming near the shore, living in the sea, or flying */
+export type Mode = 'land' | 'swim' | 'sea' | 'air';
+/** how deep the water must be for a sea animal this size */
+export const seaDepth = (size: number) => Math.max(0.06, Math.min(size * 0.22, 7));
+/** can a body this size be here? (big land animals wade into shallow water; caves have solid walls) */
+export function passable(x: number, z: number, mode: Mode, size: number): boolean {
+  const d = Math.hypot(x, z);
+  if (mode === 'air') return d < R * 1.3;
+  const h = height(x, z);
+  if (mode === 'sea') return d < R * 1.38 && h < -seaDepth(size);
+  if (caveBlocks(x, z, size)) return false;
+  if (mode === 'swim') return d < R * 1.3 && h > -14;
+  return d < R * 1.25 && h > -Math.max(0.12, size * 0.3);
+}
+/** the highest thing underfoot: the ground, or a cave's rocky top */
+export const topAt = (x: number, z: number) => Math.max(height(x, z), roofAt(x, z));
 
 // ---------- a seeded random ----------
 export function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -140,18 +216,21 @@ export class World {
   grass: Grass;
   farGrass: Grass;
   private lava: THREE.Mesh;
+  caves: Caves;
+  private waterT = { value: 0 };
   private t = 0;
   /** shared clock for the plants swaying in the wind */
   private sway = { value: 0 };
 
   constructor(quality: 'low' | 'medium' | 'high' = 'high', keepOut: { x: number; z: number; r: number }[] = []) {
     // ground
-    const seg = quality === 'low' ? 160 : 240;
-    const geo = new THREE.PlaneGeometry(R * 2.4, R * 2.4, seg, seg); geo.rotateX(-Math.PI / 2);
+    const seg = quality === 'low' ? 220 : quality === 'medium' ? 300 : 340;
+    const E = R * 2.9, N = seg + 1;
+    const geo = new THREE.PlaneGeometry(E, E, seg, seg); geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute, cols = new Float32Array(pos.count * 3), c = new THREE.Color();
-    const sand = new THREE.Color('#f0d99a'), grassC = new THREE.Color('#7fc94f'), lushC = new THREE.Color('#62b041'), sunC = new THREE.Color('#a3d25c'), jungleC = new THREE.Color('#3f9a3e'), rockC = new THREE.Color('#8a7464'), ash = new THREE.Color('#5e524c'), mud = new THREE.Color('#9c8a5a'), lavaC = new THREE.Color('#ff6a1a');
+    const sand = new THREE.Color('#f0d99a'), grassC = new THREE.Color('#7fc94f'), lushC = new THREE.Color('#62b041'), sunC = new THREE.Color('#a3d25c'), jungleC = new THREE.Color('#3f9a3e'), rockC = new THREE.Color('#8a7464'), ash = new THREE.Color('#5e524c'), mud = new THREE.Color('#9c8a5a'), lavaC = new THREE.Color('#ff6a1a'), seabed = new THREE.Color('#3d7d8a'), caveC = new THREE.Color('#7a6e66'), forestC = new THREE.Color('#4a7a36');
     // a little map of the island for the grass: height, how grassy, how jungly
-    const E = R * 2.4, N = seg + 1, map = new Uint16Array(N * N * 4);
+    const map = new Uint16Array(N * N * 4);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), h = height(x, z);
       pos.setY(i, h);
@@ -159,17 +238,20 @@ export class World {
       // meadow in patches: lush dark green, fresh green and sunny yellow-green, so far-off ground reads as grass too
       const pn = Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.05 - x * 0.012) + Math.sin((x - z) * 0.11) * 0.35 + Math.sin(x * 0.31 + z * 0.27) * 0.15;
       c.copy(grassC).lerp(pn > 0 ? lushC : sunC, Math.min(1, Math.abs(pn) * 0.9));
-      c.lerp(jungleC, jungle(x, z));
-      c.lerp(rockC, ss(h, 9, 18) * (1 - ss(dv, 60, 120))); c.lerp(ash, 1 - ss(dv, 18, 40));
-      c.lerp(mud, (1 - ss(dp, 36, 46)) * ss(dp, 20, 30));
+      c.lerp(jungleC, jungle(x, z)); c.lerp(forestC, forest(x, z) * 0.6);
+      const rg = ridge(x, z), [ck] = caveFlat(x, z);
+      c.lerp(rockC, ss(h, 12, 24) * (1 - ss(dv, 93, 187))); c.lerp(rockC, ss(h, 10, 22) * rg); c.lerp(ash, 1 - ss(dv, 28, 62));
+      c.lerp(mud, (1 - ss(dp, 56, 72)) * ss(dp, 31, 47));
+      c.lerp(caveC, ck * 0.85);
       c.lerp(sand, 1 - ss(h, 0.9, 2.2));
+      c.lerp(seabed, ss(-h, 0.4, 9));
       // lava streaks running down the volcano
       const va = Math.atan2(z - VOLCANO.y, x - VOLCANO.x), streak = Math.pow(Math.max(0, Math.sin(va * 7 + Math.sin(dv * 0.08) * 0.6)), 24);
-      c.lerp(lavaC, streak * (1 - ss(dv, 20, 75)) * ss(dv, 12, 18));
+      c.lerp(lavaC, streak * (1 - ss(dv, 31, 117)) * ss(dv, 19, 28));
       const k = 0.93 + Math.sin(x * 1.7 + z * 2.3) * 0.04; cols.set([c.r * k, c.g * k, c.b * k], i * 3);
       const gi = Math.round((x / E + 0.5) * seg), gj = Math.round((z / E + 0.5) * seg);
       if (gi >= 0 && gi < N && gj >= 0 && gj < N) {
-        const dens = ss(h, 1.0, 1.9) * ss(dv, 42, 75) * (1 - 0.7 * (1 - ss(dp, 38, 50))) * (1 - 0.35 * jungle(x, z)) * (1 - ss(h, 13, 20) * (1 - ss(dv, 60, 120)));
+        const dens = ss(h, 1.0, 1.9) * ss(dv, 65, 117) * (1 - 0.7 * (1 - ss(dp, 59, 78))) * (1 - 0.35 * jungle(x, z)) * (1 - ss(h, 12, 24) * (1 - ss(dv, 93, 187))) * (1 - ss(h, 12, 22) * rg) * (1 - ck);
         map.set([THREE.DataUtils.toHalfFloat(h), THREE.DataUtils.toHalfFloat(dens), THREE.DataUtils.toHalfFloat(jungle(x, z)), 0], (gj * N + gi) * 4);
       }
     }
@@ -177,21 +259,36 @@ export class World {
     const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
     ground.receiveShadow = true; ground.name = 'ground'; this.group.add(ground);
 
-    // sea and pond (one water sheet)
-    // shallow water is clear turquoise, deep water is blue
-    const wg = new THREE.PlaneGeometry(E, E, 120, 120).rotateX(-Math.PI / 2);
-    const wp = wg.getAttribute('position'), wc = new Float32Array(wp.count * 4), shallow = new THREE.Color('#6fe6e0'), deep = new THREE.Color('#1f86cc');
-    for (let i = 0; i < wp.count; i++) {
-      const depth = -height(wp.getX(i), wp.getZ(i)), f = ss(depth, 0, 7);
-      c.copy(shallow).lerp(deep, f); wc.set([c.r, c.g, c.b, depth < -0.6 ? 0 : 0.45 + 0.45 * f], i * 4);
-    }
-    wg.setAttribute('color', new THREE.BufferAttribute(wc, 4));
-    this.water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.12, metalness: 0.1, depthWrite: false }));
-    this.water.position.y = 0; this.water.renderOrder = 1; this.group.add(this.water);
-    const ocean = new THREE.Mesh(new THREE.RingGeometry(E * 0.45, 4000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1f86cc', roughness: 0.15, metalness: 0.1 }));
+    // a little map of the island (height, how grassy, how jungly): the grass and the water read it
+    const mapTex = new THREE.DataTexture(map, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+    mapTex.magFilter = THREE.LinearFilter; mapTex.minFilter = THREE.LinearFilter; mapTex.needsUpdate = true;
+
+    // the water: one sheet over everything. Its colour comes from how deep it is underneath:
+    // clear turquoise in the shallows, blue further out, dark blue over the deep sea, with foam at the shore
+    const wmat = new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.12, metalness: 0.1, depthWrite: false });
+    const wu = { uMap: { value: mapTex }, uE: { value: E }, uSeg: { value: seg }, uT: this.waterT,
+      uShallow: { value: new THREE.Color('#4fd2e8') }, uDeep: { value: new THREE.Color('#1878cc') }, uAbyss: { value: new THREE.Color('#0d4f8c') } };
+    wmat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, wu);
+      sh.vertexShader = 'varying vec2 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = 'varying vec2 vW;\nuniform sampler2D uMap; uniform float uE; uniform float uSeg; uniform float uT; uniform vec3 uShallow; uniform vec3 uDeep; uniform vec3 uAbyss;\n' +
+        sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 wuv = (vW / uE + 0.5) * (uSeg / (uSeg + 1.0)) + 0.5 / (uSeg + 1.0);
+        float dep = (abs(vW.x) < uE * 0.5 && abs(vW.y) < uE * 0.5) ? -texture2D(uMap, wuv).r : 30.0;
+        vec3 wc = mix(mix(uShallow, uDeep, smoothstep(0.0, 7.0, dep)), uAbyss, smoothstep(7.0, 22.0, dep));
+        wc *= 0.94 + 0.06 * sin(vW.x * 0.31 + uT * 1.1) * sin(vW.y * 0.27 - uT * 1.4);
+        float foam = (1.0 - smoothstep(0.05, 0.6, dep)) * (0.55 + 0.3 * sin(uT * 2.0 + vW.x * 0.5 + vW.y * 0.4));
+        diffuseColor.rgb = mix(wc, vec3(1.0), foam);
+        diffuseColor.a = mix(0.4, 0.62, smoothstep(0.0, 9.0, dep)) + foam * 0.3;`);
+    };
+    this.water = new THREE.Mesh(new THREE.PlaneGeometry(E, E, 8, 8).rotateX(-Math.PI / 2), wmat);
+    this.water.renderOrder = 1; this.group.add(this.water);
+    const ocean = new THREE.Mesh(new THREE.RingGeometry(E * 0.45, 5000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0d4f8c', roughness: 0.15, metalness: 0.1 }));
     ocean.position.y = -0.03; this.group.add(ocean);
-    const foam = new THREE.Mesh(new THREE.RingGeometry(R * 0.93, R * 0.99, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25 }));
-    foam.position.y = 0.05; this.group.add(foam);
+
+    // the caves
+    this.caves = new Caves({ mushroom: SHAPES.mushroom(), dot: softDot(), shadows: quality !== 'low' });
+    this.group.add(this.caves.group);
 
     // plants and rocks: Polyfork's prehistoric plants where they loaded, simple shapes otherwise
     const r = rng(42);
@@ -210,11 +307,12 @@ export class World {
     const scatter = (kind: string, geo: THREE.BufferGeometry, n: number, size: [number, number], where: (x: number, z: number, h: number) => number, o: { bend?: number; tree?: boolean; block?: boolean; colorize?: (m: THREE.InstancedMesh, i: number) => void; minH?: number; near?: number } = {}) => {
       const spots: Scatter['spots'] = [];
       for (let tries = 0; spots.length < n && tries < n * 30; tries++) {
-        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R, x = Math.cos(a) * d, z = Math.sin(a) * d, h = height(x, z);
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R * 1.25, x = Math.cos(a) * d, z = Math.sin(a) * d, h = height(x, z);
         if (h < (o.minH ?? 0.8) || r() > where(x, z, h)) continue;
         if (Math.hypot(x - SPAWN.x, z - SPAWN.y) < 6 && size[0] > 2) continue;
         if (size[0] > 4 && inGlade(x, z)) continue;
         if (size[1] > 1.5 && keepOut.some(k => Math.hypot(x - k.x, z - k.z) < k.r)) continue;
+        if (nearCave(x, z, 2 + size[1] * 0.3)) continue;
         spots.push({ x, z, s: size[0] + (size[1] - size[0]) * Math.pow(r(), 1.5), ry: r() * Math.PI * 2, tilt: (r() - 0.5) * 0.15 });
       }
       const mesh = new THREE.InstancedMesh(geo, mat(o.bend ?? 0), spots.length);
@@ -230,27 +328,29 @@ export class World {
     };
     const nat = (k: NatureKind, fallback: keyof typeof SHAPES) => NATURE[k] ?? SHAPES[fallback]();
     const tint = (cols: string[]) => (m: THREE.InstancedMesh, i: number) => m.setColorAt(i, new THREE.Color(cols[i % cols.length]));
-    const notVolcano = (x: number, z: number) => ss(Math.hypot(x - VOLCANO.x, z - VOLCANO.y), 60, 95);
-    const dry = (x: number, z: number) => ss(Math.hypot(x - POND.x, z - POND.y), 34, 44);
+    const notVolcano = (x: number, z: number) => ss(Math.hypot(x - VOLCANO.x, z - VOLCANO.y), 93, 148);
+    const dry = (x: number, z: number) => 1 - 0.85 * ss(nearWater(x, z), 0.75, 1);
+    const rocky = (x: number, z: number) => 1 - ridge(x, z) * 0.8;
     const beach = (h: number) => 1 - ss(h, 1.6, 2.8);
     const mul = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
-    scatter('palm', nat('chileanPalm', 'palm'), 380 * mul, [8, 15], (x, z, h) => (0.12 + jungle(x, z) * 0.8) * notVolcano(x, z) * dry(x, z) * (h < 2.2 ? 1.4 : 1), { bend: 0.025, tree: true, near: 420 });
-    scatter('treefern', nat('treeFern', 'broadleaf'), 320 * mul, [4.5, 9], (x, z) => (0.05 + jungle(x, z) * 0.9) * notVolcano(x, z) * dry(x, z), { bend: 0.03, tree: true, near: 380 });
-    scatter('beachpalm', nat('palmTree', 'palm'), 160 * mul, [4.5, 8], (_x, _z, h) => beach(h) * 0.9 + 0.03, { bend: 0.035, tree: true, minH: 0.7, near: 380 });
-    scatter('cycad', nat('cycad', 'fern'), 420 * mul, [1.4, 3.6], (x, z) => (0.2 + jungle(x, z) * 0.6) * notVolcano(x, z), { bend: 0.04, near: 160 });
-    scatter('fern', nat('fernClump', 'fern'), 1300 * mul, [0.45, 1.5], (x, z) => (0.15 + jungle(x, z)) * notVolcano(x, z), { bend: 0.08, near: 90 });
-    scatter('bush', nat('tropicalFernBush', 'bush'), 600 * mul, [0.7, 2.2], (x, z) => (0.35 + jungle(x, z) * 0.45) * notVolcano(x, z), { bend: 0.06, near: 100 });
-    scatter('flower', SHAPES.flower(), 2600 * mul, [0.35, 1.4], (x, z) => (1 - jungle(x, z) * 0.7) * notVolcano(x, z), { bend: 0.1, colorize: tint(['#ffffff', '#ff8fb5', '#ffd84a', '#9fd0ff', '#ff7a4a', '#c99bff']), near: 70 });
-    scatter('rock', nat('basaltBoulder', 'rock'), 360 * mul, [0.5, 6.5], (x, z) => 0.4 + (1 - notVolcano(x, z)) * 1.5, { near: 220, block: true });
-    scatter('mossrock', nat('fernCoveredBoulder', 'rock'), 160 * mul, [0.8, 3.5], (x, z) => (0.2 + jungle(x, z) * 0.8) * notVolcano(x, z), { near: 140 });
-    scatter('beachgrass', nat('beachGrassTuft', 'grass'), 1100 * mul, [0.3, 0.9], (_x, _z, h) => beach(h), { bend: 0.15, minH: 0.6, near: 70 });
-    scatter('mushroom', SHAPES.mushroom(), 700 * mul, [0.25, 1.1], (x, z) => 0.15 + jungle(x, z), { near: 60 });
-    scatter('log', SHAPES.log(), 90 * mul, [0.6, 1.4], (x, z) => 0.2 + jungle(x, z), { near: 120 });
-    scatter('nest', nat('dinosaurNest', 'rock'), 14, [0.45, 0.7], (x, z) => (inGlade(x, z) ? 1 : 0.02) * notVolcano(x, z), { near: 200 });
+    scatter('araucaria', nat('araucaria', 'palm'), 300 * mul, [16, 30], (x, z) => (0.02 + forest(x, z) * 1.2 + jungle(x, z) * 0.05) * notVolcano(x, z) * dry(x, z), { bend: 0.008, tree: true, near: 700 });
+    scatter('palm', nat('chileanPalm', 'palm'), 1000 * mul, [8, 15], (x, z, h) => (0.2 + jungle(x, z) * 0.75) * (1 - forest(x, z) * 0.7) * notVolcano(x, z) * dry(x, z) * rocky(x, z) * (h < 2.2 ? 1.4 : 1), { bend: 0.025, tree: true, near: 420 });
+    scatter('ginkgo', nat('ginkgo', 'broadleaf'), 320 * mul, [7, 13], (x, z) => (0.12 + (1 - jungle(x, z)) * 0.5 + forest(x, z) * 0.3) * notVolcano(x, z) * dry(x, z) * rocky(x, z), { bend: 0.02, tree: true, near: 420 });
+    scatter('treefern', nat('treeFern', 'broadleaf'), 850 * mul, [4.5, 9], (x, z) => (0.05 + jungle(x, z) * 0.9 + forest(x, z) * 0.4) * notVolcano(x, z) * dry(x, z), { bend: 0.03, tree: true, near: 380 });
+    scatter('beachpalm', nat('palmTree', 'palm'), 260 * mul, [4.5, 8], (_x, _z, h) => beach(h) * 0.9 + 0.03, { bend: 0.035, tree: true, minH: 0.7, near: 380 });
+    scatter('horsetail', nat('horsetail', 'grass'), 700 * mul, [2, 5], (x, z) => 0.02 + nearWater(x, z) * 1.3, { bend: 0.05, near: 160, minH: 0.5 });
+    scatter('cycad', nat('cycad', 'fern'), 950 * mul, [1.4, 3.6], (x, z) => (0.2 + jungle(x, z) * 0.6 + forest(x, z) * 0.3) * notVolcano(x, z), { bend: 0.04, near: 160 });
+    scatter('fern', nat('fernClump', 'fern'), 2900 * mul, [0.45, 1.5], (x, z) => (0.15 + jungle(x, z) + forest(x, z) * 0.6) * notVolcano(x, z), { bend: 0.08, near: 90 });
+    scatter('bush', nat('tropicalFernBush', 'bush'), 1350 * mul, [0.7, 2.2], (x, z) => (0.35 + jungle(x, z) * 0.45) * notVolcano(x, z), { bend: 0.06, near: 100 });
+    scatter('flower', SHAPES.flower(), 5500 * mul, [0.35, 1.4], (x, z) => (1 - jungle(x, z) * 0.7) * (1 - forest(x, z) * 0.6) * notVolcano(x, z) * rocky(x, z), { bend: 0.1, colorize: tint(['#ffffff', '#ff8fb5', '#ffd84a', '#9fd0ff', '#ff7a4a', '#c99bff']), near: 70 });
+    scatter('rock', nat('basaltBoulder', 'rock'), 800 * mul, [0.5, 6.5], (x, z) => 0.4 + (1 - notVolcano(x, z)) * 1.5 + ridge(x, z) * 2, { near: 220, block: true });
+    scatter('mossrock', nat('fernCoveredBoulder', 'rock'), 380 * mul, [0.8, 3.5], (x, z) => (0.2 + jungle(x, z) * 0.8 + forest(x, z) * 0.5) * notVolcano(x, z), { near: 140 });
+    scatter('beachgrass', nat('beachGrassTuft', 'grass'), 1800 * mul, [0.3, 0.9], (_x, _z, h) => beach(h), { bend: 0.15, minH: 0.6, near: 70 });
+    scatter('mushroom', SHAPES.mushroom(), 1500 * mul, [0.25, 1.1], (x, z) => 0.15 + jungle(x, z) + forest(x, z) * 0.5, { near: 60 });
+    scatter('log', SHAPES.log(), 200 * mul, [0.6, 1.4], (x, z) => 0.2 + jungle(x, z) + forest(x, z), { near: 120 });
+    scatter('nest', nat('dinosaurNest', 'rock'), 24, [0.45, 0.7], (x, z) => (inGlade(x, z) ? 1 : 0.02) * notVolcano(x, z), { near: 200 });
 
     // grass everywhere near him
-    const mapTex = new THREE.DataTexture(map, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
-    mapTex.magFilter = THREE.LinearFilter; mapTex.minFilter = THREE.LinearFilter; mapTex.needsUpdate = true;
     const blades = quality === 'low' ? 12000 : quality === 'medium' ? 24000 : 40000;
     this.grass = new Grass(blades, mapTex, E, seg);
     this.farGrass = new Grass(Math.round(blades * 0.6), mapTex, E, seg, true);
@@ -258,15 +358,15 @@ export class World {
 
     // a glowing lava lake in the crater
     const ch = height(VOLCANO.x, VOLCANO.y);
-    this.lava = new THREE.Mesh(new THREE.CircleGeometry(9.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff7a1a' }));
+    this.lava = new THREE.Mesh(new THREE.CircleGeometry(14, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff7a1a' }));
     this.lava.position.set(VOLCANO.x, ch + 3, VOLCANO.y); this.group.add(this.lava);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: '#ff9a40', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.scale.setScalar(60); glow.position.set(VOLCANO.x, ch + 12, VOLCANO.y); this.group.add(glow);
+    glow.scale.setScalar(90); glow.position.set(VOLCANO.x, ch + 16, VOLCANO.y); this.group.add(glow);
 
     // the volcano's friendly smoke
     const sn = 90, sp = new Float32Array(sn * 3);
     this.smoke = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)),
-      new THREE.PointsMaterial({ color: '#e8e4e0', size: 34, transparent: true, opacity: 0.5, depthWrite: false, map: softDot() }));
+      new THREE.PointsMaterial({ color: '#e8e4e0', size: 48, transparent: true, opacity: 0.5, depthWrite: false, map: softDot() }));
     for (let i = 0; i < sn; i++) sp.set([VOLCANO.x, height(VOLCANO.x, VOLCANO.y) + i * 2.5, VOLCANO.y], i * 3);
     this.smoke.frustumCulled = false; this.group.add(this.smoke);
   }
@@ -316,7 +416,7 @@ export class World {
   /** move the grass to the player, and animate water, wind, lava and smoke */
   update(dt: number, px: number, pz: number, size: number, py = height(px, pz)) {
     this.t += dt;
-    this.sway.value = this.t;
+    this.sway.value = this.t; this.waterT.value = this.t;
     this.grass.update(this.t, px, py, pz, size);
     this.farGrass.update(this.t, px, py, pz, size);
     // bring the plants around him into view as he moves (and as he grows)
@@ -326,7 +426,7 @@ export class World {
     const p = this.smoke.geometry.getAttribute('position') as THREE.BufferAttribute, top = height(VOLCANO.x, VOLCANO.y) - 4;
     for (let i = 0; i < p.count; i++) {
       const k = ((this.t * 0.06 + i / p.count) % 1);
-      p.setXYZ(i, VOLCANO.x + Math.sin(i * 3.1 + this.t * 0.3) * (4 + k * 30), top + k * 140, VOLCANO.y + Math.cos(i * 1.7) * (4 + k * 25) + k * 20);
+      p.setXYZ(i, VOLCANO.x + Math.sin(i * 3.1 + this.t * 0.3) * (6 + k * 45), top + k * 200, VOLCANO.y + Math.cos(i * 1.7) * (6 + k * 38) + k * 30);
     }
     p.needsUpdate = true;
   }

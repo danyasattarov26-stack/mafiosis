@@ -1,10 +1,10 @@
 /*
   The dinosaur tree: everything about every animal in one table.
-  Two bugs to start, then three vines of twelve animals each, smallest to biggest.
+  Two bugs to start, then four vines of twelve animals each, smallest to biggest.
   To add an animal, add one line to a vine (and its look, if it's a cousin of another model).
 */
 
-export type Vine = 'fly' | 'plant' | 'omni';
+export type Vine = 'fly' | 'plant' | 'omni' | 'sea';
 export type Move = 'walk' | 'fly' | 'swim' | 'crawl';
 
 /** an extra piece built onto a model to make a cousin: horns, crests, frills, spikes, sails, a crown */
@@ -55,6 +55,8 @@ export interface Animal {
   len: number;
   /** happy in water (swims at the surface) */
   swims?: boolean;
+  /** lives only in the water (never comes onto land) */
+  aquatic?: boolean;
   look?: Look;
 }
 
@@ -112,6 +114,20 @@ export const VINES: Record<Vine, Animal[]> = {
     { key: 'kingrex', model: 'trex', ru: 'Король тираннозавров', ruAs: 'Королём тираннозавров', fact: 'Ты — Король тираннозавров! Р-р-р!', move: 'walk', sound: 'rex', len: 18,
       look: { ...GOLD, parts: [crown('DEF-head', [0, 0.06, -0.03], 0.07)] } },
   ],
+  sea: [
+    { key: 'tang', model: 'tang', ru: 'Рыбка-хирург', ruAs: 'рыбкой-хирургом', fact: 'Рыбка-хирург ярко-синяя, а хвостик у неё жёлтый.', move: 'swim', sound: 'bubble', len: 0.25, swims: true, aquatic: true },
+    { key: 'crab', model: 'crab', ru: 'Краб', ruAs: 'крабом', fact: 'Краб ходит боком и машет большой клешнёй!', move: 'walk', sound: 'bubble', len: 0.35, swims: true },
+    { key: 'jellyfish', model: 'jelly', ru: 'Медуза', ruAs: 'медузой', fact: 'Медуза прозрачная, как желе! Медузы жили ещё раньше динозавров.', move: 'swim', sound: 'bubble', len: 0.6, swims: true, aquatic: true },
+    { key: 'ichthyosaurus', model: 'ichthyo', ru: 'Ихтиозавр', ruAs: 'ихтиозавром', fact: 'Ихтиозавр был похож на дельфина и плавал очень быстро!', move: 'swim', sound: 'sea', len: 2, swims: true, aquatic: true },
+    { key: 'pistosaurus', model: 'pisto', ru: 'Пистозавр', ruAs: 'пистозавром', fact: 'Пистозавр — дедушка плезиозавров. У него длинная шея!', move: 'swim', sound: 'sea', len: 3, swims: true, aquatic: true },
+    { key: 'plesiosaurus', model: 'pisto', ru: 'Плезиозавр', ruAs: 'плезиозавром', fact: 'Плезиозавр грёб четырьмя ластами, как вёслами!', move: 'swim', sound: 'sea', len: 3.6, swims: true, aquatic: true, look: tint('#5f93b5') },
+    { key: 'shark', model: 'tshark', ru: 'Тигровая акула', ruAs: 'тигровой акулой', fact: 'Акулы жили ещё раньше динозавров! У акулы много рядов зубов.', move: 'swim', sound: 'sea', len: 5, swims: true, aquatic: true },
+    { key: 'liopleurodon', model: 'pliosaur', ru: 'Лиоплевродон', ruAs: 'лиоплевродоном', fact: 'У лиоплевродона огромная голова и очень сильные зубы!', move: 'swim', sound: 'rex', len: 7, swims: true, aquatic: true, look: tint('#7a6a9a') },
+    { key: 'pliosaurus', model: 'pliosaur', ru: 'Плиозавр', ruAs: 'плиозавром', fact: 'Плиозавр — великан морей. Его голова длиннее, чем ты весь!', move: 'swim', sound: 'rex', len: 11, swims: true, aquatic: true },
+    { key: 'megalodon', model: 'megalodon', ru: 'Мегалодон', ruAs: 'мегалодоном', fact: 'Мегалодон — самая большая акула на свете. Длиной с автобус!', move: 'swim', sound: 'giant', len: 15, swims: true, aquatic: true },
+    { key: 'mosasaurus', model: 'mosa', ru: 'Мозазавр', ruAs: 'мозазавром', fact: 'Мозазавр был королём морей во времена динозавров!', move: 'swim', sound: 'giant', len: 17, swims: true, aquatic: true },
+    { key: 'seaking', model: 'mosa', ru: 'Морской король', ruAs: 'Морским королём', fact: 'Ты — Морской король! Самый большой во всём океане!', move: 'swim', sound: 'giant', len: 24, swims: true, aquatic: true, look: GOLD },
+  ],
 };
 
 /** animals that live on the island but aren't on any vine: to meet, and to eat */
@@ -128,13 +144,15 @@ export const OLD_VINES: Record<Vine, string[]> = {
   fly: ['butterfly', 'parrot', 'owl', 'archaeopteryx', 'dimorphodon', 'pterodactylus', 'rhamphorhynchus', 'pteranodon', 'tapejara', 'tupandactylus', 'quetzalcoatlus', 'skyking'],
   plant: ['snail', 'turtle', 'protoceratops', 'corythosaurus', 'kentrosaurus', 'parasaurolophus', 'stegosaurus', 'ankylosaurus', 'styracosaurus', 'triceratops', 'brachiosaurus', 'argentinosaurus'],
   omni: ['frog', 'beelzebufo', 'compsognathus', 'coelophysis', 'crocodile', 'velociraptor', 'deinonychus', 'dilophosaurus', 'utahraptor', 'allosaurus', 'trex', 'kingrex'],
+  sea: [],
 };
 
-export const VINE_ORDER: Vine[] = ['fly', 'plant', 'omni'];
+export const VINE_ORDER: Vine[] = ['fly', 'plant', 'omni', 'sea'];
 export const VINE_INFO: Record<Vine, { ru: string; say: string; color: string; icon: string }> = {
   fly: { ru: 'Летуны', say: 'Летуны! Ты будешь летать высоко-высоко!', color: '#5ab4f0', icon: '☁️' },
   plant: { ru: 'Травоядные', say: 'Травоядные! Ты будешь есть листья и ягоды!', color: '#5cc45a', icon: '🌿' },
   omni: { ru: 'Всеядные', say: 'Всеядные! Ты будешь есть всё подряд!', color: '#f39a2e', icon: '🐾' },
+  sea: { ru: 'Морские', say: 'Морские! Ты будешь плавать в море!', color: '#22b8c8', icon: '🌊' },
 };
 
 export const ALL: Animal[] = [...BUGS, ...VINE_ORDER.flatMap(v => VINES[v])];
@@ -163,14 +181,20 @@ export interface ModelInfo {
   /** a model from elsewhere: turned to face +Z, measured as it stands (or on this clip), set on the ground */
   fit?: {
     yaw: number;
+    /** tipped over in the file: turned about its side-to-side / front-to-back axis first */
+    pitch?: number; roll?: number;
     measure?: string;
     /** no walk of its own: these leg bones swing while it moves (bone name start, step phase 0..1) */
     legs?: [string, number][];
     swing?: number;
+    /** no swim of its own: the body bends side to side like a fish's tail, this much */
+    wave?: number;
   };
 }
 const Q = Math.PI / 2;
 const one = (c: string, yaw: number, measure = true): ModelInfo => ({ idle: c, walk: c, run: c, fly: c, flyFast: c, fit: { yaw, measure: measure ? c : undefined } });
+/** a swimmer with one clip for everything */
+const sw = (c: string, yaw: number, more: Partial<ModelInfo> = {}): ModelInfo => ({ idle: c, walk: c, run: c, ...more, fit: { yaw, ...more.fit } });
 const quad = (a: string, b: string, c: string, d: string): [string, number][] => [[a, 0], [b, 0.5], [c, 0.5], [d, 0]];
 export const MODELS: Record<string, ModelInfo> = {
   ant: { idle: 'Idle', walk: 'Walk', run: 'Run' },
@@ -204,10 +228,20 @@ export const MODELS: Record<string, ModelInfo> = {
   carno: { idle: 'Idle', walk: 'Walk', run: 'Walk', roar: 'Roar', bite: 'Horn Attack', fit: { yaw: 0 } },
   therizino: { idle: 'Armature|ArmatureAction.003@0', walk: 'Armature|ArmatureAction.003@0', run: 'Armature|ArmatureAction.003@0', fit: { yaw: 0, legs: [['Bone.010.L', 0], ['Bone.011.R', 0.5]] } },
   sauropelta: { idle: 'Armature|ArmatureAction@0', walk: 'Armature|ArmatureAction', run: 'Armature|ArmatureAction', fit: { yaw: 0 } },
+  // the sea
+  tang: sw('ArmatureAction', 0),
+  crab: sw('Dance', 0),
+  jelly: sw('Loop-400', 0, { fit: { yaw: 0, roll: -Q } }),
+  ichthyo: { idle: '', walk: '', run: '', fit: { yaw: 0, wave: 0.12 } },
+  pisto: sw('SwimmingBiting', 0),
+  tshark: sw('Armature|ArmatureAction.002', Math.PI),
+  pliosaur: { idle: 'Idle', walk: 'Swim_Slow', run: 'Swim_Fast', bite: 'Attack_Bite', fit: { yaw: 0 } },
+  megalodon: { idle: 'Idle', walk: 'Swim', run: 'Swim', bite: 'Bite', fit: { yaw: 0 } },
+  mosa: sw('metarigAction', Q),
 };
 
 /** the only lines recorded by a person; every other line is read by the iPad's own Russian voice */
-export const RECORDED = ['hello', 'pick', 'vine-fly', 'vine-plant', 'vine-omni', 'yum', 'almost', 'grow', 'change', 'wow', 'top', 'all', 'roar', 'big', 'hungry', 'secret', 'book', 'friend', 'bye'];
+export const RECORDED = ['hello', 'pick', 'vine-fly', 'vine-plant', 'vine-omni', 'vine-sea', 'yum', 'almost', 'grow', 'change', 'wow', 'top', 'all', 'roar', 'big', 'hungry', 'secret', 'book', 'friend', 'bye'];
 
 /** every voice line the game can say, by key (the key is also the recording's file name) */
 export function voiceLines(): Record<string, string> {
@@ -219,7 +253,7 @@ export function voiceLines(): Record<string, string> {
     grow: 'Ты вырос!',
     wow: 'Молодец!',
     top: 'Ура! Ты стал самым большим! Молодец!',
-    all: 'Ура-а! Ты прошёл все три ветки! Ты самый лучший динозавр!',
+    all: 'Ура-а! Ты прошёл все четыре ветки! Ты самый лучший динозавр!',
     roar: 'Р-р-р!',
     change: 'Ого! Ты превращаешься!',
     big: 'Ой, он больше тебя! Беги!',

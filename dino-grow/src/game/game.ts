@@ -5,7 +5,7 @@
 */
 import * as THREE from 'three';
 import { Creature, loadBase, type Motion } from '../render/creature';
-import { World, height, isLand, SPAWN, softDot } from './world';
+import { World, height, SPAWN, softDot, passable, topAt, R, type Mode } from './world';
 import { FoodField } from './food';
 import { WildLife, lerpAngle } from './wild';
 import { Fx, CONFETTI, SPARKS } from './fx';
@@ -29,6 +29,10 @@ export interface Hooks {
   hurt(shrink: boolean): void;
 }
 
+/** how far under the surface a sea animal swims (as a part of its length) */
+const SINK = 0.13;
+/** how deep the water around a big sea animal should be when he's put somewhere new */
+const seaRoom = (s: number) => Math.min(s * 0.3, 9);
 const LEAVES = ['#3f9a3e', '#78c850', '#5cbf3a', '#a2e06a', '#8a5a2b'];
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
@@ -41,6 +45,9 @@ export class Game {
   wild: WildLife;
   fx = new Fx();
   sun = new THREE.DirectionalLight('#fff4dd', 2.4);
+  hemi = new THREE.HemisphereLight('#ffffff', '#5d8a4a', 1.6);
+  /** 0 out in the sun … 1 deep in a cave */
+  private dark = 0;
 
   p: P.Progress;
   me!: Creature;
@@ -106,7 +113,7 @@ export class Game {
     this.r.shadowMap.enabled = quality !== 'low'; this.r.shadowMap.type = THREE.PCFShadowMap;
     this.scene.background = new THREE.Color('#9fd8ff');
     this.scene.fog = new THREE.Fog('#bfe6ff', 60, 500);
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#5d8a4a', 1.6));
+    this.scene.add(this.hemi);
     this.sun.castShadow = quality !== 'low'; this.sun.shadow.mapSize.setScalar(quality === 'high' ? 2048 : 1024);
     this.sun.shadow.bias = -0.0005; this.scene.add(this.sun, this.sun.target);
     this.world = new World(quality);
@@ -123,6 +130,7 @@ export class Game {
     this.size = P.sizeOf(p);
     this.ground();
     this.spawnMe(false);
+    this.settle(false);
     this.wild.level = p.level; this.wild.setSize(this.size);
     this.bindInput();
     addEventListener('resize', () => this.resize()); this.resize();
@@ -138,12 +146,35 @@ export class Game {
   get animal() { return P.current(this.p); }
   get flyer() { return this.animal.move === 'fly'; }
   get swimmer() { return !!this.animal.swims || this.animal.move === 'swim'; }
+  /** lives in the sea and can't come out on land */
+  get aquatic() { return !!this.animal.aquatic; }
+  get mode(): Mode { return this.flyer && this.airborne ? 'air' : this.aquatic ? 'sea' : this.swimmer ? 'swim' : 'land'; }
+  /**
+   * if he can't be where he is (a sea animal on land, a land animal out at sea, grown too big for a cave
+   * or a pond), take him to the nearest place he can be. Big sea animals go out to the open sea.
+   */
+  settle(show = true) {
+    const s = P.sizeOf(this.p), m = this.flyer ? 'land' : this.mode;
+    if (this.flyer && this.airborne) return;
+    const fine = (x: number, z: number) => passable(x, z, m, s) && (m !== 'sea' || s < 1.5 || Math.hypot(x, z) > R * 0.98);
+    if (passable(this.pos.x, this.pos.z, m, s) && (m !== 'sea' || s < 1.5 || height(this.pos.x, this.pos.z) < -seaRoom(s))) return;
+    for (let r = Math.max(1, s); r < 1000; r += Math.max(1.5, s * 0.5)) {
+      const n = Math.max(12, Math.min(72, Math.round(r / 3))), a0 = Math.random() * 6.28;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i / n * Math.PI * 2, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
+        if (!fine(x, z)) continue;
+        this.pos.set(x, 0, z); this.target = null; this.vel.set(0, 0, 0); this.ground();
+        if (show) { this.food.clear(); this.wild.clear(); this.fx.burst(this.pos.clone().setY(this.pos.y + s * 0.5), s, CONFETTI, 30, 1.2, 0.8, 0.5, false); sound.poof(); }
+        return;
+      }
+    }
+  }
   /** how fast he goes: big animals cover more ground, but not quite in proportion */
   speed() { const s = this.size; return s * 2.5 * (s < 3 ? 1 : Math.pow(3 / s, 0.3)) + Math.min(0.5, s * 0.8); }
   /** land, or take off again (flyers) */
   toggleFly() {
     if (!this.flyer || this.busy) return;
-    if (this.airborne && !isLand(this.pos.x, this.pos.z, 0.3)) { sound.boing(); return; } // no landing in the sea
+    if (this.airborne && !passable(this.pos.x, this.pos.z, 'land', this.size)) { sound.boing(); return; } // no landing in the sea
     this.airborne = !this.airborne; sound.tap();
     this.fx.burst(this.pos.clone().setY(Math.max(0, height(this.pos.x, this.pos.z)) + this.size * 0.1), this.size * 0.8, ['#ffffff', '#e8f4ff'], 14, 1, 0.4, 0.2);
     this.hooks.changed?.();
@@ -251,7 +282,7 @@ export class Game {
     this.me.flash = 1; this.me.shout(); this.scared = 2.5; this.shake = Math.min(1, this.size / 12);
     this.fx.burst(this.mouth(), this.size * 0.8, ['#ffffff', '#ffe9a8'], 16, 1.4, 0.5, 0);
     this.wild.roared(this.pos, this.size);
-    if (!this.p.top) this.food.shake(this.pos.x, this.pos.z, this.size, this.p.vine, 3);
+    if (!this.p.top && !this.aquatic) this.food.shake(this.pos.x, this.pos.z, this.size, this.p.vine, 3);
     this.ringOut();
   }
   private ringGeo = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
@@ -286,10 +317,11 @@ export class Game {
   private ground(dt = 1) {
     const h = height(this.pos.x, this.pos.z);
     this.wet = h < -this.size * 0.12;
-    // swimmers float at the surface and bob; nobody else goes in
-    const floor = this.wet && this.swimmer ? -this.size * 0.16 + Math.sin(this.t * 2.2) * this.size * 0.025 : Math.max(h, 0);
+    // sea animals swim just under the surface, swimmers float on it and bob; big land animals wade along the bottom
+    const bob = Math.sin(this.t * 2.2) * this.size * 0.025;
+    const floor = this.aquatic ? Math.max(h + this.size * 0.05, -this.size * SINK + bob) : this.wet && this.swimmer ? -this.size * 0.16 + bob : h;
     if (this.flyer && this.airborne) {
-      let up = Math.max(0, h) + this.cruise();
+      let up = Math.max(0, topAt(this.pos.x, this.pos.z)) + this.cruise();
       // swoop down to food just below and ahead, then climb back up
       const m = this.mouth(), dip = this.size * 2.4;
       let best = Infinity;
@@ -321,6 +353,7 @@ export class Game {
       sound.sparkle(10); sound.say('grow', true);
       this.fx.burst(this.pos.clone().setY(this.pos.y + this.size * 0.5), this.size, CONFETTI, 40, 1.2, 1, 1, false);
       this.wild.setSize(P.sizeOf(this.p));
+      this.settle();
     } else if (ev === 'evolve') this.transform(true);
     else if (ev === 'pick') { this.busy = true; this.hooks.pick?.(); }
     else if (ev === 'top') this.celebrate();
@@ -359,6 +392,7 @@ export class Game {
         if (this.flyer) this.airborne = true;
         this.food.clear();
         this.ground();
+        this.settle();
         save(this.p, true);
         this.hooks.became?.(a, first);
         this.hooks.changed?.();
@@ -438,7 +472,10 @@ export class Game {
     // soft bumps fade
     this.vel.multiplyScalar(Math.pow(0.04, dt));
     let nx = this.pos.x + (fx + this.vel.x) * dt, nz = this.pos.z + (fz + this.vel.z) * dt;
-    const ok = (x: number, z: number) => Math.hypot(x, z) < 335 && (inAir || this.swimmer ? height(x, z) > -12 : isLand(x, z, 0.15));
+    // where he can go; if he's somewhere he shouldn't be (grown too big for a cave), any way out will do
+    const mode = this.mode, here = passable(this.pos.x, this.pos.z, mode, this.size);
+    const ok = (x: number, z: number) => passable(x, z, mode, this.size) ||
+      (!here && (mode === 'sea' ? height(x, z) <= height(this.pos.x, this.pos.z) + 0.05 : Math.hypot(x, z) < R * 1.3));
     if (!ok(nx, nz)) { if (ok(nx, this.pos.z)) nz = this.pos.z; else if (ok(this.pos.x, nz)) nx = this.pos.x; else { nx = this.pos.x; nz = this.pos.z; } }
     this.pos.x = nx; this.pos.z = nz;
     this.ground(dt);
@@ -448,10 +485,10 @@ export class Game {
     this.me.obj.position.copy(this.pos); this.me.obj.rotation.y = this.yaw;
     this.me.obj.visible = !this.cocoon.visible || this.me.obj.visible;
     const moving = sp > 0.05;
-    this.motion = inAir ? (sp > base * 0.75 ? 'flyFast' : 'fly') : moving ? (sp > base * 0.75 && !this.wet ? 'run' : 'walk') : 'idle';
+    this.motion = inAir ? (sp > base * 0.75 ? 'flyFast' : 'fly') : moving ? (sp > base * 0.75 && (!this.wet || this.aquatic) ? 'run' : 'walk') : 'idle';
     // splashes and ripples while swimming
     if (this.wet && (this.splashT -= dt) <= 0) {
-      this.splashT = moving ? 0.22 : 0.9;
+      this.splashT = (moving ? 0.22 : 0.9) * (this.aquatic ? 2.5 : 1);
       const back = this.pos.clone().add(new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).multiplyScalar(this.size * 0.4)).setY(0.02);
       this.fx.burst(moving ? back : this.pos.clone().setY(0.02), this.size * 0.35, ['#ffffff', '#c8f0ff', '#8fdcff'], moving ? 8 : 3, 0.7, 0.35, 0.6);
       if (!moving || Math.random() < 0.3) this.ringOut(this.pos, this.size * 0.12);
@@ -463,7 +500,7 @@ export class Game {
     if (moving && !inAir && !this.wet && this.size > 4) { this.stompT -= dt; if (this.stompT <= 0) { this.stompT = 0.45 + this.size * 0.012; sound.stomp(this.size); this.shake = Math.max(this.shake, Math.min(0.25, this.size / 80)); } }
 
     // food
-    this.food.update(dt, this.pos.x, this.pos.z, this.size, this.p.vine, this.swimmer);
+    this.food.update(dt, this.pos.x, this.pos.z, this.size, this.p.vine, mode, this.world.caves.inside);
     if (!this.busy && !this.p.top) {
       const m = this.mouth();
       for (const f of this.food.eatAt(m, this.size * 0.45, this.size * 1.4, dt)) this.ate(f.worth, f.base, f.kind === 'gold');
@@ -482,7 +519,7 @@ export class Game {
     }
 
     // the other animals
-    const w = this.wild.update(dt, this.pos, this.size, this.mouth(), this.speed());
+    const w = this.wild.update(dt, this.pos, this.size, this.mouth(), this.speed(), mode);
     if (w.eaten && !this.busy) {
       // he caught a smaller animal: big food
       const e = w.eaten, at = e.pos.clone().setY(e.pos.y + e.size * 0.4);
@@ -524,14 +561,20 @@ export class Game {
     const look = tmp.copy(this.pos).setY(this.pos.y + s * 0.35);
     look.x += fwdX * s * 0.9 * z; look.z += fwdZ * s * 0.9 * z;
     const want = tmp2.set(look.x - fwdX * dist, look.y + up, look.z - fwdZ * dist);
-    const gh = Math.max(0, height(want.x, want.z)) + s * 0.6 + Math.min(0.3, s * 0.5);
+    // keep above the ground (and above a cave's rock, unless he's inside it)
+    const top = this.world.caves.inside ? height : topAt;
+    const gh = Math.max(0, top(want.x, want.z)) + s * 0.6 + Math.min(0.3, s * 0.5);
     if (want.y < gh) want.y = gh;
     // snap when far off (start, teleport, a big growth), glide otherwise; never let it dip under the ground
     if (this.cam.position.distanceTo(want) > dist * 6) this.cam.position.copy(want); else this.cam.position.lerp(want, Math.min(1, dt * 4));
-    const under = Math.max(0, height(this.cam.position.x, this.cam.position.z)) + Math.min(0.3, s * 0.5) + s * 0.3;
+    const under = Math.max(0, top(this.cam.position.x, this.cam.position.z)) + Math.min(0.3, s * 0.5) + s * 0.3;
     if (this.cam.position.y < under) this.cam.position.y = under;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 1.5); this.cam.position.x += (Math.random() - 0.5) * this.shake * s * 0.3; this.cam.position.y += (Math.random() - 0.5) * this.shake * s * 0.3; }
     this.cam.lookAt(look);
+    // in a cave: lift its roof off, and it's dim inside
+    this.world.caves.update(this.pos.x, this.pos.y, this.pos.z, this.cam.position.x, this.cam.position.y, this.cam.position.z);
+    this.dark += ((this.world.caves.inside ? 1 : 0) - this.dark) * Math.min(1, dt * 2);
+    this.hemi.intensity = 1.6 - 1.0 * this.dark; this.sun.intensity = 2.4 - 1.9 * this.dark;
     if ((this.viewT -= dt) <= 0) { this.viewT = 0.2; for (const k of this.world.clearView(this.cam.position.x, this.cam.position.z, this.pos.x, this.pos.z, s)) { this.fx.burst(k, s * 0.7, LEAVES, 30, 1.2, 1.2, 1, false); sound.stomp(s); this.shake = Math.max(this.shake, 0.3); } }
     const fog = this.scene.fog as THREE.Fog; fog.near = dist * 2 + 30; fog.far = dist * 8 + 380;
     this.cam.near = Math.max(0.006, s * 0.08); this.cam.far = Math.max(fog.far * 1.3, 900); this.cam.updateProjectionMatrix();
@@ -543,8 +586,8 @@ export class Game {
 
   /** jump to a spot on the island (next to a friend) */
   teleport(x: number, z: number) {
-    if (!isLand(x, z, 0.3) && !this.flyer && !this.swimmer) { const a = Math.atan2(z, x), d = Math.hypot(x, z); for (let k = d; k > 0; k -= 2) if (isLand(Math.cos(a) * k, Math.sin(a) * k, 0.3)) { x = Math.cos(a) * k; z = Math.sin(a) * k; break; } }
     this.pos.set(x, 0, z); this.target = null; this.vel.set(0, 0, 0); this.ground();
+    this.settle(false); this.ground();
     this.cam.position.set(x, this.pos.y + this.size * 3, z + this.size * 4);
     if (this.flyer) this.airborne = true;
     this.food.clear(); this.wild.clear();

@@ -1,6 +1,7 @@
 /*
   Plants and rocks from Polyfork's prehistoric kits (see CREDITS.md): tree ferns, palms, cycads,
-  fern clumps, boulders, beach grass and a dinosaur nest. Each becomes one geometry
+  fern clumps, boulders, beach grass, a dinosaur nest, giant monkey-puzzle trees, ginkgos and horsetails,
+  and stalagmites and crystals for the caves. Each becomes one geometry
   (vertex colours, one unit tall, standing on 0, centred) so the island can scatter thousands of them.
 */
 import * as THREE from 'three';
@@ -8,12 +9,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const NATURE_FILES = ['treeFern', 'chileanPalm', 'palmTree', 'cycad', 'fernClump', 'tropicalFernBush', 'fernCoveredBoulder', 'basaltBoulder', 'beachGrassTuft', 'dinosaurNest'] as const;
+export const NATURE_FILES = ['treeFern', 'chileanPalm', 'palmTree', 'cycad', 'fernClump', 'tropicalFernBush', 'fernCoveredBoulder', 'basaltBoulder', 'beachGrassTuft', 'dinosaurNest', 'araucaria', 'ginkgo', 'horsetail', 'stalagmite', 'crystal'] as const;
 export type NatureKind = typeof NATURE_FILES[number];
 export const NATURE: Partial<Record<NatureKind, THREE.BufferGeometry>> = {};
 
 let loading: Promise<void> | null = null;
-/** load them all (about 260 KB); the island falls back to simple shapes for any that fail */
+/** load them all (about 950 KB); the island falls back to simple shapes for any that fail */
 export function loadNature(): Promise<void> {
   if (loading) return loading;
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);

@@ -13,7 +13,7 @@ import type { Game } from '../game/game';
 import { canPlayOnline, myName, setMyName, type Net } from '../net/room';
 import { MODELS_CREDITS, SOUND_CREDITS, MUSIC_CREDITS, VOICE_CREDIT } from '../credits';
 
-const TOPS: Record<Vine, string> = { fly: 'skyking', plant: 'argentinosaurus', omni: 'kingrex' };
+const TOPS: Record<Vine, string> = { fly: 'skyking', plant: 'argentinosaurus', omni: 'kingrex', sea: 'seaking' };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', parent?: HTMLElement, html = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; parent?.appendChild(e); return e;
@@ -208,7 +208,7 @@ export class UI {
     }
   }
 
-  /** the three vines: tap to hear, tap again (or the big tick) to choose */
+  /** the vines: tap to hear, tap again (or the big tick) to choose */
   picker() {
     if (this.overlay?.dataset.kind === 'picker') return;
     const o = this.open('picker', 'picker');
@@ -323,7 +323,7 @@ export class UI {
     const box = el('div', 'panel', o);
     el('h2', '', box, 'Для взрослых');
     const p = this.g.p;
-    el('p', 'muted', box, `Сейчас: ${this.g.animal.ru} · животных: ${p.seen.length} из ${BUGS.length + VINE_ORDER.reduce((n, v) => n + VINES[v].length, 0)} · ветки: ${p.done.length}/3 · в игре ${Math.round(p.played / 60)} мин`);
+    el('p', 'muted', box, `Сейчас: ${this.g.animal.ru} · животных: ${p.seen.length} из ${BUGS.length + VINE_ORDER.reduce((n, v) => n + VINES[v].length, 0)} · ветки: ${p.done.length}/${VINE_ORDER.length} · в игре ${Math.round(p.played / 60)} мин`);
     const lvRow = el('label', 'row', box, '<span>Сложность</span>');
     const lvSel = el('select', '', lvRow);
     for (const [v, t] of [['easy', 'Легко — никто не обижает'], ['normal', 'Средне — хищники кусают'], ['hard', 'Трудно — можно уменьшиться']]) { const op = el('option', '', lvSel, t); op.value = v; }

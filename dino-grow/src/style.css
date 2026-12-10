@@ -73,11 +73,11 @@ button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
 
 .picker{background:rgba(255,248,225,.82)}
 .vines{display:flex;gap:min(3vw,28px);padding:20px}
-.vinecard{position:relative;width:min(29vw,300px);height:min(62vh,420px);border-radius:36px;background:var(--c);box-shadow:0 10px 0 #0002;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .2s;border:8px solid #fff}
+.vinecard{position:relative;width:min(22vw,250px);height:min(60vh,400px);border-radius:36px;background:var(--c);box-shadow:0 10px 0 #0002;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .2s;border:8px solid #fff}
 .vinecard .icon{position:absolute;top:10px;left:14px;font-size:46px}
 .vinecard .hero{width:95%;aspect-ratio:1;object-fit:contain;animation:hop 1.6s infinite}
-.vinecard .first{position:absolute;bottom:14px;left:14px;width:84px;height:84px;border-radius:50%;background:#fff9;display:grid;place-items:center}
-.vinecard .first .pic{width:80px;height:80px;object-fit:contain}
+.vinecard .first{position:absolute;bottom:14px;left:14px;width:min(9vw,84px);height:min(9vw,84px);border-radius:50%;background:#fff9;display:grid;place-items:center}
+.vinecard .first .pic{width:95%;height:95%;object-fit:contain}
 .vinecard .ok{position:absolute;bottom:-34px;right:50%;transform:translateX(50%) scale(0);width:96px;height:96px;border-radius:50%;background:#fff;color:#3a8f3a;font-size:58px;box-shadow:0 6px 0 #0002;transition:transform .2s}
 .vinecard.sel{transform:scale(1.07);border-color:#ffe14a}
 .vinecard.sel .ok{transform:translateX(50%) scale(1);animation:pulse 1s infinite}

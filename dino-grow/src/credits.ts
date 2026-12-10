@@ -242,6 +242,78 @@ export const MODELS_CREDITS: Credit[] = [
   "credit": "Blender | Gallimimus by Skinny (https://sketchfab.com/SkinnyDoesModels), https://sketchfab.com/3d-models/blender-gallimimus-4993970ad48f41af813e65f202acaf41, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
+  "file": "models/tang.glb",
+  "title": "blue powder tang",
+  "source": "https://sketchfab.com/3d-models/blue-powder-tang-e5ce0c518ecf4631931d824b24b75e89",
+  "author": "Major (https://sketchfab.com/majorgalah)",
+  "license": "CC-BY-4.0",
+  "credit": "blue powder tang by Major (https://sketchfab.com/majorgalah), https://sketchfab.com/3d-models/blue-powder-tang-e5ce0c518ecf4631931d824b24b75e89, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/crab.glb",
+  "title": "Dancing Crab - Uca Mjoebergi",
+  "source": "https://sketchfab.com/3d-models/dancing-crab-uca-mjoebergi-280863886fee409ab3c8168f07caa89f",
+  "author": "Bohdan Lvov (https://sketchfab.com/ostapblendercg)",
+  "license": "CC-BY-4.0",
+  "credit": "Dancing Crab - Uca Mjoebergi by Bohdan Lvov (https://sketchfab.com/ostapblendercg), https://sketchfab.com/3d-models/dancing-crab-uca-mjoebergi-280863886fee409ab3c8168f07caa89f, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/jelly.glb",
+  "title": "Simple Moon Jellyfish (Baked Animation)",
+  "source": "https://sketchfab.com/3d-models/simple-moon-jellyfish-baked-animation-3d911c511f2744ec9bfb99d46d2d6e14",
+  "author": "n- (https://sketchfab.com/n-)",
+  "license": "CC-BY-4.0",
+  "credit": "Simple Moon Jellyfish (Baked Animation) by n- (https://sketchfab.com/n-), https://sketchfab.com/3d-models/simple-moon-jellyfish-baked-animation-3d911c511f2744ec9bfb99d46d2d6e14, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/ichthyo.glb",
+  "title": "ichthyosaurus",
+  "source": "https://sketchfab.com/3d-models/ichthyosaurus-ef8609f5efa84984bc1800bdb36aac3c",
+  "author": "Julian Johnson-Mortimer (https://sketchfab.com/FreddyFoxFreddy)",
+  "license": "CC-BY-4.0",
+  "credit": "ichthyosaurus by Julian Johnson-Mortimer (https://sketchfab.com/FreddyFoxFreddy), https://sketchfab.com/3d-models/ichthyosaurus-ef8609f5efa84984bc1800bdb36aac3c, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/pisto.glb",
+  "title": "Pistosaur Animated",
+  "source": "https://sketchfab.com/3d-models/pistosaur-animated-773667575a264c7baa4ec404115a044b",
+  "author": "RickStikkelorum (https://sketchfab.com/ricksticky)",
+  "license": "CC-BY-4.0",
+  "credit": "Pistosaur Animated by RickStikkelorum (https://sketchfab.com/ricksticky), https://sketchfab.com/3d-models/pistosaur-animated-773667575a264c7baa4ec404115a044b, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
+  "file": "models/tshark.glb",
+  "title": "Tiger shark (Galeocerdo cuvier)",
+  "source": "https://sketchfab.com/3d-models/tiger-shark-galeocerdo-cuvier-9cb1b98c288f41cc822a8894933b061c",
+  "author": "Major (https://sketchfab.com/majorgalah)",
+  "license": "CC-BY-4.0",
+  "credit": "Tiger shark (Galeocerdo cuvier) by Major (https://sketchfab.com/majorgalah), https://sketchfab.com/3d-models/tiger-shark-galeocerdo-cuvier-9cb1b98c288f41cc822a8894933b061c, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/pliosaur.glb",
+  "title": "Pliosaur (Jurassic Sea Predator) - Animated",
+  "source": "https://sketchfab.com/3d-models/pliosaur-jurassic-sea-predator-animated-01dfc9e28ce5494181caec4b7d8baa3b",
+  "author": "Animal Animator (https://animalanimator.com, https://sketchfab.com/animalanimator)",
+  "license": "CC-BY-4.0",
+  "credit": "Pliosaur (Jurassic Sea Predator) - Animated by Animal Animator (https://animalanimator.com, https://sketchfab.com/animalanimator), https://sketchfab.com/3d-models/pliosaur-jurassic-sea-predator-animated-01dfc9e28ce5494181caec4b7d8baa3b, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
+  "file": "models/megalodon.glb",
+  "title": "Downloadable Otodus megalodon",
+  "source": "https://sketchfab.com/3d-models/downloadable-otodus-megalodon-77127264e0334e75803660d33b4335ee",
+  "author": "Major (https://sketchfab.com/majorgalah)",
+  "license": "CC-BY-4.0",
+  "credit": "Downloadable Otodus megalodon by Major (https://sketchfab.com/majorgalah), https://sketchfab.com/3d-models/downloadable-otodus-megalodon-77127264e0334e75803660d33b4335ee, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/mosa.glb",
+  "title": "мозазавр mosasaur",
+  "source": "https://sketchfab.com/3d-models/mosasaur-f161272aebe34682bb0ff09ce7b76cc9",
+  "author": "Paleo Modelist (https://sketchfab.com/victory_)",
+  "license": "CC-BY-4.0",
+  "credit": "мозазавр mosasaur by Paleo Modelist (https://sketchfab.com/victory_), https://sketchfab.com/3d-models/mosasaur-f161272aebe34682bb0ff09ce7b76cc9, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
   "file": "nature/treeFern.glb",
   "title": "Tree Fern",
   "source": "https://polyfork.dev/asset/tree-fern-78320e",
@@ -320,6 +392,46 @@ export const MODELS_CREDITS: Credit[] = [
   "author": "Polyfork",
   "license": "CC-BY-4.0",
   "credit": "Dinosaur Nest by Polyfork (https://polyfork.dev/asset/dinosaur-nest-2be2b8), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/araucaria.glb",
+  "title": "Araucaria Monkey Puzzle",
+  "source": "https://polyfork.dev/asset/araucaria-monkey-puzzle-7c109d",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Araucaria Monkey Puzzle by Polyfork (https://polyfork.dev/asset/araucaria-monkey-puzzle-7c109d), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published). Changed for this game: parts joined into one mesh when loaded."
+ },
+ {
+  "file": "nature/ginkgo.glb",
+  "title": "Ginkgo Tree",
+  "source": "https://polyfork.dev/asset/ginkgo-tree-baa895",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Ginkgo Tree by Polyfork (https://polyfork.dev/asset/ginkgo-tree-baa895), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published). Changed for this game: parts joined into one mesh when loaded."
+ },
+ {
+  "file": "nature/horsetail.glb",
+  "title": "Giant Horsetail Stand",
+  "source": "https://polyfork.dev/asset/giant-horsetail-stand-3a4f94",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Giant Horsetail Stand by Polyfork (https://polyfork.dev/asset/giant-horsetail-stand-3a4f94), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published). Changed for this game: parts joined into one mesh when loaded."
+ },
+ {
+  "file": "nature/stalagmite.glb",
+  "title": "Lair Stalagmite",
+  "source": "https://polyfork.dev/asset/lair-stalagmite-7d4d95",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Lair Stalagmite by Polyfork (https://polyfork.dev/asset/lair-stalagmite-7d4d95), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published). Changed for this game: parts joined into one mesh when loaded."
+ },
+ {
+  "file": "nature/crystal.glb",
+  "title": "Crystal Cluster",
+  "source": "https://polyfork.dev/asset/crystal-cluster-624138",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Crystal Cluster by Polyfork (https://polyfork.dev/asset/crystal-cluster-624138), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published). Changed for this game: parts joined into one mesh when loaded."
  }
 ];
 export const SOUND_CREDITS: Credit[] = [

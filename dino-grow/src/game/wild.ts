@@ -12,18 +12,19 @@ import * as THREE from 'three';
 import { Creature } from '../render/creature';
 import { ALL, WILD_ONLY, VINES, type Animal } from '../data/tree';
 import type { Level } from './progress';
-import { height, isLand } from './world';
+import { height, passable, topAt, type Mode } from './world';
 import { sound } from '../audio';
 
 export interface Wild {
-  c: Creature; a: Animal; size: number; flyer: boolean; swim: boolean; meat: boolean;
+  c: Creature; a: Animal; size: number; flyer: boolean; swim: boolean; sea: boolean; meat: boolean;
   pos: THREE.Vector3; yaw: number; goal: THREE.Vector3; speed: number;
   t: number; roarCool: number; biteCool: number; flee: number; stun: number; air: boolean; alt: number;
   stars: THREE.Group | null;
 }
 
-/** meat-eaters: the everything-eaters vine from the compsognathus up (frogs eat bugs, not you) */
-const MEAT = new Set(VINES.omni.filter(a => a.len >= 1).map(a => a.key).concat(['oviraptor']));
+/** meat-eaters: the everything-eaters vine from the compsognathus up (frogs eat bugs, not you), and the big sea hunters */
+const MEAT = new Set(VINES.omni.filter(a => a.len >= 1).map(a => a.key).concat(['oviraptor'], VINES.sea.filter(a => a.len >= 5).map(a => a.key)));
+const modeOf = (w: Wild): Mode => w.flyer && w.air ? 'air' : w.sea ? 'sea' : w.swim ? 'swim' : 'land';
 const EVERYONE = [...ALL, ...WILD_ONLY];
 const tmp = new THREE.Vector3();
 
@@ -72,27 +73,31 @@ export class WildLife {
   private drop(w: Wild) { w.stars?.removeFromParent(); w.c.dispose(); this.list.splice(this.list.indexOf(w), 1); }
 
   /** a new animal near him: about half the time something he can eat, then bigger ones, then ones his size */
-  private spawn(px: number, pz: number) {
+  private spawn(px: number, pz: number, here: Mode) {
     const ps = this.ps, r = Math.random();
     const want: [number, number] = r < 0.5 ? [ps * 0.15, ps * PREY * 0.95] : r < 0.8 ? [ps * 1.3, ps * 4] : [ps * PREY, ps * 1.3];
     // species that come in that size (young ones are smaller than grown-ups)
     let fits = EVERYONE.filter(a => a.len >= want[0] && a.len * 0.55 <= want[1] && !(a.len < 0.2 && ps > 3));
+    // out at sea, the others are sea animals (and fliers); on land, mostly land animals
+    if (here === 'sea') fits = fits.filter(a => a.aquatic || a.move === 'fly' || (a.swims && Math.random() < 0.3));
+    else if (Math.random() < 0.6) fits = fits.filter(a => !a.aquatic);
     // on normal and hard, half the bigger ones are hunters, so there's something to watch out for
     if (r >= 0.5 && r < 0.8 && this.level !== 'easy' && Math.random() < 0.5) { const meat = fits.filter(a => MEAT.has(a.key)); if (meat.length) fits = meat; }
     if (!fits.length) return;
     const a = fits[Math.floor(Math.random() * fits.length)];
     const lo = Math.max(a.len * 0.55, want[0]), hi = Math.min(a.len, want[1]);
     const size = lo + (hi - lo) * Math.random();
-    const flyer = a.move === 'fly', swim = !!a.swims || a.move === 'swim';
+    const flyer = a.move === 'fly', swim = !!a.swims || a.move === 'swim', sea = !!a.aquatic;
     for (let k = 0; k < 20; k++) {
       const ang = Math.random() * Math.PI * 2, d = ps * 7 + size * 2 + Math.random() * (ps * 18 + size * 4);
       const x = px + Math.cos(ang) * d, z = pz + Math.sin(ang) * d;
-      if (Math.hypot(x, z) > 330) continue;
-      if (!isLand(x, z, 0.5) && !flyer && !(swim && height(x, z) < -size * 0.3)) continue;
+      // sea animals only in water deep enough for them; everyone else on land (swimmers in the shallows too)
+      if (!passable(x, z, sea ? 'sea' : swim ? 'swim' : 'land', size)) continue;
+      if (!sea && !flyer && height(x, z) < 0.5 && !(swim && height(x, z) < -size * 0.3)) continue;
       const c = new Creature(a, { shadows: this.shadows && size > 0.5 });
       c.obj.scale.setScalar(size); this.group.add(c.obj);
       const w: Wild = {
-        c, a, size, flyer, swim, meat: MEAT.has(a.key), pos: new THREE.Vector3(x, 0, z), yaw: Math.random() * 6.28, goal: new THREE.Vector3(x, 0, z),
+        c, a, size, flyer, swim, sea, meat: MEAT.has(a.key), pos: new THREE.Vector3(x, 0, z), yaw: Math.random() * 6.28, goal: new THREE.Vector3(x, 0, z),
         speed: size * 1.7 + Math.min(0.3, size), t: Math.random() * 5, roarCool: 2, biteCool: 3, flee: 0, stun: 0, air: flyer && Math.random() < 0.5, alt: 0, stars: null,
       };
       this.ground(w, 1); c.obj.position.copy(w.pos);
@@ -102,7 +107,8 @@ export class WildLife {
   private ground(w: Wild, k: number) {
     const h = height(w.pos.x, w.pos.z);
     let y: number;
-    if (w.flyer && w.air) y = Math.max(0, h) + w.size * 1.3 + Math.min(3, w.size * 2) + Math.sin(w.t) * w.size * 0.2;
+    if (w.flyer && w.air) y = Math.max(0, topAt(w.pos.x, w.pos.z)) + w.size * 1.3 + Math.min(3, w.size * 2) + Math.sin(w.t) * w.size * 0.2;
+    else if (w.sea) y = Math.max(h + w.size * 0.05, -w.size * 0.16 + Math.sin(w.t * 2) * w.size * 0.02);
     else if (h < 0) y = w.swim ? -w.size * 0.15 + Math.sin(w.t * 2) * w.size * 0.02 : h;
     else y = h;
     w.alt += (y - w.alt) * k; w.pos.y = w.alt;
@@ -123,9 +129,9 @@ export class WildLife {
    * move everyone; answers what happened with him this frame.
    * pp: where he is, ps: his size, mouth: where his mouth is, pv: how fast he can go
    */
-  update(dt: number, pp: THREE.Vector3, ps: number, mouth: THREE.Vector3, pv: number): WildEvents {
+  update(dt: number, pp: THREE.Vector3, ps: number, mouth: THREE.Vector3, pv: number, here: Mode = 'land'): WildEvents {
     this.ps = ps;
-    if (this.list.length < 11) this.spawn(pp.x, pp.z);
+    if (this.list.length < 11) this.spawn(pp.x, pp.z, here);
     const out: WildEvents = { eaten: null, bite: null, bump: null, roar: null };
     const lv = this.level;
     for (const w of [...this.list]) {
@@ -173,7 +179,7 @@ export class WildLife {
           w.goal.set(w.pos.x + Math.cos(a) * r, 0, w.pos.z + Math.sin(a) * r);
         }
         speed = Math.sin(w.t * 0.4) > -0.3 ? w.speed * 0.4 : 0;
-        if (w.flyer && Math.random() < dt * (w.air ? 0.04 : 0.08)) w.air = !w.air || !isLand(w.pos.x, w.pos.z);
+        if (w.flyer && Math.random() < dt * (w.air ? 0.04 : 0.08)) w.air = !w.air || !passable(w.pos.x, w.pos.z, 'land', w.size);
       }
       if (speed > 0) {
         const gx = w.goal.x - w.pos.x, gz = w.goal.z - w.pos.z, gd = Math.hypot(gx, gz);
@@ -181,8 +187,7 @@ export class WildLife {
           w.yaw = lerpAngle(w.yaw, Math.atan2(gx, gz), Math.min(1, dt * 5));
           const step = Math.min(speed * dt, gd);
           const nx = w.pos.x + Math.sin(w.yaw) * step, nz = w.pos.z + Math.cos(w.yaw) * step;
-          const wet = height(nx, nz) < 0.3;
-          if ((w.flyer && w.air || !wet || (w.swim && height(nx, nz) > -12)) && Math.hypot(nx, nz) < 340) { w.pos.x = nx; w.pos.z = nz; }
+          if (passable(nx, nz, modeOf(w), w.size)) { w.pos.x = nx; w.pos.z = nz; }
           else w.goal.set(w.pos.x - gx, 0, w.pos.z - gz);
         }
       }

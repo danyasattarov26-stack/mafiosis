@@ -45,7 +45,7 @@ export function loadBase(model: string): Promise<Base | null> {
       // a model from elsewhere: drop strays, turn it to face +Z, and measure it as it stands (or flies)
       const scene = gltf.scene;
       dropStrays(scene);
-      scene.rotation.y = fit.yaw;
+      scene.rotation.set(fit.pitch ?? 0, fit.yaw, fit.roll ?? 0, 'YXZ');
       const pose = (spec: string) => {
         const c = clips.get(spec) ?? clipOf(gltf, spec); if (!c) return;
         const mx = new THREE.AnimationMixer(scene); mx.clipAction(c.clip).play(); mx.setTime(c.still ?? c.clip.duration * 0.3);
@@ -212,6 +212,8 @@ export class Creature {
       else { m.roughness = Math.max(0.55, m.roughness ?? 1); m.metalness = 0; }
       if (look?.tint && !o.geometry.getAttribute('color')) tintMaterial(m, look.tint, !!look.gold);
       if (!m.emissive) m.emissive = new THREE.Color(0);
+      // see-through ones (the jellyfish) stay easy to see
+      if (m.transparent && m.opacity < 0.6) m.opacity = 0.6;
       o.material = m; this.mats.push(m);
     });
     // bones: reshape
@@ -249,6 +251,7 @@ export class Creature {
       const b = bone(name); if (b) this.legs.push({ b, rest: b.quaternion.clone(), phase });
       else console.warn('no leg bone', this.animal.model, name);
     }
+    if (info.fit?.wave) this.bakeWave(scene);
     // animation
     this.mixer = new THREE.AnimationMixer(scene);
     if (info.fit) for (const [spec, c] of base.clips) {
@@ -259,6 +262,37 @@ export class Creature {
     else for (const clip of base.gltf.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
     this.loaded = true;
     this.setMotion('idle');
+  }
+
+  /** a model with no swim of its own: its meshes move into body space, and the tail swings side to side */
+  private waveU: { value: THREE.Vector2 } | null = null;
+  private bakeWave(scene: THREE.Object3D) {
+    this.obj.updateMatrixWorld(true);
+    const toBody = this.obj.matrixWorld.clone().invert(), meshes: THREE.Mesh[] = [];
+    scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.Mesh); });
+    const u = this.waveU = { value: new THREE.Vector2(0, 0) };
+    for (const m of meshes) {
+      const g = m.geometry.clone();
+      // plain floats first: the files keep them packed in 16 bits, which would clamp once moved
+      for (const k of ['position', 'normal']) {
+        const a = g.getAttribute(k); if (!a) continue;
+        const f = new Float32Array(a.count * 3);
+        for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); }
+        g.setAttribute(k, new THREE.BufferAttribute(f, 3));
+      }
+      g.applyMatrix4(toBody.clone().multiply(m.matrixWorld));
+      m.geometry = g; m.removeFromParent(); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.setScalar(1);
+      this.obj.add(m);
+      const mat = m.material as THREE.Material, prev = mat.onBeforeCompile.bind(mat), key = mat.customProgramCacheKey.bind(mat);
+      mat.onBeforeCompile = (sh, r) => {
+        prev(sh, r);
+        sh.uniforms.uWave = u;
+        sh.vertexShader = 'uniform vec2 uWave;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          { float k = clamp(0.45 - transformed.z, 0.0, 1.2); transformed.x += sin(transformed.z * 7.0 - uWave.x) * uWave.y * k * k; }`);
+      };
+      mat.customProgramCacheKey = () => key() + 'wave';
+      mat.needsUpdate = true;
+    }
   }
 
   private info(): ModelInfo { return MODELS[this.animal.model] ?? { idle: 'Idle', walk: 'Walk', run: 'Run' }; }
@@ -307,6 +341,11 @@ export class Creature {
     for (const l of this.legs) l.b.quaternion.copy(l.rest);
     this.mixer?.update(dt);
     if (this.legs.length) this.swingLegs(dt);
+    if (this.waveU) {
+      const w = this.info().fit?.wave ?? 0.1;
+      this.waveU.value.x += dt * (3 + 4 * this.moving * this.rate);
+      this.waveU.value.y += (w * (0.45 + 0.4 * Math.min(1.6, this.moving)) - this.waveU.value.y) * Math.min(1, dt * 3);
+    }
     if (this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 2);
       const base = this.animal.look?.gold ? 0.23 : 0;

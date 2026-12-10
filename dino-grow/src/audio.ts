@@ -7,7 +7,7 @@ import { voiceLines } from './data/tree';
 
 /** voice lines with a recording in public/voice */
 const RECORDED_VOICE = new Set([
-  'hello', 'pick', 'yum', 'almost', 'grow', 'wow', 'top', 'all', 'roar', 'change', 'big', 'hungry', 'secret', 'book', 'friend', 'bye', 'vine-fly',
+  'hello', 'pick', 'yum', 'almost', 'grow', 'wow', 'top', 'roar', 'change', 'big', 'hungry', 'secret', 'book', 'friend', 'bye', 'vine-fly',
   'as-archaeopteryx', 'fact-archaeopteryx', 'name-dimorphodon', 'as-dimorphodon', 'fact-dimorphodon', 'name-pterodactylus', 'as-pterodactylus', 'fact-pterodactylus',
   'name-rhamphorhynchus', 'as-rhamphorhynchus', 'fact-rhamphorhynchus', 'name-pteranodon', 'as-pteranodon', 'fact-pteranodon', 'name-tapejara', 'as-tapejara',
   'fact-tapejara', 'name-tupandactylus', 'as-tupandactylus', 'fact-tupandactylus', 'name-quetzalcoatlus', 'as-quetzalcoatlus', 'fact-quetzalcoatlus',
@@ -92,6 +92,8 @@ class Sound {
       case 'frog': this.croak(vol, size); break;
       case 'snail': this.slurp(vol); break;
       case 'turtle': this.play('baby', vol * 0.7, 1.2); break;
+      case 'bubble': this.bubble(vol); break;
+      case 'sea': this.play('croc', vol, rate * 1.15); this.bubble(vol * 0.6); break;
       default: this.play('small', vol, rate);
     }
   }
@@ -130,6 +132,8 @@ class Sound {
   /** a tap on a button */
   tap() { if (!this.ctx) return; const t = this.ctx.currentTime; const g = this.env(t, 0.003, 0.06, 0.2); this.osc('sine', 900, t, 0.08, g); }
   private buzz(vol: number) { const t = this.ctx!.currentTime; const g = this.env(t, 0.02, 0.4, 0.12 * vol); const o = this.osc('sawtooth', 190, t, 0.45, g); const l = this.osc('sine', 30, t, 0.45, this.ctx!.createGain()); const lg = this.ctx!.createGain(); lg.gain.value = 40; l.disconnect(); l.connect(lg).connect(o.frequency); }
+  /** a few rising bubbles */
+  private bubble(vol: number) { const t = this.ctx!.currentTime; for (let i = 0; i < 5; i++) { const d = i * 0.07 + Math.random() * 0.03, f = 380 + Math.random() * 500; const g = this.env(t + d, 0.004, 0.08, 0.16 * vol); const o = this.osc('sine', f, t + d, 0.09, g); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + d + 0.08); } }
   private chirp(vol: number, f: number, n: number) { const t = this.ctx!.currentTime; for (let i = 0; i < n; i++) { const g = this.env(t + i * 0.09, 0.005, 0.07, 0.15 * vol); const o = this.osc('sine', f, t + i * 0.09, 0.08, g); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + i * 0.09 + 0.06); } }
   private hoot(vol: number) { const t = this.ctx!.currentTime; [0, 0.5].forEach((d, i) => { const g = this.env(t + d, 0.05, 0.35, 0.25 * vol); const o = this.osc('sine', i ? 330 : 370, t + d, 0.4, g); o.frequency.exponentialRampToValueAtTime(i ? 300 : 340, t + d + 0.35); }); }
   private croak(vol: number, size: number) { const t = this.ctx!.currentTime; const f = 130 / Math.max(0.6, Math.min(2, size)); for (let i = 0; i < 2; i++) { const g = this.env(t + i * 0.22, 0.01, 0.16, 0.3 * vol); const o = this.osc('square', f, t + i * 0.22, 0.18, g); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + i * 0.22 + 0.15); } }
