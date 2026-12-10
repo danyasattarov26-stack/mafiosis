@@ -10,7 +10,7 @@ import { portrait, portraitNow } from '../render/portraits';
 import { sound } from '../audio';
 import { wipe } from '../save';
 import type { Game } from '../game/game';
-import { canPlayOnline, type Net } from '../net/room';
+import { canPlayOnline, myName, setMyName, type Net } from '../net/room';
 import { MODELS_CREDITS, SOUND_CREDITS, MUSIC_CREDITS, VOICE_CREDIT } from '../credits';
 
 const TOPS: Record<Vine, string> = { fly: 'skyking', plant: 'argentinosaurus', omni: 'kingrex' };
@@ -115,7 +115,15 @@ export class UI {
     }
     this.nextBox.style.display = p.top ? 'none' : '';
     this.dots.innerHTML = Array.from({ length: P.SIZES }, (_, i) => `<i class="${i < p.grow || p.top ? 'on' : i === p.grow ? 'now' : ''}"></i>`).join('');
-    this.friendsBox.innerHTML = this.net.friends.size ? '❤'.repeat(this.net.friends.size) : '';
+    // a heart for each family member online: tap it to go to them
+    const fl = this.net.list(), sig = fl.map(f => f.id + f.key).join();
+    if (this.friendsBox.dataset.sig !== sig) {
+      this.friendsBox.dataset.sig = sig; this.friendsBox.replaceChildren();
+      for (const f of fl) {
+        const b = el('button', 'friend', this.friendsBox); b.appendChild(pic(f.key, false)); el('i', '', b, '❤');
+        press(b, () => { sound.tap(); this.net.goTo(f.id); });
+      }
+    }
   }
 
   private drawStick() {
@@ -275,10 +283,21 @@ export class UI {
     const m = el('input', '', mus); m.type = 'checkbox'; m.checked = sound.musicOn; m.onchange = () => sound.setMusic(m.checked);
 
     const fam = el('div', 'row col', box);
-    const famBtn = el('button', 'btn', fam, '👨‍👩‍👦 Пригласить семью');
-    const famMsg = el('div', 'muted', fam, this.net.code ? `Комната: ${this.net.code} · игроков: ${this.net.friends.size + 1}` : canPlayOnline() ? 'Ссылка скопируется — откройте её на своём телефоне или компьютере.' : 'Семейная игра работает, когда игра открыта на Patch.');
-    famBtn.onclick = async () => { famBtn.disabled = true; famMsg.textContent = 'Готовлю ссылку…'; famMsg.textContent = await this.net.invite(); famBtn.disabled = false; };
-    if (!canPlayOnline()) famBtn.disabled = true;
+    el('h3', '', fam, '👨‍👩‍👦 Играть вместе');
+    const nameRow = el('label', 'row', fam, '<span>Имя</span>');
+    const nm = el('input', '', nameRow); nm.type = 'text'; nm.maxLength = 16; nm.placeholder = 'Друг'; nm.value = myName();
+    nm.onchange = () => setMyName(nm.value);
+    const famBtn = el('button', 'btn', fam, this.net.code ? '📨 Отправить ссылку ещё раз' : '📨 Пригласить семью');
+    const famMsg = el('div', 'muted', fam);
+    const status = () => { famMsg.textContent = this.net.code ? `Комната: ${this.net.code} · игроков: ${this.net.players}` : 'Отправьте ссылку или код. Кто его откроет, появится в игре рядом с ребёнком.'; };
+    status();
+    famBtn.onclick = async () => { setMyName(nm.value); famBtn.disabled = true; famMsg.textContent = 'Готовлю ссылку…'; famMsg.textContent = await this.net.invite(); famBtn.disabled = false; };
+    const joinRow = el('div', 'row', fam);
+    const codeIn = el('input', '', joinRow); codeIn.type = 'text'; codeIn.maxLength = 8; codeIn.placeholder = 'Код комнаты'; codeIn.autocapitalize = 'characters';
+    const joinBtn = el('button', 'btn', joinRow, 'Войти');
+    joinBtn.onclick = () => { setMyName(nm.value); if (this.net.joinCode(codeIn.value)) { codeIn.value = ''; famMsg.textContent = `Вы в комнате ${this.net.code}. Ждём остальных…`; } else famMsg.textContent = 'Код — это 4–8 букв и цифр.'; };
+    if (this.net.code) { const lv = el('button', 'btn', fam, 'Выйти из комнаты'); lv.onclick = () => { this.net.leave(); this.menu(); }; }
+    if (!canPlayOnline()) { famBtn.disabled = true; joinBtn.disabled = true; famMsg.textContent = 'Этот браузер не умеет играть по сети.'; }
 
     const reset = el('button', 'btn danger', box, 'Начать заново…');
     let step = 0;

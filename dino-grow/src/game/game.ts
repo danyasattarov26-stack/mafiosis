@@ -56,6 +56,8 @@ export class Game {
   hooks: Partial<Hooks> = {};
   /** extra things to move each frame (friends online) */
   tickers: ((dt: number) => void)[] = [];
+  /** he roared (friends online hear it too) */
+  onRoar: () => void = () => {};
 
   private input = new THREE.Vector2();      // -1..1 from the finger or keys
   private target: THREE.Vector3 | null = null; // tap-to-go
@@ -176,6 +178,7 @@ export class Game {
   roar() {
     if (this.busy || this.paused) return;
     sound.call(this.animal.sound, this.size, 1);
+    this.onRoar();
     this.me.flash = 1; this.scared = 2.5; this.shake = Math.min(1, this.size / 12);
     this.fx.burst(this.mouth(), this.size * 0.8, ['#ffffff', '#ffe9a8'], 16, 1.4, 0.5, 0);
   }
@@ -387,6 +390,15 @@ export class Game {
     this.sun.position.copy(this.pos).add(new THREE.Vector3(30, 60, 40).multiplyScalar(Math.max(1, s / 4)));
     this.sun.target.position.copy(this.pos);
     const sc = this.sun.shadow.camera; const e = Math.max(6, s * 7); sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = 200 * Math.max(1, s / 4); sc.updateProjectionMatrix();
+  }
+
+  /** jump to a spot on the island (next to a friend) */
+  teleport(x: number, z: number) {
+    if (!isLand(x, z, 0.3) && !this.flyer && !this.swimmer) { const a = Math.atan2(z, x), d = Math.hypot(x, z); for (let k = d; k > 0; k -= 2) if (isLand(Math.cos(a) * k, Math.sin(a) * k, 0.3)) { x = Math.cos(a) * k; z = Math.sin(a) * k; break; } }
+    this.pos.set(x, 0, z); this.target = null; this.vel.set(0, 0, 0); this.ground();
+    this.cam.position.set(x, this.pos.y + this.size * 3, z + this.size * 4);
+    this.food.clear(); this.wild.clear();
+    this.fx.burst(this.pos.clone().setY(this.pos.y + this.size * 0.5), this.size, CONFETTI, 30, 1.2, 0.8, 0.5, false); sound.poof();
   }
 
   /** start the game in full (after the title tap) */
