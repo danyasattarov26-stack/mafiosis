@@ -46,6 +46,7 @@ export class Game {
   me!: Creature;
   pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.y);
   yaw = Math.PI;
+  private lastCamPos = new THREE.Vector3();
   vel = new THREE.Vector3();
   /** body length on screen right now (eases toward the real one) */
   size: number;
@@ -85,6 +86,17 @@ export class Game {
   private cocoon: THREE.Mesh;
   private pointer: { id: number; x: number; y: number; t: number; moved: boolean } | null = null;
   stick = { on: false, x: 0, y: 0, kx: 0, ky: 0 };
+  /** which way the camera looks (0 = north); it swings round behind him as he walks, and two fingers turn it */
+  camYaw = 0;
+  /** how far back the camera sits (pinch, mouse wheel): 0.5 close … 2.5 far */
+  zoom = 1;
+  /** a drag steers in the directions the camera had when the finger went down, so the camera can swing round without bending his path */
+  private dragYaw = 0;
+  /** after a turn by hand, the camera leaves the angle alone for a while */
+  private camHold = 0;
+  private steering = false;
+  private touches = new Map<number, { x: number; y: number }>();
+  private gesture: { d: number; a: number; mx: number; zoom: number; yaw: number } | null = null;
 
   constructor(public canvas: HTMLCanvasElement, p: P.Progress, public quality: Quality = 'high') {
     this.p = p;
@@ -139,7 +151,10 @@ export class Game {
 
   private resize() {
     this.r.setSize(innerWidth, innerHeight, false);
-    this.cam.aspect = innerWidth / innerHeight; this.cam.updateProjectionMatrix();
+    this.cam.aspect = innerWidth / innerHeight;
+    // a phone held upright is narrow: a wider lens, so he still sees around him
+    this.cam.fov = this.cam.aspect < 1 ? 66 : this.cam.aspect < 1.4 ? 55 : 50;
+    this.cam.updateProjectionMatrix();
   }
 
   /** put his current animal on screen */
@@ -157,13 +172,36 @@ export class Game {
   // ---------- input ----------
   private bindInput() {
     const c = this.canvas;
+    try { const z = Number(localStorage.getItem('dino-zoom')); if (z >= 0.5 && z <= 2.5) this.zoom = z; } catch { /* no storage */ }
+    const keepZoom = () => { try { localStorage.setItem('dino-zoom', this.zoom.toFixed(2)); } catch { /* no storage */ } };
+    const twoFinger = () => {
+      const [p, q] = [...this.touches.values()];
+      return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x), mx: (p.x + q.x) / 2 };
+    };
     c.addEventListener('pointerdown', e => {
-      if (this.pointer) return;
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { c.setPointerCapture?.(e.pointerId); } catch { /* the finger already lifted */ }
+      if (this.touches.size === 2) {
+        // two fingers: pinch to zoom, turn or slide sideways to swing the camera round; no walking meanwhile
+        this.pointer = null; this.stick.on = false; this.input.set(0, 0);
+        const g = twoFinger(); this.gesture = { ...g, zoom: this.zoom, yaw: this.camYaw };
+        return;
+      }
+      if (this.pointer || this.touches.size > 2) return;
       this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       this.stick = { on: true, x: e.clientX, y: e.clientY, kx: e.clientX, ky: e.clientY };
-      c.setPointerCapture?.(e.pointerId);
+      this.steering = false;
     });
     c.addEventListener('pointermove', e => {
+      const t = this.touches.get(e.pointerId); if (t) { t.x = e.clientX; t.y = e.clientY; }
+      if (this.gesture && this.touches.size >= 2) {
+        const g = twoFinger(), g0 = this.gesture;
+        this.zoom = THREE.MathUtils.clamp(g0.zoom * g0.d / Math.max(20, g.d), 0.5, 2.5);
+        let da = g.a - g0.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+        this.camYaw = g0.yaw - da - (g.mx - g0.mx) / innerWidth * Math.PI * 1.5;
+        this.camHold = 6;
+        return;
+      }
       const pt = this.pointer; if (!pt || pt.id !== e.pointerId) return;
       const dx = e.clientX - pt.x, dy = e.clientY - pt.y, d = Math.hypot(dx, dy);
       if (d > 12) { pt.moved = true; this.target = null; }
@@ -173,11 +211,18 @@ export class Game {
       this.stick.kx = pt.x + (d > 0 ? dx / d * Math.min(d, R) : 0); this.stick.ky = pt.y + (d > 0 ? dy / d * Math.min(d, R) : 0);
     });
     const up = (e: PointerEvent) => {
+      this.touches.delete(e.pointerId);
+      if (this.gesture) { if (this.touches.size < 2) { this.gesture = null; keepZoom(); } return; }
       const pt = this.pointer; if (!pt || pt.id !== e.pointerId) return;
       this.pointer = null; this.stick.on = false; this.input.set(0, 0);
       if (!pt.moved && performance.now() - pt.t < 350) this.tapAt(e.clientX, e.clientY);
     };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    // mouse wheel zooms; Q/E (Й/У) turn the camera
+    c.addEventListener('wheel', e => { e.preventDefault(); this.zoom = THREE.MathUtils.clamp(this.zoom * Math.exp(e.deltaY * 0.0015), 0.5, 2.5); keepZoom(); }, { passive: false });
+    // Safari zooms the whole page on a pinch even when told not to; the pinch belongs to the camera
+    for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
     addEventListener('keydown', e => { this.keys.add(e.key.toLowerCase()); if (e.key === ' ') this.roar(); });
     addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
@@ -375,7 +420,15 @@ export class Game {
     }
     if (want.length() > 1) want.normalize();
     if (this.busy) want.set(0, 0);
-    // the camera looks north, so screen up = world -z
+    // the camera turns, so turn screen directions into the world: a finger drag uses the camera as it was when
+    // the finger went down, keys use it as it is now (a tap-to-walk target is already in the world)
+    if (this.keys.has('q') || this.keys.has('й')) { this.camYaw += dt * 1.8; this.camHold = 6; }
+    if (this.keys.has('e') || this.keys.has('у')) { this.camYaw -= dt * 1.8; this.camHold = 6; }
+    if (!this.target && want.lengthSq() > 0.0001) {
+      if (!this.steering) { this.steering = true; this.dragYaw = this.camYaw; }
+      const cy = this.dragYaw, cs = Math.cos(cy), sn = Math.sin(cy);
+      want.set(cs * want.x + sn * want.y, -sn * want.x + cs * want.y);
+    } else if (!this.pointer) this.steering = false;
     const inAir = this.flyer && this.airborne;
     // flying is fastest; flyers walk slowly on the ground; swimmers are quick in the water and slow on land
     const base = this.speed() * (inAir ? 1.35 : this.flyer ? 0.5 : this.swimmer ? (this.wet ? 1.3 : this.animal.move === 'swim' ? 0.55 : 1) : 1);
@@ -455,9 +508,22 @@ export class Game {
 
   private camera(dt: number) {
     const s = this.size;
-    const dist = s * 2.5 + Math.min(1.8, s * 1.2) + (this.flyer ? s * 0.6 : 0), up = s * 1.15 + Math.min(0.8, s * 0.6);
+    // swing round behind him while he walks, so he sees where he's going (unless the camera was just turned by hand)
+    this.camHold = Math.max(0, this.camHold - dt);
+    const moving = Math.hypot(this.me.obj.position.x - this.lastCamPos.x, this.me.obj.position.z - this.lastCamPos.z) / Math.max(dt, 1e-4);
+    this.lastCamPos.copy(this.me.obj.position);
+    if (this.camHold <= 0 && !this.busy && moving > this.speed() * 0.3) {
+      let d = (this.yaw + Math.PI) - this.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const w = 1.1 * dt; this.camYaw += THREE.MathUtils.clamp(d, -w, w) * Math.min(1, Math.abs(d) * 2);
+    }
+    // further back and higher than before, more so on a narrow phone screen; pinch / wheel scale it
+    const narrow = this.cam.aspect < 1 ? 1.12 : 1, z = this.zoom * narrow;
+    const dist = (s * 3.1 + Math.min(2.4, s * 1.6) + (this.flyer ? s * 0.6 : 0)) * z, up = (s * 1.5 + Math.min(1, s * 0.75)) * z;
+    const fwdX = -Math.sin(this.camYaw), fwdZ = -Math.cos(this.camYaw);
+    // look a little ahead of him, so he sits low on the screen with the way ahead above him
     const look = tmp.copy(this.pos).setY(this.pos.y + s * 0.35);
-    const want = tmp2.set(look.x, look.y + up, look.z + dist);
+    look.x += fwdX * s * 0.9 * z; look.z += fwdZ * s * 0.9 * z;
+    const want = tmp2.set(look.x - fwdX * dist, look.y + up, look.z - fwdZ * dist);
     const gh = Math.max(0, height(want.x, want.z)) + s * 0.6 + Math.min(0.3, s * 0.5);
     if (want.y < gh) want.y = gh;
     // snap when far off (start, teleport, a big growth), glide otherwise; never let it dip under the ground
@@ -466,7 +532,7 @@ export class Game {
     if (this.cam.position.y < under) this.cam.position.y = under;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 1.5); this.cam.position.x += (Math.random() - 0.5) * this.shake * s * 0.3; this.cam.position.y += (Math.random() - 0.5) * this.shake * s * 0.3; }
     this.cam.lookAt(look);
-    if ((this.viewT -= dt) <= 0) { this.viewT = 0.2; if (s > 1.2) for (const k of this.world.clearView(this.cam.position.x, this.cam.position.z, this.pos.x, this.pos.z, s)) { this.fx.burst(k, s * 0.7, LEAVES, 30, 1.2, 1.2, 1, false); sound.stomp(s); this.shake = Math.max(this.shake, 0.3); } }
+    if ((this.viewT -= dt) <= 0) { this.viewT = 0.2; for (const k of this.world.clearView(this.cam.position.x, this.cam.position.z, this.pos.x, this.pos.z, s)) { this.fx.burst(k, s * 0.7, LEAVES, 30, 1.2, 1.2, 1, false); sound.stomp(s); this.shake = Math.max(this.shake, 0.3); } }
     const fog = this.scene.fog as THREE.Fog; fog.near = dist * 2 + 30; fog.far = dist * 8 + 380;
     this.cam.near = Math.max(0.006, s * 0.08); this.cam.far = Math.max(fog.far * 1.3, 900); this.cam.updateProjectionMatrix();
     // the sun follows him so his shadow stays sharp

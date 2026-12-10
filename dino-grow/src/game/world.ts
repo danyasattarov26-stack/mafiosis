@@ -133,9 +133,12 @@ export class World {
   water: THREE.Mesh;
   smoke: THREE.Points;
   trees: Scatter[] = [];
+  /** big rocks: they step out of the camera's way too, but nothing knocks them over */
+  blockers: Scatter[] = [];
   scatters: (Scatter & { colorize?: (m: THREE.InstancedMesh, i: number) => void })[] = [];
   private fillAt = new THREE.Vector3(1e9, 0, 1e9);
   grass: Grass;
+  farGrass: Grass;
   private lava: THREE.Mesh;
   private t = 0;
   /** shared clock for the plants swaying in the wind */
@@ -146,7 +149,7 @@ export class World {
     const seg = quality === 'low' ? 160 : 240;
     const geo = new THREE.PlaneGeometry(R * 2.4, R * 2.4, seg, seg); geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute, cols = new Float32Array(pos.count * 3), c = new THREE.Color();
-    const sand = new THREE.Color('#f0d99a'), grassC = new THREE.Color('#6dbf48'), lushC = new THREE.Color('#4f9c38'), sunC = new THREE.Color('#9fcb55'), jungleC = new THREE.Color('#3f9a3e'), rockC = new THREE.Color('#8a7464'), ash = new THREE.Color('#5e524c'), mud = new THREE.Color('#9c8a5a'), lavaC = new THREE.Color('#ff6a1a');
+    const sand = new THREE.Color('#f0d99a'), grassC = new THREE.Color('#7fc94f'), lushC = new THREE.Color('#62b041'), sunC = new THREE.Color('#a3d25c'), jungleC = new THREE.Color('#3f9a3e'), rockC = new THREE.Color('#8a7464'), ash = new THREE.Color('#5e524c'), mud = new THREE.Color('#9c8a5a'), lavaC = new THREE.Color('#ff6a1a');
     // a little map of the island for the grass: height, how grassy, how jungly
     const E = R * 2.4, N = seg + 1, map = new Uint16Array(N * N * 4);
     for (let i = 0; i < pos.count; i++) {
@@ -204,7 +207,7 @@ export class World {
       };
       return m;
     };
-    const scatter = (kind: string, geo: THREE.BufferGeometry, n: number, size: [number, number], where: (x: number, z: number, h: number) => number, o: { bend?: number; tree?: boolean; colorize?: (m: THREE.InstancedMesh, i: number) => void; minH?: number; near?: number } = {}) => {
+    const scatter = (kind: string, geo: THREE.BufferGeometry, n: number, size: [number, number], where: (x: number, z: number, h: number) => number, o: { bend?: number; tree?: boolean; block?: boolean; colorize?: (m: THREE.InstancedMesh, i: number) => void; minH?: number; near?: number } = {}) => {
       const spots: Scatter['spots'] = [];
       for (let tries = 0; spots.length < n && tries < n * 30; tries++) {
         const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R, x = Math.cos(a) * d, z = Math.sin(a) * d, h = height(x, z);
@@ -222,7 +225,7 @@ export class World {
       this.group.add(mesh);
       const base = o.near ?? 120;
       const sc: Scatter & { colorize?: typeof o.colorize } = { kind, mesh, spots, mats, near: sz => Math.max(base, sz * base * 0.15), hidden: new Set(), colorize: o.colorize };
-      this.scatters.push(sc); if (o.tree) this.trees.push(sc);
+      this.scatters.push(sc); if (o.tree) this.trees.push(sc); if (o.block) this.blockers.push(sc);
       return sc;
     };
     const nat = (k: NatureKind, fallback: keyof typeof SHAPES) => NATURE[k] ?? SHAPES[fallback]();
@@ -238,7 +241,7 @@ export class World {
     scatter('fern', nat('fernClump', 'fern'), 1300 * mul, [0.45, 1.5], (x, z) => (0.15 + jungle(x, z)) * notVolcano(x, z), { bend: 0.08, near: 90 });
     scatter('bush', nat('tropicalFernBush', 'bush'), 600 * mul, [0.7, 2.2], (x, z) => (0.35 + jungle(x, z) * 0.45) * notVolcano(x, z), { bend: 0.06, near: 100 });
     scatter('flower', SHAPES.flower(), 2600 * mul, [0.35, 1.4], (x, z) => (1 - jungle(x, z) * 0.7) * notVolcano(x, z), { bend: 0.1, colorize: tint(['#ffffff', '#ff8fb5', '#ffd84a', '#9fd0ff', '#ff7a4a', '#c99bff']), near: 70 });
-    scatter('rock', nat('basaltBoulder', 'rock'), 360 * mul, [0.5, 6.5], (x, z) => 0.4 + (1 - notVolcano(x, z)) * 1.5, { near: 220 });
+    scatter('rock', nat('basaltBoulder', 'rock'), 360 * mul, [0.5, 6.5], (x, z) => 0.4 + (1 - notVolcano(x, z)) * 1.5, { near: 220, block: true });
     scatter('mossrock', nat('fernCoveredBoulder', 'rock'), 160 * mul, [0.8, 3.5], (x, z) => (0.2 + jungle(x, z) * 0.8) * notVolcano(x, z), { near: 140 });
     scatter('beachgrass', nat('beachGrassTuft', 'grass'), 1100 * mul, [0.3, 0.9], (_x, _z, h) => beach(h), { bend: 0.15, minH: 0.6, near: 70 });
     scatter('mushroom', SHAPES.mushroom(), 700 * mul, [0.25, 1.1], (x, z) => 0.15 + jungle(x, z), { near: 60 });
@@ -248,8 +251,10 @@ export class World {
     // grass everywhere near him
     const mapTex = new THREE.DataTexture(map, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
     mapTex.magFilter = THREE.LinearFilter; mapTex.minFilter = THREE.LinearFilter; mapTex.needsUpdate = true;
-    this.grass = new Grass(quality === 'low' ? 12000 : quality === 'medium' ? 24000 : 40000, mapTex, E, seg);
-    this.group.add(this.grass.mesh);
+    const blades = quality === 'low' ? 12000 : quality === 'medium' ? 24000 : 40000;
+    this.grass = new Grass(blades, mapTex, E, seg);
+    this.farGrass = new Grass(Math.round(blades * 0.6), mapTex, E, seg, true);
+    this.group.add(this.grass.mesh, this.farGrass.mesh);
 
     // a glowing lava lake in the crater
     const ch = height(VOLCANO.x, VOLCANO.y);
@@ -289,12 +294,13 @@ export class World {
   clearView(cx: number, cz: number, px: number, pz: number, size: number): THREE.Vector3[] {
     const knocked: THREE.Vector3[] = [];
     const dx = px - cx, dz = pz - cz, L2 = dx * dx + dz * dz || 1;
-    for (const sc of this.trees) {
+    for (const sc of [...this.trees, ...this.blockers]) {
+      const tree = this.trees.includes(sc);
       const was = sc.hidden, now = new Set<number>();
       sc.spots.forEach((s, i) => {
         // a giant knocks over the trees he walks into
         const near = Math.hypot(s.x - px, s.z - pz);
-        if (size > 10 && near < size * 0.35 + s.s * 0.15) { now.add(i); if (!was.has(i)) knocked.push(new THREE.Vector3(s.x, height(s.x, s.z) + s.s * 0.6, s.z)); return; }
+        if (tree && size > 10 && near < size * 0.35 + s.s * 0.15) { now.add(i); if (!was.has(i)) knocked.push(new THREE.Vector3(s.x, height(s.x, s.z) + s.s * 0.6, s.z)); return; }
         const t = THREE.MathUtils.clamp(((s.x - cx) * dx + (s.z - cz) * dz) / L2, 0, 1);
         if (t >= 1) return;
         const qx = cx + dx * t - s.x, qz = cz + dz * t - s.z;
@@ -312,6 +318,7 @@ export class World {
     this.t += dt;
     this.sway.value = this.t;
     this.grass.update(this.t, px, py, pz, size);
+    this.farGrass.update(this.t, px, py, pz, size);
     // bring the plants around him into view as he moves (and as he grows)
     const moved = Math.hypot(px - this.fillAt.x, pz - this.fillAt.z), grew = Math.abs(size - this.fillAt.y) / Math.max(0.01, this.fillAt.y);
     if (moved > Math.max(8, size * 3) || grew > 0.15) this.refillAll(px, pz, size);
