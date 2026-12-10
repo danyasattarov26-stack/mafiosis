@@ -8,7 +8,7 @@ import * as P from '../game/progress';
 import { BY_KEY, VINE_ORDER, VINE_INFO, VINES, BUGS, vineOf, type Animal, type Vine } from '../data/tree';
 import { portrait, portraitNow } from '../render/portraits';
 import { sound } from '../audio';
-import { wipe } from '../save';
+import { wipe, save } from '../save';
 import type { Game } from '../game/game';
 import { canPlayOnline, myName, setMyName, type Net } from '../net/room';
 import { MODELS_CREDITS, SOUND_CREDITS, MUSIC_CREDITS, VOICE_CREDIT } from '../credits';
@@ -53,6 +53,7 @@ export class UI {
       pick: () => this.picker(),
       became: a => this.card(a),
       top: all => this.topParty(all),
+      hurt: shrink => this.ouch(shrink),
     };
     net.onChange = () => this.refresh();
     addEventListener('keydown', e => { if (e.key === 'Escape') { if (this.overlay?.dataset.kind === 'menu') this.close(); else this.menu(); } });
@@ -61,7 +62,7 @@ export class UI {
     // no pinch zoom or double-tap zoom on the iPad
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('dblclick', e => e.preventDefault());
-    const tick = () => { this.drawStick(); requestAnimationFrame(tick); }; tick();
+    const tick = () => { this.drawStick(); this.drawButtons(); requestAnimationFrame(tick); }; tick();
   }
 
   // ---------- the HUD ----------
@@ -76,8 +77,13 @@ export class UI {
     h.appendChild(this.nextBox);
     press(this.nextBox, () => { const n = P.next(this.g.p); sound.say(n && this.g.p.seen.includes(n.key) ? 'name-' + n.key : 'secret', true); });
 
-    const roar = el('button', 'big roar', h, '<span>🦖</span>');
+    const roar = el('button', 'big roar', h, '<svg viewBox="0 0 160 160"><circle cx="80" cy="80" r="72" class="charge"/></svg><span>🦖</span>');
     press(roar, () => this.g.roar());
+    this.roarBtn = roar; this.charge = roar.querySelector('.charge')!;
+    // flyers: land to walk, or take off again
+    const fly = el('button', 'big flybtn', h, '<span></span>');
+    press(fly, () => { this.g.toggleFly(); sound.say(this.g.airborne ? 'takeoff' : 'land', true); });
+    this.flyBtn = fly;
     const tree = el('button', 'big tree', h, '<span>🌳</span>');
     press(tree, () => this.tree());
     const book = el('button', 'big book', h, '<span>📖</span>');
@@ -97,6 +103,24 @@ export class UI {
     this.refresh();
   }
   private bookBtn!: HTMLElement;
+  private roarBtn!: HTMLElement;
+  private charge!: SVGCircleElement;
+  private flyBtn!: HTMLElement;
+  private drawButtons() {
+    const c = this.g.roarCharge, C = 2 * Math.PI * 72;
+    this.charge.style.strokeDasharray = `${C}`; this.charge.style.strokeDashoffset = `${C * (1 - c)}`;
+    this.roarBtn.classList.toggle('ready', c >= 1);
+    this.flyBtn.style.display = this.g.flyer ? '' : 'none';
+    const icon = this.g.airborne ? '👣' : '🪶';
+    const sp = this.flyBtn.firstElementChild as HTMLElement;
+    if (sp.textContent !== icon) sp.textContent = icon;
+  }
+  /** a red flash when a meat-eater bites */
+  private ouch(shrink: boolean) {
+    this.refresh();
+    const v = el('div', 'ouch' + (shrink ? ' shrink' : ''), this.root);
+    setTimeout(() => v.remove(), 700);
+  }
   private friendsBox!: HTMLElement;
 
   refresh() {
@@ -156,7 +180,32 @@ export class UI {
     const go = el('button', 'play', o, '▶');
     const showcase = el('div', 'parade', o);
     for (const k of ['ant', 'beetle', 'velociraptor', 'stegosaurus', 'trex', 'pteranodon']) showcase.appendChild(pic(k, false));
-    press(go, () => { this.overlay = null; o.remove(); onPlay(); });
+    press(go, () => { sound.tap(); this.levels(onPlay); });
+  }
+
+  /** easy, normal or hard, in pictures: tap to hear, tap again (or ✔) to play */
+  levels(onPlay: () => void) {
+    const o = this.open('title', 'title levels');
+    const row = el('div', 'lvrow', o);
+    const LV: { lv: P.Level; pic: string; stars: number; c: string }[] = [
+      { lv: 'easy', pic: 'compsognathus', stars: 1, c: '#5cc45a' },
+      { lv: 'normal', pic: 'velociraptor', stars: 2, c: '#f3b62e' },
+      { lv: 'hard', pic: 'trex', stars: 3, c: '#e8524a' },
+    ];
+    let chosen: P.Level = this.g.p.level;
+    const go = () => { this.g.p.level = chosen; save(this.g.p, true); this.overlay = null; o.remove(); onPlay(); };
+    for (const L of LV) {
+      const card = el('div', 'lvcard' + (L.lv === chosen ? ' sel' : ''), row); card.style.setProperty('--c', L.c);
+      card.appendChild(pic(L.pic, false, 'pic'));
+      el('div', 'stars', card, '★'.repeat(L.stars));
+      const ok = el('button', 'ok', card, '✔');
+      press(card, () => {
+        if (chosen === L.lv && card.classList.contains('heard')) { go(); return; }
+        chosen = L.lv; row.querySelectorAll('.lvcard').forEach(c => c.classList.toggle('sel', c === card));
+        card.classList.add('heard'); sound.say('level-' + L.lv, true);
+      });
+      press(ok, () => { chosen = L.lv; go(); });
+    }
   }
 
   /** the three vines: tap to hear, tap again (or the big tick) to choose */
@@ -274,7 +323,11 @@ export class UI {
     const box = el('div', 'panel', o);
     el('h2', '', box, 'Для взрослых');
     const p = this.g.p;
-    el('p', 'muted', box, `Сейчас: ${this.g.animal.ru} · животных: ${p.seen.length} из ${Object.keys(BY_KEY).length} · ветки: ${p.done.length}/3 · в игре ${Math.round(p.played / 60)} мин`);
+    el('p', 'muted', box, `Сейчас: ${this.g.animal.ru} · животных: ${p.seen.length} из ${BUGS.length + VINE_ORDER.reduce((n, v) => n + VINES[v].length, 0)} · ветки: ${p.done.length}/3 · в игре ${Math.round(p.played / 60)} мин`);
+    const lvRow = el('label', 'row', box, '<span>Сложность</span>');
+    const lvSel = el('select', '', lvRow);
+    for (const [v, t] of [['easy', 'Легко — никто не обижает'], ['normal', 'Средне — хищники кусают'], ['hard', 'Трудно — можно уменьшиться']]) { const op = el('option', '', lvSel, t); op.value = v; }
+    lvSel.value = p.level; lvSel.onchange = () => { p.level = lvSel.value as P.Level; save(p, true); };
 
     const vol = el('label', 'row', box, '<span>Громкость</span>');
     const r = el('input', '', vol); r.type = 'range'; r.min = '0'; r.max = '1'; r.step = '0.05'; r.value = String(sound.volume);

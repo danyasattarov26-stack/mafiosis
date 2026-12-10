@@ -7,7 +7,7 @@ import { height, isLand } from './world';
 import type { Vine } from '../data/tree';
 
 export type FoodKind = 'berry' | 'leaf' | 'fruit' | 'mushroom' | 'nectar' | 'seed' | 'gold';
-export interface Food { mesh: THREE.Object3D; kind: FoodKind; size: number; worth: number; t: number; base: THREE.Vector3; air: boolean }
+export interface Food { mesh: THREE.Object3D; kind: FoodKind; size: number; worth: number; t: number; base: THREE.Vector3; air: boolean; fall: number; wet: boolean }
 
 const MENU: Record<Vine | 'bugs', FoodKind[]> = {
   bugs: ['berry', 'seed', 'leaf', 'berry', 'mushroom'],
@@ -60,32 +60,44 @@ export class FoodField {
   items: Food[] = [];
   private want = 34;
 
-  /** keep the food near (x,z) and sized for a body of `size`; flyers get theirs in the air at `alt` */
-  update(dt: number, x: number, z: number, size: number, vine: Vine | null, flyer: boolean, alt: number, swim: boolean) {
-    const far = size * 22 + 8;
+  /** keep the food near (x,z) and sized for a body of `size`; swimmers find some floating on the water too */
+  update(dt: number, x: number, z: number, size: number, vine: Vine | null, swim: boolean) {
+    const far = size * 22 + Math.min(8, size * 10);
     for (let i = this.items.length - 1; i >= 0; i--) {
       const f = this.items[i]; f.t += dt;
       const d = Math.hypot(f.base.x - x, f.base.z - z);
       // food from a much smaller size is too tiny now: let it go
       if (d > far || f.size < size * 0.12) { this.remove(i); continue; }
-      f.mesh.position.copy(f.base); f.mesh.position.y += Math.sin(f.t * 2 + i) * f.size * (f.air ? 0.35 : 0.08);
+      // fruit shaken from a tree falls and bounces
+      if (f.fall > 0) { f.fall = Math.max(0, f.fall - dt * size * 6); }
+      f.mesh.position.copy(f.base); f.mesh.position.y += f.fall + (f.wet ? Math.sin(f.t * 2 + i) * f.size * 0.08 - f.size * 0.3 : Math.sin(f.t * 2 + i) * f.size * 0.08);
       f.mesh.rotation.y += dt * (f.kind === 'gold' ? 2 : 0.6);
       const pop = Math.min(1, f.t * 3); f.mesh.scale.setScalar(f.size * (pop < 1 ? pop * (2 - pop) : 1) * (f.kind === 'gold' ? 1 + Math.sin(f.t * 6) * 0.08 : 1));
     }
     let tries = 0;
     while (this.items.length < this.want && tries++ < 60) {
-      const a = Math.random() * Math.PI * 2, r = size * (2.5 + Math.random() * 14) + 1;
+      const a = Math.random() * Math.PI * 2, r = size * (2.5 + Math.random() * 14) + Math.min(1, size * 2);
       const fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r;
       if (Math.hypot(fx, fz) > 340) continue;
       const land = isLand(fx, fz, 0.4);
-      if (!land && !flyer && !swim) continue;
-      const kind: FoodKind = Math.random() < 0.06 ? 'gold' : pick(MENU[vine ?? 'bugs']);
-      const fs = size * (kind === 'gold' ? 0.4 : 0.3) * (0.85 + Math.random() * 0.3);
-      const gy = Math.max(0, height(fx, fz));
-      const air = flyer && (kind === 'nectar' || kind === 'fruit' || kind === 'gold' || Math.random() < 0.6);
-      const y = air ? gy + alt + (Math.random() - 0.4) * size * 0.8 : gy + fs * 0.5;
-      const mesh = make(kind); this.group.add(mesh);
-      this.items.push({ mesh, kind, size: fs, worth: kind === 'gold' ? 3 : 1, t: 0, base: new THREE.Vector3(fx, y, fz), air });
+      if (!land && !(swim && height(fx, fz) < -size * 0.3)) continue;
+      this.add(fx, fz, size, vine, !land, 0);
+    }
+  }
+  private add(fx: number, fz: number, size: number, vine: Vine | null, wet: boolean, fall: number) {
+    const kind: FoodKind = Math.random() < 0.06 ? 'gold' : wet ? pick(['leaf', 'berry', 'fruit'] as FoodKind[]) : pick(MENU[vine ?? 'bugs']);
+    const fs = size * (kind === 'gold' ? 0.4 : 0.3) * (0.85 + Math.random() * 0.3);
+    const gy = wet ? 0 : Math.max(0, height(fx, fz)) + fs * 0.5;
+    const mesh = make(kind); this.group.add(mesh);
+    this.items.push({ mesh, kind, size: fs, worth: kind === 'gold' ? 3 : 1, t: 0, base: new THREE.Vector3(fx, gy, fz), air: false, fall, wet });
+  }
+  /** a roar shakes fruit down around him */
+  shake(x: number, z: number, size: number, vine: Vine | null, n = 4) {
+    for (let k = 0, made = 0; k < 30 && made < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = size * (1.2 + Math.random() * 2.5);
+      const fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r;
+      if (!isLand(fx, fz, 0.4)) continue;
+      this.add(fx, fz, size, vine, false, size * (2 + Math.random() * 2)); made++;
     }
   }
 

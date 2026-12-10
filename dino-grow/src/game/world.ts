@@ -6,6 +6,8 @@
 */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { NATURE, type NatureKind } from './nature';
+import { Grass } from './grass';
 
 export const R = 360;                       // island radius
 export const VOLCANO = new THREE.Vector2(0, -175);
@@ -25,7 +27,9 @@ export function height(x: number, z: number): number {
   const dv = Math.hypot(x - VOLCANO.x, z - VOLCANO.y);
   h += 52 * Math.pow(Math.max(0, 1 - dv / 105), 1.7) - 14 * Math.pow(Math.max(0, 1 - dv / 16), 1.5);
   const dp = Math.hypot(x - POND.x, z - POND.y);
-  h -= 6.5 * (1 - ss(dp, 18, 44));
+  // the pond: a real bowl of water (about 3 m deep in the middle, 30 m across) with gently sloping banks
+  const k = 1 - ss(dp, 16, 62);
+  h = h * (1 - k) + (-3.2 + dp * dp * 0.004) * k;
   return h;
 }
 /** how jungly a place is (0 meadow → 1 deep jungle) */
@@ -114,103 +118,179 @@ export const SHAPES = {
   },
 };
 
-export interface Scatter { kind: keyof typeof SHAPES; mesh: THREE.InstancedMesh; spots: { x: number; z: number; s: number; ry: number; tilt: number }[] }
+export interface Scatter {
+  kind: string; mesh: THREE.InstancedMesh; spots: { x: number; z: number; s: number; ry: number; tilt: number }[];
+  /** world matrix of each spot */
+  mats: Float32Array;
+  /** drawn only this far from him (grows with his size), so the iPad isn't drawing the whole island */
+  near: (size: number) => number;
+  /** spots tucked away (trees in front of the camera, trees a giant knocked over) */
+  hidden: Set<number>;
+}
 
 export class World {
   group = new THREE.Group();
   water: THREE.Mesh;
   smoke: THREE.Points;
   trees: Scatter[] = [];
-  private grass: THREE.InstancedMesh;
-  private grassBase: Float32Array;
-  private grassCenter = new THREE.Vector2(1e9, 1e9);
+  scatters: (Scatter & { colorize?: (m: THREE.InstancedMesh, i: number) => void })[] = [];
+  private fillAt = new THREE.Vector3(1e9, 0, 1e9);
+  grass: Grass;
+  private lava: THREE.Mesh;
   private t = 0;
+  /** shared clock for the plants swaying in the wind */
+  private sway = { value: 0 };
 
   constructor(quality: 'low' | 'medium' | 'high' = 'high', keepOut: { x: number; z: number; r: number }[] = []) {
     // ground
     const seg = quality === 'low' ? 160 : 240;
     const geo = new THREE.PlaneGeometry(R * 2.4, R * 2.4, seg, seg); geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute, cols = new Float32Array(pos.count * 3), c = new THREE.Color();
-    const sand = new THREE.Color('#f0d99a'), grassC = new THREE.Color('#78c850'), jungleC = new THREE.Color('#3f9a3e'), rockC = new THREE.Color('#8a7464'), ash = new THREE.Color('#5e524c'), mud = new THREE.Color('#9c8a5a');
+    const sand = new THREE.Color('#f0d99a'), grassC = new THREE.Color('#6dbf48'), lushC = new THREE.Color('#4f9c38'), sunC = new THREE.Color('#9fcb55'), jungleC = new THREE.Color('#3f9a3e'), rockC = new THREE.Color('#8a7464'), ash = new THREE.Color('#5e524c'), mud = new THREE.Color('#9c8a5a'), lavaC = new THREE.Color('#ff6a1a');
+    // a little map of the island for the grass: height, how grassy, how jungly
+    const E = R * 2.4, N = seg + 1, map = new Uint16Array(N * N * 4);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), h = height(x, z);
       pos.setY(i, h);
       const dv = Math.hypot(x - VOLCANO.x, z - VOLCANO.y), dp = Math.hypot(x - POND.x, z - POND.y);
-      c.copy(grassC).lerp(jungleC, jungle(x, z));
+      // meadow in patches: lush dark green, fresh green and sunny yellow-green, so far-off ground reads as grass too
+      const pn = Math.sin(x * 0.045 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.05 - x * 0.012) + Math.sin((x - z) * 0.11) * 0.35 + Math.sin(x * 0.31 + z * 0.27) * 0.15;
+      c.copy(grassC).lerp(pn > 0 ? lushC : sunC, Math.min(1, Math.abs(pn) * 0.9));
+      c.lerp(jungleC, jungle(x, z));
       c.lerp(rockC, ss(h, 9, 18) * (1 - ss(dv, 60, 120))); c.lerp(ash, 1 - ss(dv, 18, 40));
       c.lerp(mud, (1 - ss(dp, 36, 46)) * ss(dp, 20, 30));
       c.lerp(sand, 1 - ss(h, 0.9, 2.2));
+      // lava streaks running down the volcano
+      const va = Math.atan2(z - VOLCANO.y, x - VOLCANO.x), streak = Math.pow(Math.max(0, Math.sin(va * 7 + Math.sin(dv * 0.08) * 0.6)), 24);
+      c.lerp(lavaC, streak * (1 - ss(dv, 20, 75)) * ss(dv, 12, 18));
       const k = 0.93 + Math.sin(x * 1.7 + z * 2.3) * 0.04; cols.set([c.r * k, c.g * k, c.b * k], i * 3);
+      const gi = Math.round((x / E + 0.5) * seg), gj = Math.round((z / E + 0.5) * seg);
+      if (gi >= 0 && gi < N && gj >= 0 && gj < N) {
+        const dens = ss(h, 1.0, 1.9) * ss(dv, 42, 75) * (1 - 0.7 * (1 - ss(dp, 38, 50))) * (1 - 0.35 * jungle(x, z)) * (1 - ss(h, 13, 20) * (1 - ss(dv, 60, 120)));
+        map.set([THREE.DataUtils.toHalfFloat(h), THREE.DataUtils.toHalfFloat(dens), THREE.DataUtils.toHalfFloat(jungle(x, z)), 0], (gj * N + gi) * 4);
+      }
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
     ground.receiveShadow = true; ground.name = 'ground'; this.group.add(ground);
 
     // sea and pond (one water sheet)
-    this.water = new THREE.Mesh(new THREE.CircleGeometry(4000, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3ab7e0', transparent: true, opacity: 0.82, roughness: 0.15, metalness: 0.1 }));
-    this.water.position.y = 0; this.group.add(this.water);
+    // shallow water is clear turquoise, deep water is blue
+    const wg = new THREE.PlaneGeometry(E, E, 120, 120).rotateX(-Math.PI / 2);
+    const wp = wg.getAttribute('position'), wc = new Float32Array(wp.count * 4), shallow = new THREE.Color('#6fe6e0'), deep = new THREE.Color('#1f86cc');
+    for (let i = 0; i < wp.count; i++) {
+      const depth = -height(wp.getX(i), wp.getZ(i)), f = ss(depth, 0, 7);
+      c.copy(shallow).lerp(deep, f); wc.set([c.r, c.g, c.b, depth < -0.6 ? 0 : 0.45 + 0.45 * f], i * 4);
+    }
+    wg.setAttribute('color', new THREE.BufferAttribute(wc, 4));
+    this.water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.12, metalness: 0.1, depthWrite: false }));
+    this.water.position.y = 0; this.water.renderOrder = 1; this.group.add(this.water);
+    const ocean = new THREE.Mesh(new THREE.RingGeometry(E * 0.45, 4000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1f86cc', roughness: 0.15, metalness: 0.1 }));
+    ocean.position.y = -0.03; this.group.add(ocean);
     const foam = new THREE.Mesh(new THREE.RingGeometry(R * 0.93, R * 0.99, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25 }));
     foam.position.y = 0.05; this.group.add(foam);
 
-    // plants and rocks
+    // plants and rocks: Polyfork's prehistoric plants where they loaded, simple shapes otherwise
     const r = rng(42);
-    const scatter = (kind: keyof typeof SHAPES, n: number, size: [number, number], where: (x: number, z: number, h: number) => number, colorize?: (m: THREE.InstancedMesh, i: number) => void) => {
+    const sway = this.sway;
+    const mat = (bend: number) => {
+      const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+      if (bend > 0) m.onBeforeCompile = sh => {
+        sh.uniforms.uSway = sway;
+        sh.vertexShader = 'uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          float ph = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.11;
+          float bw = ${bend.toFixed(3)} * transformed.y * transformed.y;
+          transformed.x += sin(uSway * 1.3 + ph) * bw; transformed.z += cos(uSway * 1.1 + ph * 1.7) * bw * 0.6;`);
+      };
+      return m;
+    };
+    const scatter = (kind: string, geo: THREE.BufferGeometry, n: number, size: [number, number], where: (x: number, z: number, h: number) => number, o: { bend?: number; tree?: boolean; colorize?: (m: THREE.InstancedMesh, i: number) => void; minH?: number; near?: number } = {}) => {
       const spots: Scatter['spots'] = [];
       for (let tries = 0; spots.length < n && tries < n * 30; tries++) {
         const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R, x = Math.cos(a) * d, z = Math.sin(a) * d, h = height(x, z);
-        if (h < 0.8 || r() > where(x, z, h)) continue;
+        if (h < (o.minH ?? 0.8) || r() > where(x, z, h)) continue;
         if (Math.hypot(x - SPAWN.x, z - SPAWN.y) < 6 && size[0] > 2) continue;
-        if (size[0] > 10 && inGlade(x, z)) continue;
+        if (size[0] > 4 && inGlade(x, z)) continue;
         if (size[1] > 1.5 && keepOut.some(k => Math.hypot(x - k.x, z - k.z) < k.r)) continue;
         spots.push({ x, z, s: size[0] + (size[1] - size[0]) * Math.pow(r(), 1.5), ry: r() * Math.PI * 2, tilt: (r() - 0.5) * 0.15 });
       }
-      const mesh = new THREE.InstancedMesh(SHAPES[kind](), new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
-      const m = new THREE.Matrix4();
-      spots.forEach((s, i) => { m.compose(new THREE.Vector3(s.x, height(s.x, s.z) - 0.05 * s.s, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tilt, s.ry, s.tilt * 0.5)), new THREE.Vector3(s.s, s.s, s.s)); mesh.setMatrixAt(i, m); colorize?.(mesh, i); });
-      mesh.castShadow = size[1] > 3; mesh.receiveShadow = false;
+      const mesh = new THREE.InstancedMesh(geo, mat(o.bend ?? 0), spots.length);
+      const m = new THREE.Matrix4(), mats = new Float32Array(spots.length * 16);
+      spots.forEach((s, i) => { m.compose(new THREE.Vector3(s.x, height(s.x, s.z) - 0.04 * s.s, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tilt, s.ry, s.tilt * 0.5)), new THREE.Vector3(s.s, s.s, s.s)); m.toArray(mats, i * 16); });
+      mesh.castShadow = size[1] > 3; mesh.receiveShadow = false; mesh.frustumCulled = false;
+      if (o.colorize) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(spots.length * 3), 3);
       this.group.add(mesh);
-      const sc = { kind, mesh, spots }; if (kind === 'palm' || kind === 'broadleaf') this.trees.push(sc);
+      const base = o.near ?? 120;
+      const sc: Scatter & { colorize?: typeof o.colorize } = { kind, mesh, spots, mats, near: sz => Math.max(base, sz * base * 0.15), hidden: new Set(), colorize: o.colorize };
+      this.scatters.push(sc); if (o.tree) this.trees.push(sc);
       return sc;
     };
+    const nat = (k: NatureKind, fallback: keyof typeof SHAPES) => NATURE[k] ?? SHAPES[fallback]();
     const tint = (cols: string[]) => (m: THREE.InstancedMesh, i: number) => m.setColorAt(i, new THREE.Color(cols[i % cols.length]));
     const notVolcano = (x: number, z: number) => ss(Math.hypot(x - VOLCANO.x, z - VOLCANO.y), 60, 95);
-    const dry = (x: number, z: number) => ss(Math.hypot(x - POND.x, z - POND.y), 44, 52);
+    const dry = (x: number, z: number) => ss(Math.hypot(x - POND.x, z - POND.y), 34, 44);
+    const beach = (h: number) => 1 - ss(h, 1.6, 2.8);
     const mul = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
-    scatter('palm', 420 * mul, [10, 20], (x, z, h) => (0.12 + jungle(x, z) * 0.9) * notVolcano(x, z) * dry(x, z) * (h < 2.2 ? 1.4 : 1));
-    scatter('broadleaf', 300 * mul, [8, 17], (x, z) => (0.06 + jungle(x, z) * 0.7) * notVolcano(x, z) * dry(x, z));
-    scatter('fern', 1400 * mul, [1.8, 5], (x, z) => (0.15 + jungle(x, z)) * notVolcano(x, z));
-    scatter('bush', 500 * mul, [1.8, 3.8], (x, z) => (0.4 + jungle(x, z) * 0.4) * notVolcano(x, z));
-    scatter('flower', 2600 * mul, [0.35, 1.4], (x, z) => (1 - jungle(x, z) * 0.7) * notVolcano(x, z), tint(['#ffffff', '#ff8fb5', '#ffd84a', '#9fd0ff', '#ff7a4a', '#c99bff']));
-    scatter('rock', 380 * mul, [0.8, 9], (x, z) => 0.4 + (1 - notVolcano(x, z)) * 1.5);
-    scatter('mushroom', 700 * mul, [0.25, 1.1], (x, z) => 0.15 + jungle(x, z));
-    scatter('log', 90 * mul, [0.6, 1.4], (x, z) => 0.2 + jungle(x, z));
+    scatter('palm', nat('chileanPalm', 'palm'), 380 * mul, [8, 15], (x, z, h) => (0.12 + jungle(x, z) * 0.8) * notVolcano(x, z) * dry(x, z) * (h < 2.2 ? 1.4 : 1), { bend: 0.025, tree: true, near: 420 });
+    scatter('treefern', nat('treeFern', 'broadleaf'), 320 * mul, [4.5, 9], (x, z) => (0.05 + jungle(x, z) * 0.9) * notVolcano(x, z) * dry(x, z), { bend: 0.03, tree: true, near: 380 });
+    scatter('beachpalm', nat('palmTree', 'palm'), 160 * mul, [4.5, 8], (_x, _z, h) => beach(h) * 0.9 + 0.03, { bend: 0.035, tree: true, minH: 0.7, near: 380 });
+    scatter('cycad', nat('cycad', 'fern'), 420 * mul, [1.4, 3.6], (x, z) => (0.2 + jungle(x, z) * 0.6) * notVolcano(x, z), { bend: 0.04, near: 160 });
+    scatter('fern', nat('fernClump', 'fern'), 1300 * mul, [0.45, 1.5], (x, z) => (0.15 + jungle(x, z)) * notVolcano(x, z), { bend: 0.08, near: 90 });
+    scatter('bush', nat('tropicalFernBush', 'bush'), 600 * mul, [0.7, 2.2], (x, z) => (0.35 + jungle(x, z) * 0.45) * notVolcano(x, z), { bend: 0.06, near: 100 });
+    scatter('flower', SHAPES.flower(), 2600 * mul, [0.35, 1.4], (x, z) => (1 - jungle(x, z) * 0.7) * notVolcano(x, z), { bend: 0.1, colorize: tint(['#ffffff', '#ff8fb5', '#ffd84a', '#9fd0ff', '#ff7a4a', '#c99bff']), near: 70 });
+    scatter('rock', nat('basaltBoulder', 'rock'), 360 * mul, [0.5, 6.5], (x, z) => 0.4 + (1 - notVolcano(x, z)) * 1.5, { near: 220 });
+    scatter('mossrock', nat('fernCoveredBoulder', 'rock'), 160 * mul, [0.8, 3.5], (x, z) => (0.2 + jungle(x, z) * 0.8) * notVolcano(x, z), { near: 140 });
+    scatter('beachgrass', nat('beachGrassTuft', 'grass'), 1100 * mul, [0.3, 0.9], (_x, _z, h) => beach(h), { bend: 0.15, minH: 0.6, near: 70 });
+    scatter('mushroom', SHAPES.mushroom(), 700 * mul, [0.25, 1.1], (x, z) => 0.15 + jungle(x, z), { near: 60 });
+    scatter('log', SHAPES.log(), 90 * mul, [0.6, 1.4], (x, z) => 0.2 + jungle(x, z), { near: 120 });
+    scatter('nest', nat('dinosaurNest', 'rock'), 14, [0.45, 0.7], (x, z) => (inGlade(x, z) ? 1 : 0.02) * notVolcano(x, z), { near: 200 });
 
-    // grass that follows you around (only matters while you're small)
-    const gn = quality === 'low' ? 900 : 1800;
-    this.grass = new THREE.InstancedMesh(SHAPES.grass(), new THREE.MeshLambertMaterial({ vertexColors: true }), gn);
-    this.grassBase = new Float32Array(gn * 3);
-    for (let i = 0; i < gn; i++) this.grassBase.set([r() * 40, r() * 40, 0.3 + Math.pow(r(), 2) * 1.1], i * 3);
-    this.grass.frustumCulled = false; this.group.add(this.grass);
+    // grass everywhere near him
+    const mapTex = new THREE.DataTexture(map, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+    mapTex.magFilter = THREE.LinearFilter; mapTex.minFilter = THREE.LinearFilter; mapTex.needsUpdate = true;
+    this.grass = new Grass(quality === 'low' ? 12000 : quality === 'medium' ? 24000 : 40000, mapTex, E, seg);
+    this.group.add(this.grass.mesh);
+
+    // a glowing lava lake in the crater
+    const ch = height(VOLCANO.x, VOLCANO.y);
+    this.lava = new THREE.Mesh(new THREE.CircleGeometry(9.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff7a1a' }));
+    this.lava.position.set(VOLCANO.x, ch + 3, VOLCANO.y); this.group.add(this.lava);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: '#ff9a40', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(60); glow.position.set(VOLCANO.x, ch + 12, VOLCANO.y); this.group.add(glow);
 
     // the volcano's friendly smoke
-    const sn = 60, sp = new Float32Array(sn * 3);
+    const sn = 90, sp = new Float32Array(sn * 3);
     this.smoke = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)),
-      new THREE.PointsMaterial({ color: '#f2f2f2', size: 26, transparent: true, opacity: 0.55, depthWrite: false, map: softDot() }));
+      new THREE.PointsMaterial({ color: '#e8e4e0', size: 34, transparent: true, opacity: 0.5, depthWrite: false, map: softDot() }));
     for (let i = 0; i < sn; i++) sp.set([VOLCANO.x, height(VOLCANO.x, VOLCANO.y) + i * 2.5, VOLCANO.y], i * 3);
     this.smoke.frustumCulled = false; this.group.add(this.smoke);
   }
 
-  private hidden = new Map<THREE.InstancedMesh, Set<number>>();
-  private orig = new Map<THREE.InstancedMesh, Float32Array>();
+  /** put the plants near (px,pz) into their meshes (only those in range, and not tucked away) */
+  private refill(sc: World['scatters'][number], px: number, pz: number, size: number) {
+    const r2 = sc.near(size) ** 2, m = sc.mesh, arr = m.instanceMatrix.array as Float32Array;
+    let k = 0;
+    const tmpC = new THREE.Color();
+    for (let i = 0; i < sc.spots.length; i++) {
+      const s = sc.spots[i], dx = s.x - px, dz = s.z - pz;
+      if (dx * dx + dz * dz > r2 || sc.hidden.has(i)) continue;
+      for (let j = 0; j < 16; j++) arr[k * 16 + j] = sc.mats[i * 16 + j];
+      if (sc.colorize) { sc.colorize(m, i); m.getColorAt(i, tmpC); m.setColorAt(k, tmpC); }
+      k++;
+    }
+    m.count = k; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+  private refillAll(px: number, pz: number, size: number) {
+    this.fillAt.set(px, size, pz);
+    for (const sc of this.scatters) this.refill(sc, px, pz, size);
+  }
+
   /** tuck away the trees standing between the camera and him, so he's never lost behind one */
   clearView(cx: number, cz: number, px: number, pz: number, size: number): THREE.Vector3[] {
     const knocked: THREE.Vector3[] = [];
-    const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const dx = px - cx, dz = pz - cz, L2 = dx * dx + dz * dz || 1;
     for (const sc of this.trees) {
-      let orig = this.orig.get(sc.mesh);
-      if (!orig) { orig = sc.mesh.instanceMatrix.array.slice() as Float32Array; this.orig.set(sc.mesh, orig); }
-      const was = this.hidden.get(sc.mesh) ?? new Set<number>(), now = new Set<number>();
+      const was = sc.hidden, now = new Set<number>();
       sc.spots.forEach((s, i) => {
         // a giant knocks over the trees he walks into
         const near = Math.hypot(s.x - px, s.z - pz);
@@ -221,41 +301,29 @@ export class World {
         // the crown is wide (about half its height), and he needs a little room around him too
         if (qx * qx + qz * qz < (s.s * 0.45 + size * 0.5) ** 2 && Math.hypot(s.x - px, s.z - pz) > size * 0.2) now.add(i);
       });
-      let dirty = false;
-      for (const i of now) if (!was.has(i)) { sc.mesh.setMatrixAt(i, zero); dirty = true; }
-      for (const i of was) if (!now.has(i)) { m.fromArray(orig, i * 16); sc.mesh.setMatrixAt(i, m); dirty = true; }
-      if (dirty) sc.mesh.instanceMatrix.needsUpdate = true;
-      this.hidden.set(sc.mesh, now);
+      let same = now.size === was.size; if (same) for (const i of now) if (!was.has(i)) { same = false; break; }
+      if (!same) { sc.hidden = now; this.refill(sc, this.fillAt.x, this.fillAt.z, this.fillAt.y); }
     }
     return knocked;
   }
 
-  /** move the grass patch to the player, and animate water and smoke */
-  update(dt: number, px: number, pz: number, size: number) {
+  /** move the grass to the player, and animate water, wind, lava and smoke */
+  update(dt: number, px: number, pz: number, size: number, py = height(px, pz)) {
     this.t += dt;
-    this.grass.visible = size < 8;
-    if (this.grass.visible && Math.hypot(px - this.grassCenter.x, pz - this.grassCenter.y) > 1) {
-      this.grassCenter.set(px, pz);
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), T = 40;
-      for (let i = 0; i < this.grass.count; i++) {
-        const ox = this.grassBase[i * 3], oz = this.grassBase[i * 3 + 1], s = this.grassBase[i * 3 + 2];
-        const x = ox + T * Math.round((px - ox) / T), z = oz + T * Math.round((pz - oz) / T), h = height(x, z);
-        const hide = h < 0.9 || jungle(x, z) > 0.98 ? 0.001 : 1;
-        q.setFromAxisAngle(UP, ox * 7.1);
-        m.compose(new THREE.Vector3(x, h - 0.03, z), q, new THREE.Vector3(s, s * hide, s)); this.grass.setMatrixAt(i, m);
-      }
-      this.grass.instanceMatrix.needsUpdate = true;
-    }
+    this.sway.value = this.t;
+    this.grass.update(this.t, px, py, pz, size);
+    // bring the plants around him into view as he moves (and as he grows)
+    const moved = Math.hypot(px - this.fillAt.x, pz - this.fillAt.z), grew = Math.abs(size - this.fillAt.y) / Math.max(0.01, this.fillAt.y);
+    if (moved > Math.max(8, size * 3) || grew > 0.15) this.refillAll(px, pz, size);
+    (this.lava.material as THREE.MeshBasicMaterial).color.setHSL(0.06 + Math.sin(this.t * 1.3) * 0.015, 1, 0.52 + Math.sin(this.t * 2.1) * 0.06);
     const p = this.smoke.geometry.getAttribute('position') as THREE.BufferAttribute, top = height(VOLCANO.x, VOLCANO.y) - 4;
     for (let i = 0; i < p.count; i++) {
       const k = ((this.t * 0.06 + i / p.count) % 1);
       p.setXYZ(i, VOLCANO.x + Math.sin(i * 3.1 + this.t * 0.3) * (4 + k * 30), top + k * 140, VOLCANO.y + Math.cos(i * 1.7) * (4 + k * 25) + k * 20);
     }
     p.needsUpdate = true;
-    (this.water.material as THREE.MeshStandardMaterial).color.setHSL(0.54, 0.7, 0.55 + Math.sin(this.t * 0.5) * 0.015);
   }
 }
-const UP = new THREE.Vector3(0, 1, 0);
 let dot: THREE.Texture | null = null;
 export function softDot() {
   if (dot) return dot;

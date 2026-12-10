@@ -8,12 +8,15 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MODELS, type Animal, type Look, type Part } from '../data/tree';
+import { SPECIES } from '../data/species';
+import { makeDino, DinoMotion } from './dino';
 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 interface Base { gltf: GLTF; len: number; center: THREE.Vector3 }
 const bases = new Map<string, Promise<Base | null>>();
 
 export function loadBase(model: string): Promise<Base | null> {
+  if (model === 'gen') return Promise.resolve(null);
   let p = bases.get(model);
   if (!p) {
     p = loader.loadAsync(`./models/${model}.glb`).then(gltf => {
@@ -131,7 +134,18 @@ export class Creature {
     this.ready = this.build(opts.shadows ?? true);
   }
 
+  private dino: DinoMotion | null = null;
+
   private async build(shadows: boolean) {
+    const spec = this.animal.model === 'gen' ? SPECIES[this.animal.key] : null;
+    if (spec) {
+      const rig = makeDino(this.animal.key, spec);
+      rig.mesh.castShadow = shadows;
+      this.obj.add(rig.mesh); this.mats.push(rig.mat);
+      this.dino = new DinoMotion(rig);
+      this.loaded = true;
+      return;
+    }
     const base = await loadBase(this.animal.model);
     if (!base) return;
     const look = this.animal.look;
@@ -184,6 +198,7 @@ export class Creature {
   private info() { return MODELS[this.animal.model] ?? { idle: 'Idle', walk: 'Walk', run: 'Run' }; }
   /** what it's doing; speed scales the clip so feet keep up */
   setMotion(m: Motion, speed = 1) {
+    if (this.dino) { this.dino.gait = m; this.dino.rate = speed; this.curName = m; return; }
     if (!this.mixer) return;
     const i = this.info();
     const name = m === 'fly' ? i.fly ?? i.walk : m === 'flyFast' ? i.flyFast ?? i.fly ?? i.run : m === 'walk' ? i.walk : m === 'run' ? i.run : i.idle;
@@ -196,11 +211,16 @@ export class Creature {
     this.cur = a; this.curName = name;
   }
   get motionClip() { return this.curName; }
+  /** snap the jaws (dinosaurs built in code) */
+  chomp() { this.dino?.chomp(); }
+  /** head up, mouth wide */
+  shout() { this.dino?.shout(); }
   update(dt: number) {
     this.mixer?.update(dt);
+    this.dino?.update(dt);
     if (this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 2);
-      const base = this.animal.look?.gold ? 0.23 : 0;
+      const base = this.animal.look?.gold || (this.dino?.r.spec.gold) ? 0.23 : 0;
       for (const m of this.mats) m.emissive.setRGB(base + this.flash * 0.6, base * 0.65 + this.flash * 0.5, this.flash * 0.2);
     }
   }

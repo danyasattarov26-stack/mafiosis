@@ -3,12 +3,11 @@ import * as THREE from 'three';
 import { BY_KEY } from './data/tree';
 import { Creature } from './render/creature';
 import { World, height, GLADES } from './game/world';
-import { sizeAt } from './game/progress';
-import { rankOf } from './data/tree';
+import { loadNature } from './game/nature';
 
 const GROUPS: Record<string, { keys: string[]; glade: number; cam: [number, number, number]; look: [number, number, number]; fov?: number }> = {
-  giants: { keys: ['stegosaurus', 'argentinosaurus', 'allosaurus', 'brachiosaurus', 'kingrex', 'trex', 'triceratops', 'ankylosaurus', 'quetzalcoatlus', 'skyking'], glade: 0, cam: [0, 12, 68], look: [0, 9, 0] },
-  middle: { keys: ['protoceratops', 'utahraptor', 'corythosaurus', 'deinonychus', 'kentrosaurus', 'velociraptor', 'parasaurolophus', 'dilophosaurus', 'styracosaurus', 'crocodile'], glade: 0, cam: [0, 4, 24], look: [0, 2, 0] },
+  giants: { keys: ['stegosaurus', 'argentinosaurus', 'spinosaurus', 'brachiosaurus', 'kingrex', 'trex', 'diplodocus', 'triceratops', 'edmontosaurus', 'quetzalcoatlus'], glade: 0, cam: [0, 14, 78], look: [0, 9, 0] },
+  middle: { keys: ['styracosaurus', 'utahraptor', 'carnotaurus', 'kentrosaurus', 'ceratosaurus', 'pachycephalosaurus', 'parasaurolophus', 'dilophosaurus', 'baryonyx', 'corythosaurus', 'allosaurus'], glade: 0, cam: [0, 5, 34], look: [0, 2.5, 0] },
   small: { keys: ['ant', 'beetle', 'butterfly', 'snail', 'frog', 'beelzebufo', 'compsognathus', 'coelophysis', 'turtle', 'parrot', 'owl', 'archaeopteryx'], glade: 0, cam: [0, 1.3, 6], look: [0, 0.6, 0] },
   flyers: { keys: ['dimorphodon', 'pterodactylus', 'rhamphorhynchus', 'pteranodon', 'tapejara', 'tupandactylus', 'quetzalcoatlus', 'skyking'], glade: 0, cam: [0, 5, 58], look: [0, 13, 0] },
 };
@@ -28,11 +27,12 @@ export async function showcase(canvas: HTMLCanvasElement, which: string) {
   const stage = which === 'small' ? 5 : which === 'giants' ? 80 : which === 'flyers' ? 36 : 24;
   const clear: { x: number; z: number; r: number }[] = [{ x: gl.x, z: gl.z, r: stage * 0.65 }];
   for (let i = 0; i <= 8; i++) { const t = i / 8; clear.push({ x: gl.x + camAt.x * t, z: gl.z + camAt.z * t, r: Math.max(5, g.cam[2] * 0.35) }); }
+  await loadNature();
   const world = new World('high', clear); scene.add(world.group);
   const center = new THREE.Vector3(gl.x, height(gl.x, gl.z), gl.z);
   // the camera looks north-west into the glade
   const yaw = 0.5, rot = (v: [number, number, number]) => new THREE.Vector3(v[0], 0, v[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-  const sizes = g.keys.map(k => sizeAt(rankOf(k) * 3 + 1));
+  const sizes = g.keys.map(k => BY_KEY[k].len);
   const span = which === 'small' ? 5 : which === 'giants' ? 80 : which === 'flyers' ? 36 : 24;
   const cs: Creature[] = [];
   g.keys.forEach((k, i) => {

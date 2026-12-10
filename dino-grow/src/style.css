@@ -35,6 +35,21 @@ button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
 .big span{font-size:64px;line-height:1}
 .roar{right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));width:150px;height:150px;background:#ffcf4a}
 .roar span{font-size:86px}
+.roar svg{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none}
+.roar .charge{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;opacity:.9}
+.roar:not(.ready){filter:saturate(.45) brightness(.92)}
+.roar.ready .charge{stroke:#ff8a2a}
+.flybtn{right:max(40px,env(safe-area-inset-right));bottom:calc(max(22px,env(safe-area-inset-bottom)) + 168px);background:#bfe6ff}
+.ouch{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 40px #ff3030aa;animation:fadeout .7s forwards}
+.ouch.shrink{box-shadow:inset 0 0 160px 70px #ff3030cc}
+@keyframes fadeout{to{opacity:0}}
+.lvrow{display:flex;gap:min(3vw,28px);padding:20px}
+.lvcard{position:relative;width:min(27vw,250px);padding:16px 10px 70px;border-radius:30px;background:#fff;border:8px solid var(--c);box-shadow:0 8px 0 #0002;display:flex;flex-direction:column;align-items:center;transition:transform .15s}
+.lvcard.sel{transform:scale(1.07);box-shadow:0 0 0 8px #fff,0 10px 30px #0004}
+.lvcard .pic{width:100%;aspect-ratio:1;object-fit:contain}
+.lvcard .stars{font-size:min(6vw,46px);color:var(--c);text-shadow:0 2px 0 #0002;letter-spacing:4px}
+.lvcard .ok{position:absolute;bottom:-34px;width:84px;height:84px;border-radius:50%;background:var(--c);color:#fff;font-size:46px;box-shadow:0 6px 0 #0003;display:none}
+.lvcard.sel .ok{display:block}
 .tree{left:max(22px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));background:#c9f2a6}
 .book{left:calc(max(22px,env(safe-area-inset-left)) + 134px);bottom:max(22px,env(safe-area-inset-bottom));background:#ffd9ec}
 .book.bump{animation:bump .5s}
@@ -119,4 +134,4 @@ button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
 @keyframes wiggle{25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
 @keyframes popin{from{transform:scale(.2);opacity:0}}
 @keyframes fade{from{opacity:0}}
-@media (max-height:600px){.ringbox{width:96px;height:96px}.big{width:90px;height:90px}.big span{font-size:48px}.roar{width:112px;height:112px}.roar span{font-size:64px}.book{left:calc(max(22px,env(safe-area-inset-left)) + 104px)}.next{left:calc(max(14px,env(safe-area-inset-left)) + 104px);top:20px}.next .pic{width:60px;height:60px}.node{width:66px;height:66px}.node .pic{width:58px;height:58px}}
+@media (max-height:600px){.ringbox{width:96px;height:96px}.big{width:90px;height:90px}.big span{font-size:48px}.roar{width:112px;height:112px}.roar span{font-size:64px}.flybtn{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 126px);right:max(32px,env(safe-area-inset-right))}.book{left:calc(max(22px,env(safe-area-inset-left)) + 104px)}.next{left:calc(max(14px,env(safe-area-inset-left)) + 104px);top:20px}.next .pic{width:60px;height:60px}.node{width:66px;height:66px}.node .pic{width:58px;height:58px}}

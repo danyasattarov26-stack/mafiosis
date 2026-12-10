@@ -152,6 +152,86 @@ export const MODELS_CREDITS: Credit[] = [
   "author": "Polyfork",
   "license": "CC-BY-4.0",
   "credit": "Tyrannosaurus Rex by Polyfork (https://polyfork.dev/asset/tyrannosaurus-rex-adf79f), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+ },
+ {
+  "file": "nature/treeFern.glb",
+  "title": "Tree Fern",
+  "source": "https://polyfork.dev/asset/tree-fern-78320e",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Tree Fern by Polyfork (https://polyfork.dev/asset/tree-fern-78320e), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/chileanPalm.glb",
+  "title": "Chilean Palm",
+  "source": "https://polyfork.dev/asset/chilean-palm-45fef5",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Chilean Palm by Polyfork (https://polyfork.dev/asset/chilean-palm-45fef5), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/palmTree.glb",
+  "title": "Palm Tree",
+  "source": "https://polyfork.dev/asset/palm-tree-a307da",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Palm Tree by Polyfork (https://polyfork.dev/asset/palm-tree-a307da), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/cycad.glb",
+  "title": "Cycad",
+  "source": "https://polyfork.dev/asset/cycad-05ad50",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Cycad by Polyfork (https://polyfork.dev/asset/cycad-05ad50), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/fernClump.glb",
+  "title": "Fern Clump",
+  "source": "https://polyfork.dev/asset/fern-clump-90ff4b",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Fern Clump by Polyfork (https://polyfork.dev/asset/fern-clump-90ff4b), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/tropicalFernBush.glb",
+  "title": "Tropical Fern Bush",
+  "source": "https://polyfork.dev/asset/tropical-fern-bush-c70147",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Tropical Fern Bush by Polyfork (https://polyfork.dev/asset/tropical-fern-bush-c70147), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/fernCoveredBoulder.glb",
+  "title": "Fern Covered Boulder",
+  "source": "https://polyfork.dev/asset/fern-covered-boulder-2e0375",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Fern Covered Boulder by Polyfork (https://polyfork.dev/asset/fern-covered-boulder-2e0375), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/basaltBoulder.glb",
+  "title": "Basalt Boulder",
+  "source": "https://polyfork.dev/asset/basalt-boulder-a1929c",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Basalt Boulder by Polyfork (https://polyfork.dev/asset/basalt-boulder-a1929c), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/beachGrassTuft.glb",
+  "title": "Beach Grass Tuft",
+  "source": "https://polyfork.dev/asset/beach-grass-tuft-0e699f",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Beach Grass Tuft by Polyfork (https://polyfork.dev/asset/beach-grass-tuft-0e699f), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
+ },
+ {
+  "file": "nature/dinosaurNest.glb",
+  "title": "Dinosaur Nest",
+  "source": "https://polyfork.dev/asset/dinosaur-nest-2be2b8",
+  "author": "Polyfork",
+  "license": "CC-BY-4.0",
+  "credit": "Dinosaur Nest by Polyfork (https://polyfork.dev/asset/dinosaur-nest-2be2b8), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, animations removed, parts joined into one mesh."
  }
 ];
 export const SOUND_CREDITS: Credit[] = [

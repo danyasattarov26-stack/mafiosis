@@ -25,10 +25,11 @@ export interface Hooks {
   became(a: Animal, first: boolean): void;
   /** top of a vine (all = every vine done) */
   top(all: boolean): void;
+  /** a meat-eater bit him (shrink = he lost a size, on hard) */
+  hurt(shrink: boolean): void;
 }
 
 const LEAVES = ['#3f9a3e', '#78c850', '#5cbf3a', '#a2e06a', '#8a5a2b'];
-const SWIMMERS = new Set(['turtle', 'crocodile', 'frog', 'beelzebufo']);
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
 export class Game {
@@ -58,6 +59,12 @@ export class Game {
   tickers: ((dt: number) => void)[] = [];
   /** he roared (friends online hear it too) */
   onRoar: () => void = () => {};
+  /** 0..1: the roar is ready again at 1 */
+  roarCharge = 1;
+  /** a flyer up in the air (the button lands him to walk) */
+  airborne = true;
+  /** in the water right now */
+  wet = false;
 
   private input = new THREE.Vector2();      // -1..1 from the finger or keys
   private target: THREE.Vector3 | null = null; // tap-to-go
@@ -72,6 +79,8 @@ export class Game {
   private t = 0;
   private saveT = 0;
   private viewT = 0;
+  private splashT = 0;
+  private ouchSaid = -60;
   private hint: THREE.Mesh;
   private cocoon: THREE.Mesh;
   private pointer: { id: number; x: number; y: number; t: number; moved: boolean } | null = null;
@@ -102,7 +111,7 @@ export class Game {
     this.size = P.sizeOf(p);
     this.ground();
     this.spawnMe(false);
-    this.wild.setRoster(p.vine, p.stage, p.top);
+    this.wild.level = p.level; this.wild.setSize(this.size);
     this.bindInput();
     addEventListener('resize', () => this.resize()); this.resize();
     let last = performance.now();
@@ -116,7 +125,17 @@ export class Game {
 
   get animal() { return P.current(this.p); }
   get flyer() { return this.animal.move === 'fly'; }
-  get swimmer() { return SWIMMERS.has(this.animal.key); }
+  get swimmer() { return !!this.animal.swims || this.animal.move === 'swim'; }
+  /** how fast he goes: big animals cover more ground, but not quite in proportion */
+  speed() { const s = this.size; return s * 2.5 * (s < 3 ? 1 : Math.pow(3 / s, 0.3)) + Math.min(0.5, s * 0.8); }
+  /** land, or take off again (flyers) */
+  toggleFly() {
+    if (!this.flyer || this.busy) return;
+    if (this.airborne && !isLand(this.pos.x, this.pos.z, 0.3)) { sound.boing(); return; } // no landing in the sea
+    this.airborne = !this.airborne; sound.tap();
+    this.fx.burst(this.pos.clone().setY(Math.max(0, height(this.pos.x, this.pos.z)) + this.size * 0.1), this.size * 0.8, ['#ffffff', '#e8f4ff'], 14, 1, 0.4, 0.2);
+    this.hooks.changed?.();
+  }
 
   private resize() {
     this.r.setSize(innerWidth, innerHeight, false);
@@ -167,7 +186,7 @@ export class Game {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), this.cam);
     // walk the ray until it meets the ground
-    const o = ray.ray.origin, d = ray.ray.direction, step = Math.max(0.2, this.size * 0.3);
+    const o = ray.ray.origin, d = ray.ray.direction, step = Math.max(0.004, this.size * 0.25);
     for (let s = 0; s < 4000; s += step) {
       tmp.copy(o).addScaledVector(d, s);
       if (tmp.y < Math.max(0, height(tmp.x, tmp.z))) { this.target = tmp.clone(); this.fx.burst(tmp.clone().setY(Math.max(0, height(tmp.x, tmp.z)) + 0.1), this.size * 0.5, SPARKS, 10, 0.6, 0.5, 0.5); sound.tap(); return; }
@@ -175,12 +194,33 @@ export class Game {
   }
 
   // ---------- actions ----------
+  /**
+   * ROAR: small animals nearby see stars (easy to catch), animals up to twice his size run away,
+   * fruit falls from the trees, and a ring goes out across the ground. Then it needs a moment to charge.
+   */
   roar() {
-    if (this.busy || this.paused) return;
+    if (this.busy || this.paused || this.roarCharge < 1) return;
+    this.roarCharge = 0;
     sound.call(this.animal.sound, this.size, 1);
     this.onRoar();
-    this.me.flash = 1; this.scared = 2.5; this.shake = Math.min(1, this.size / 12);
+    this.me.flash = 1; this.me.shout(); this.scared = 2.5; this.shake = Math.min(1, this.size / 12);
     this.fx.burst(this.mouth(), this.size * 0.8, ['#ffffff', '#ffe9a8'], 16, 1.4, 0.5, 0);
+    this.wild.roared(this.pos, this.size);
+    if (!this.p.top) this.food.shake(this.pos.x, this.pos.z, this.size, this.p.vine, 3);
+    this.ringOut();
+  }
+  private ringGeo = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
+  /** the roar's ring rolling out over the ground */
+  ringOut(at = this.pos, size = this.size) {
+    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.8, depthWrite: false }));
+    m.position.copy(at).setY(Math.max(0, height(at.x, at.z)) + size * 0.05); this.scene.add(m);
+    let k = 0;
+    const step = (dt: number) => {
+      k += dt / 0.7; const e = 1 - Math.pow(1 - Math.min(1, k), 3);
+      m.scale.setScalar(size * (0.5 + e * 9)); (m.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k);
+      if (k >= 1) { m.removeFromParent(); (m.material as THREE.Material).dispose(); this.tickers.splice(this.tickers.indexOf(step), 1); }
+    };
+    this.tickers.push(step);
   }
   /** he picked a vine (at the full beetle, or a new one at the top) */
   choose(v: Vine) {
@@ -198,21 +238,35 @@ export class Game {
     return tmp2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.size * 0.42).add(this.pos).setY(this.pos.y + this.size * 0.22).clone();
   }
 
-  private ground() {
+  private ground(dt = 1) {
     const h = height(this.pos.x, this.pos.z);
-    const floor = this.swimmer ? Math.max(h, -this.size * 0.2) : Math.max(h, 0);
-    if (this.flyer) {
-      const up = this.input.lengthSq() > 0.01 || this.target ? Math.max(0, h) + this.cruise() : floor;
-      this.alt += (up - this.alt) * 0.04;
+    this.wet = h < -this.size * 0.12;
+    // swimmers float at the surface and bob; nobody else goes in
+    const floor = this.wet && this.swimmer ? -this.size * 0.16 + Math.sin(this.t * 2.2) * this.size * 0.025 : Math.max(h, 0);
+    if (this.flyer && this.airborne) {
+      let up = Math.max(0, h) + this.cruise();
+      // swoop down to food just below and ahead, then climb back up
+      const m = this.mouth(), dip = this.size * 2.4;
+      let best = Infinity;
+      for (const f of this.food.items) {
+        const d = Math.hypot(f.base.x - m.x, f.base.z - m.z);
+        if (d < dip && d < best) { best = d; up = Math.min(up, f.base.y - this.size * 0.2 + d * 0.35); }
+      }
+      up = Math.max(up, floor + this.size * 0.05);
+      this.alt += (up - this.alt) * Math.min(1, dt * 3);
       this.pos.y = Math.max(floor, this.alt);
-    } else { this.pos.y = floor; this.alt = floor; }
+    } else {
+      // land gently after flying
+      this.alt = this.alt > floor + 0.01 ? this.alt + (floor - this.alt) * Math.min(1, dt * 4) : floor;
+      this.pos.y = Math.max(floor, this.alt);
+    }
   }
-  private cruise() { return this.size * 1.6 + 1.5; }
+  private cruise() { return this.size * 1.1 + Math.min(1, this.size); }
 
   // ---------- eating and growing ----------
   private ate(worth: number, at: THREE.Vector3, gold: boolean) {
     const ev = P.eat(this.p, worth);
-    this.lastBite = this.t;
+    this.lastBite = this.t; this.me.chomp();
     sound.bite(this.size); if (gold) sound.sparkle(8);
     this.fx.burst(at, this.size * 0.4, gold ? ['#ffd23f', '#fff7b0', '#ffffff'] : SPARKS, gold ? 30 : 12, 1, 0.6, 0.6);
     if (ev === 'bite') {
@@ -221,7 +275,7 @@ export class Game {
     } else if (ev === 'grow') {
       sound.sparkle(10); sound.say('grow', true);
       this.fx.burst(this.pos.clone().setY(this.pos.y + this.size * 0.5), this.size, CONFETTI, 40, 1.2, 1, 1, false);
-      this.wild.setRoster(this.p.vine, this.p.stage, this.p.top);
+      this.wild.setSize(P.sizeOf(this.p));
     } else if (ev === 'evolve') this.transform(true);
     else if (ev === 'pick') { this.busy = true; this.hooks.pick?.(); }
     else if (ev === 'top') this.celebrate();
@@ -256,7 +310,8 @@ export class Game {
         this.fx.burst(c, this.size * 1.6, CONFETTI, 70, 1.4, 1.4, 1, false);
         sound.say('as-' + a.key);
         sound.call(a.sound, this.size, 0.8);
-        this.wild.setRoster(this.p.vine, this.p.stage, this.p.top);
+        this.wild.setSize(this.size);
+        if (this.flyer) this.airborne = true;
         this.food.clear();
         this.ground();
         save(this.p, true);
@@ -284,7 +339,6 @@ export class Game {
       sound.sparkle(6);
       if (++n > 12) { clearInterval(id); this.busy = false; }
     }, 350);
-    this.wild.setRoster(this.p.vine, this.p.stage, true);
     this.hooks.top?.(all);
   }
 
@@ -296,13 +350,15 @@ export class Game {
     if (live) this.step(dt);
     else this.me.update(dt * 0.5);
     this.fx.update(dt);
-    this.world.update(dt, this.pos.x, this.pos.z, this.size);
+    this.world.update(dt, this.pos.x, this.pos.z, this.size, this.pos.y);
     this.camera(dt);
     this.r.render(this.scene, this.cam);
   }
 
   private step(dt: number) {
     this.p.played += dt;
+    this.roarCharge = Math.min(1, this.roarCharge + dt / 2.5);
+    this.wild.level = this.p.level;
     if ((this.saveT += dt) > 10) { this.saveT = 0; save(this.p); }
     this.scared = Math.max(0, this.scared - dt);
     // where he wants to go
@@ -320,32 +376,41 @@ export class Game {
     if (want.length() > 1) want.normalize();
     if (this.busy) want.set(0, 0);
     // the camera looks north, so screen up = world -z
-    const base = this.size * (this.flyer && this.alt > this.pos.y - 0.01 && this.pos.y > height(this.pos.x, this.pos.z) + 0.5 ? 3.2 : 2.3) + 0.6;
+    const inAir = this.flyer && this.airborne;
+    // flying is fastest; flyers walk slowly on the ground; swimmers are quick in the water and slow on land
+    const base = this.speed() * (inAir ? 1.35 : this.flyer ? 0.5 : this.swimmer ? (this.wet ? 1.3 : this.animal.move === 'swim' ? 0.55 : 1) : 1);
     const sp = base * want.length();
     if (sp > 0.01) this.yaw = lerpAngle(this.yaw, Math.atan2(want.x, want.y), Math.min(1, dt * 8));
     const fx = Math.sin(this.yaw) * sp, fz = Math.cos(this.yaw) * sp;
     // soft bumps fade
     this.vel.multiplyScalar(Math.pow(0.04, dt));
     let nx = this.pos.x + (fx + this.vel.x) * dt, nz = this.pos.z + (fz + this.vel.z) * dt;
-    const ok = (x: number, z: number) => Math.hypot(x, z) < 335 && (this.flyer || this.swimmer ? height(x, z) > -12 : isLand(x, z, 0.15));
+    const ok = (x: number, z: number) => Math.hypot(x, z) < 335 && (inAir || this.swimmer ? height(x, z) > -12 : isLand(x, z, 0.15));
     if (!ok(nx, nz)) { if (ok(nx, this.pos.z)) nz = this.pos.z; else if (ok(this.pos.x, nz)) nx = this.pos.x; else { nx = this.pos.x; nz = this.pos.z; } }
     this.pos.x = nx; this.pos.z = nz;
-    this.ground();
+    this.ground(dt);
     // grow smoothly toward his real size
     const real = P.sizeOf(this.p);
     if (!this.busy) { this.size += (real - this.size) * Math.min(1, dt * 2); this.me.obj.scale.setScalar(this.size); }
     this.me.obj.position.copy(this.pos); this.me.obj.rotation.y = this.yaw;
     this.me.obj.visible = !this.cocoon.visible || this.me.obj.visible;
     const moving = sp > 0.05;
-    const inAir = this.flyer && this.pos.y > Math.max(0, height(this.pos.x, this.pos.z)) + this.size * 0.3;
-    this.motion = inAir ? (sp > base * 0.75 ? 'flyFast' : 'fly') : moving ? (sp > base * 0.75 ? 'run' : 'walk') : 'idle';
+    this.motion = inAir ? (sp > base * 0.75 ? 'flyFast' : 'fly') : moving ? (sp > base * 0.75 && !this.wet ? 'run' : 'walk') : 'idle';
+    // splashes and ripples while swimming
+    if (this.wet && (this.splashT -= dt) <= 0) {
+      this.splashT = moving ? 0.22 : 0.9;
+      const back = this.pos.clone().add(new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).multiplyScalar(this.size * 0.4)).setY(0.02);
+      this.fx.burst(moving ? back : this.pos.clone().setY(0.02), this.size * 0.35, ['#ffffff', '#c8f0ff', '#8fdcff'], moving ? 8 : 3, 0.7, 0.35, 0.6);
+      if (!moving || Math.random() < 0.3) this.ringOut(this.pos, this.size * 0.12);
+      if (moving && Math.random() < 0.25) sound.tap();
+    }
     this.me.setMotion(this.motion,
       THREE.MathUtils.clamp(sp / Math.max(0.05, this.size) * 0.45, 0.6, 2.2));
     this.me.update(dt);
-    if (moving && !inAir && this.size > 4) { this.stompT -= dt; if (this.stompT <= 0) { this.stompT = 0.45 + this.size * 0.012; sound.stomp(this.size); this.shake = Math.max(this.shake, Math.min(0.25, this.size / 80)); } }
+    if (moving && !inAir && !this.wet && this.size > 4) { this.stompT -= dt; if (this.stompT <= 0) { this.stompT = 0.45 + this.size * 0.012; sound.stomp(this.size); this.shake = Math.max(this.shake, Math.min(0.25, this.size / 80)); } }
 
     // food
-    this.food.update(dt, this.pos.x, this.pos.z, this.size, this.p.vine, this.flyer, this.cruise(), this.swimmer);
+    this.food.update(dt, this.pos.x, this.pos.z, this.size, this.p.vine, this.swimmer);
     if (!this.busy && !this.p.top) {
       const m = this.mouth();
       for (const f of this.food.eatAt(m, this.size * 0.45, this.size * 1.4, dt)) this.ate(f.worth, f.base, f.kind === 'gold');
@@ -364,28 +429,46 @@ export class Game {
     }
 
     // the other animals
-    const w = this.wild.update(dt, this.pos, this.size, this.scared);
-    if (w.caught && !this.busy) {
-      sound.star(); this.fx.burst(w.caught.pos.clone().setY(w.caught.pos.y + w.caught.size * 0.5), this.size * 0.6, ['#ffe14a', '#ffffff'], 24, 1.2, 0.8, 0.8);
-      if (!this.p.top) this.ate(2, w.caught.pos.clone(), false);
+    const w = this.wild.update(dt, this.pos, this.size, this.mouth(), this.speed());
+    if (w.eaten && !this.busy) {
+      // he caught a smaller animal: big food
+      const e = w.eaten, at = e.pos.clone().setY(e.pos.y + e.size * 0.4);
+      sound.star(); this.fx.burst(at, this.size * 0.6, ['#ffe14a', '#ffffff', '#ffb0d0'], 26, 1.2, 0.8, 0.8);
+      if (!this.p.top) this.ate(2 + Math.round(8 * e.size / this.size), at, false);
+      else { sound.bite(this.size); this.me.chomp(); }
     }
-    if (w.bump) { this.vel.addScaledVector(w.bump, this.size * 6 + 2); sound.boing(); this.me.flash = 0.5; }
-    if (w.roar && this.t - this.bigSaid > 30) { this.bigSaid = this.t; setTimeout(() => sound.say('big'), 900); }
+    if (w.bite && !this.busy) {
+      const r = P.hurt(this.p, this.p.level === 'hard' ? 3 : 2);
+      if (r !== 'none') {
+        this.me.flash = 1; this.shake = Math.max(this.shake, 0.5); sound.boing();
+        this.fx.burst(this.pos.clone().setY(this.pos.y + this.size * 0.5), this.size * 0.6, ['#ff5a5a', '#ffffff'], 14, 1, 0.5, 0.5);
+        if (this.t - this.ouchSaid > 20) { this.ouchSaid = this.t; sound.say('big'); }
+        if (r === 'shrink') { sound.poof(); this.wild.setSize(P.sizeOf(this.p)); }
+        save(this.p, r === 'shrink');
+        this.hooks.hurt?.(r === 'shrink');
+        this.hooks.changed?.();
+      }
+    }
+    if (w.bump) { this.vel.addScaledVector(w.bump, this.speed() * 2.5); sound.boing(); this.me.flash = Math.max(this.me.flash, 0.5); }
+    if (w.roar && this.t - this.bigSaid > 30 && this.t - this.ouchSaid > 10) { this.bigSaid = this.t; setTimeout(() => sound.say('big'), 900); }
   }
 
   private camera(dt: number) {
     const s = this.size;
-    const dist = s * 2.1 + 1.8 + (this.flyer ? s * 0.7 : 0), up = s * 1.05 + 0.8;
+    const dist = s * 2.5 + Math.min(1.8, s * 1.2) + (this.flyer ? s * 0.6 : 0), up = s * 1.15 + Math.min(0.8, s * 0.6);
     const look = tmp.copy(this.pos).setY(this.pos.y + s * 0.35);
     const want = tmp2.set(look.x, look.y + up, look.z + dist);
-    const gh = Math.max(0, height(want.x, want.z)) + s * 0.6 + 0.3;
+    const gh = Math.max(0, height(want.x, want.z)) + s * 0.6 + Math.min(0.3, s * 0.5);
     if (want.y < gh) want.y = gh;
-    this.cam.position.lerp(want, Math.min(1, dt * 4));
+    // snap when far off (start, teleport, a big growth), glide otherwise; never let it dip under the ground
+    if (this.cam.position.distanceTo(want) > dist * 6) this.cam.position.copy(want); else this.cam.position.lerp(want, Math.min(1, dt * 4));
+    const under = Math.max(0, height(this.cam.position.x, this.cam.position.z)) + Math.min(0.3, s * 0.5) + s * 0.3;
+    if (this.cam.position.y < under) this.cam.position.y = under;
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 1.5); this.cam.position.x += (Math.random() - 0.5) * this.shake * s * 0.3; this.cam.position.y += (Math.random() - 0.5) * this.shake * s * 0.3; }
     this.cam.lookAt(look);
     if ((this.viewT -= dt) <= 0) { this.viewT = 0.2; if (s > 1.2) for (const k of this.world.clearView(this.cam.position.x, this.cam.position.z, this.pos.x, this.pos.z, s)) { this.fx.burst(k, s * 0.7, LEAVES, 30, 1.2, 1.2, 1, false); sound.stomp(s); this.shake = Math.max(this.shake, 0.3); } }
-    this.cam.near = Math.max(0.02, s * 0.08); this.cam.far = 3000; this.cam.updateProjectionMatrix();
     const fog = this.scene.fog as THREE.Fog; fog.near = dist * 2 + 30; fog.far = dist * 8 + 380;
+    this.cam.near = Math.max(0.006, s * 0.08); this.cam.far = Math.max(fog.far * 1.3, 900); this.cam.updateProjectionMatrix();
     // the sun follows him so his shadow stays sharp
     this.sun.position.copy(this.pos).add(new THREE.Vector3(30, 60, 40).multiplyScalar(Math.max(1, s / 4)));
     this.sun.target.position.copy(this.pos);
@@ -397,6 +480,7 @@ export class Game {
     if (!isLand(x, z, 0.3) && !this.flyer && !this.swimmer) { const a = Math.atan2(z, x), d = Math.hypot(x, z); for (let k = d; k > 0; k -= 2) if (isLand(Math.cos(a) * k, Math.sin(a) * k, 0.3)) { x = Math.cos(a) * k; z = Math.sin(a) * k; break; } }
     this.pos.set(x, 0, z); this.target = null; this.vel.set(0, 0, 0); this.ground();
     this.cam.position.set(x, this.pos.y + this.size * 3, z + this.size * 4);
+    if (this.flyer) this.airborne = true;
     this.food.clear(); this.wild.clear();
     this.fx.burst(this.pos.clone().setY(this.pos.y + this.size * 0.5), this.size, CONFETTI, 30, 1.2, 0.8, 0.5, false); sound.poof();
   }
