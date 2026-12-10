@@ -37,9 +37,11 @@
       "genre": "Kids · Adventure",
       "color": "#7BC950",
       "bg": "#14301a",
-      "description": "A gentle dinosaur game for little kids, in Russian. Start as an ant, become a beetle, then pick a vine (flyers, plant-eaters or everything-eaters) and eat your way up through 12 animals to a giant. You never lose: big animals only roar and bump you. Made for iPad and touch screens.",
+      "description": "A gentle dinosaur game for little kids, in Russian. Start as an ant, become a beetle, then pick a vine (flyers, plant-eaters or everything-eaters) and eat your way up to a giant. Every dinosaur is its real size, and you can catch smaller animals. Three levels: on easy nothing hurts, on normal and hard the meat-eaters hunt you. Made for iPad and touch screens.",
       "features": [
-        "36 animals on three vines",
+        "47 animals to grow into, at their real sizes",
+        "Easy, normal and hard levels",
+        "Catch smaller animals; swim, fly and roar",
         "No reading needed: pictures and a Russian voice",
         "A picture tree and a dino book to collect",
         "Progress saves on its own",
@@ -47,13 +49,17 @@
       ],
       "news": [
         {
+          "date": "2026-12-10",
+          "text": "Version 2: real-size dinosaurs, 47 animals to grow into, eat other animals, three levels, swimming, and a new island with palms, ferns and a lake."
+        },
+        {
           "date": "2026-12-09",
           "text": "Расти, Дино! is here: grow from an ant into King T-rex, Sky King or Argentinosaurus."
         }
       ],
-      "version": "1.0.0",
-      "zip": "https://db10-games.vercel.app/downloads/rasti-dino-1.0.0.zip",
-      "size": 3853460,
+      "version": "2.0.0",
+      "zip": "https://db10-games.vercel.app/downloads/rasti-dino-2.0.0.zip",
+      "size": 4138129,
       "icon": "img/rasti-dino-icon.png",
       "image": "img/rasti-dino.jpg",
       "price": "Free",
