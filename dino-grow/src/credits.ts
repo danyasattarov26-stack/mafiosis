@@ -82,76 +82,164 @@ export const MODELS_CREDITS: Credit[] = [
   "credit": "Crocodile by Polyfork (https://polyfork.dev/asset/crocodile-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
  },
  {
-  "file": "models/compy.glb",
-  "title": "Compsognathus",
-  "source": "https://polyfork.dev/asset/compsognathus-base",
-  "author": "Polyfork",
-  "license": "CC-BY-4.0",
-  "credit": "Compsognathus by Polyfork (https://polyfork.dev/asset/compsognathus-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
- },
- {
   "file": "models/raptor.glb",
   "title": "Velociraptor",
-  "source": "https://polyfork.dev/asset/velociraptor-base",
-  "author": "Polyfork",
+  "source": "https://sketchfab.com/3d-models/velociraptor-59910f5d62f74e558499c166738b0e6d",
+  "author": "absol (https://sketchfab.com/absol_cg)",
   "license": "CC-BY-4.0",
-  "credit": "Velociraptor by Polyfork (https://polyfork.dev/asset/velociraptor-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Velociraptor by absol (https://sketchfab.com/absol_cg), https://sketchfab.com/3d-models/velociraptor-59910f5d62f74e558499c166738b0e6d, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
+  "file": "models/trex.glb",
+  "title": "Tyrannosaurus rex – Animated",
+  "source": "https://sketchfab.com/3d-models/tyrannosaurus-rex-animated-3f39bdd3b5ee4e9494700c6addf51c23",
+  "author": "Animal Animator (https://animalanimator.com, https://sketchfab.com/animalanimator)",
+  "license": "CC-BY-4.0",
+  "credit": "Tyrannosaurus rex – Animated by Animal Animator (https://animalanimator.com, https://sketchfab.com/animalanimator), https://sketchfab.com/3d-models/tyrannosaurus-rex-animated-3f39bdd3b5ee4e9494700c6addf51c23, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
  },
  {
   "file": "models/pteranodon.glb",
-  "title": "Pteranodon",
-  "source": "https://polyfork.dev/asset/pteranodon-base",
-  "author": "Polyfork",
+  "title": "Male Pteranodon - Natural Locomotion Rig",
+  "source": "https://sketchfab.com/3d-models/male-pteranodon-natural-locomotion-rig-cfc9ae11a807447dbcaece3753ded59f",
+  "author": "Animal Animator (https://animalanimator.com, https://sketchfab.com/animalanimator)",
   "license": "CC-BY-4.0",
-  "credit": "Pteranodon by Polyfork (https://polyfork.dev/asset/pteranodon-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Male Pteranodon - Natural Locomotion Rig by Animal Animator (https://animalanimator.com, https://sketchfab.com/animalanimator), https://sketchfab.com/3d-models/male-pteranodon-natural-locomotion-rig-cfc9ae11a807447dbcaece3753ded59f, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
-  "file": "models/parasaur.glb",
-  "title": "Parasaurolophus",
-  "source": "https://polyfork.dev/asset/parasaurolophus-base",
-  "author": "Polyfork",
+  "file": "models/quetz.glb",
+  "title": "Quetzalcoatlus",
+  "source": "https://sketchfab.com/3d-models/quetzalcoatlus-b18d073b06d545c78940964683e28959",
+  "author": "agusardwinata (https://sketchfab.com/agusardwinata)",
   "license": "CC-BY-4.0",
-  "credit": "Parasaurolophus by Polyfork (https://polyfork.dev/asset/parasaurolophus-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Quetzalcoatlus by agusardwinata (https://sketchfab.com/agusardwinata), https://sketchfab.com/3d-models/quetzalcoatlus-b18d073b06d545c78940964683e28959, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
+  "file": "models/tupand.glb",
+  "title": "Tupandactylus",
+  "source": "https://sketchfab.com/3d-models/tupandactylus-4ea8f4466c2c4e61bc57c12af296d43a",
+  "author": "Paleo Modelist (https://sketchfab.com/victory_)",
+  "license": "CC-BY-4.0",
+  "credit": "Tupandactylus by Paleo Modelist (https://sketchfab.com/victory_), https://sketchfab.com/3d-models/tupandactylus-4ea8f4466c2c4e61bc57c12af296d43a, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
+  "file": "models/sordes.glb",
+  "title": "Sordes Pilosus",
+  "source": "https://sketchfab.com/3d-models/sordes-pilosus-45afc7fc47f3402db1bca10e5b1ca6c5",
+  "author": "Paleo Modelist (https://sketchfab.com/victory_)",
+  "license": "CC-BY-4.0",
+  "credit": "Sordes Pilosus by Paleo Modelist (https://sketchfab.com/victory_), https://sketchfab.com/3d-models/sordes-pilosus-45afc7fc47f3402db1bca10e5b1ca6c5, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed, recoloured for the cousin species."
+ },
+ {
+  "file": "models/ptdact.glb",
+  "title": "Pterodactyl",
+  "source": "https://sketchfab.com/3d-models/pterodactyl-7df8bc0708764103a59cf049cdddfd8c",
+  "author": "Paleo Modelist (https://sketchfab.com/victory_)",
+  "license": "CC-BY-4.0",
+  "credit": "Pterodactyl by Paleo Modelist (https://sketchfab.com/victory_), https://sketchfab.com/3d-models/pterodactyl-7df8bc0708764103a59cf049cdddfd8c, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/trike.glb",
+  "title": "triceratops",
+  "source": "https://sketchfab.com/3d-models/triceratops-5e2fa21610ab4cd59abcbcb15007ffd5",
+  "author": "Paleo Modelist (https://sketchfab.com/victory_)",
+  "license": "CC-BY-4.0",
+  "credit": "triceratops by Paleo Modelist (https://sketchfab.com/victory_), https://sketchfab.com/3d-models/triceratops-5e2fa21610ab4cd59abcbcb15007ffd5, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/styraco.glb",
+  "title": "Styracosaurus Animated",
+  "source": "https://sketchfab.com/3d-models/styracosaurus-animated-041907c3555f4b56842c5fe7ed045342",
+  "author": "digdo (https://sketchfab.com/digdo)",
+  "license": "CC-BY-4.0",
+  "credit": "Styracosaurus Animated by digdo (https://sketchfab.com/digdo), https://sketchfab.com/3d-models/styracosaurus-animated-041907c3555f4b56842c5fe7ed045342, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
   "file": "models/stego.glb",
   "title": "Stegosaurus",
-  "source": "https://polyfork.dev/asset/stegosaurus-base",
-  "author": "Polyfork",
+  "source": "https://sketchfab.com/3d-models/stegosaurus-1366cb41c73741ce80dcfa86d00af726",
+  "author": "ichigo15 (https://sketchfab.com/ichigo15)",
   "license": "CC-BY-4.0",
-  "credit": "Stegosaurus by Polyfork (https://polyfork.dev/asset/stegosaurus-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Stegosaurus by ichigo15 (https://sketchfab.com/ichigo15), https://sketchfab.com/3d-models/stegosaurus-1366cb41c73741ce80dcfa86d00af726, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/kentro.glb",
+  "title": "Kentrosaurus realista",
+  "source": "https://sketchfab.com/3d-models/kentrosaurus-realista-1dde2d78a99243d180684980acee4538",
+  "author": "jurassic 3d (https://sketchfab.com/joaquinrostagno7)",
+  "license": "CC-BY-4.0",
+  "credit": "Kentrosaurus realista by jurassic 3d (https://sketchfab.com/joaquinrostagno7), https://sketchfab.com/3d-models/kentrosaurus-realista-1dde2d78a99243d180684980acee4538, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
   "file": "models/ankylo.glb",
   "title": "Ankylosaurus",
-  "source": "https://polyfork.dev/asset/ankylosaurus-base",
-  "author": "Polyfork",
+  "source": "https://sketchfab.com/3d-models/ankylosaurus-c66cef5b457540d692221c3c23ef767d",
+  "author": "ichigo15 (https://sketchfab.com/ichigo15)",
   "license": "CC-BY-4.0",
-  "credit": "Ankylosaurus by Polyfork (https://polyfork.dev/asset/ankylosaurus-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Ankylosaurus by ichigo15 (https://sketchfab.com/ichigo15), https://sketchfab.com/3d-models/ankylosaurus-c66cef5b457540d692221c3c23ef767d, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
-  "file": "models/trike.glb",
-  "title": "Triceratops",
-  "source": "https://polyfork.dev/asset/triceratops-base",
-  "author": "Polyfork",
+  "file": "models/sauropelta.glb",
+  "title": "Animated Sauropelta (Free)",
+  "source": "https://sketchfab.com/3d-models/animated-sauropelta-free-c6373f12f3954facb8d5fe48055c9161",
+  "author": "Anees Animates (https://sketchfab.com/AneesAnimates)",
   "license": "CC-BY-4.0",
-  "credit": "Triceratops by Polyfork (https://polyfork.dev/asset/triceratops-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Animated Sauropelta (Free) by Anees Animates (https://sketchfab.com/AneesAnimates), https://sketchfab.com/3d-models/animated-sauropelta-free-c6373f12f3954facb8d5fe48055c9161, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/pachy.glb",
+  "title": "PBR Pachycephalasaurus (Animated)",
+  "source": "https://sketchfab.com/3d-models/pbr-pachycephalasaurus-animated-6eea5cee4afa4730bf75c6329a43e56d",
+  "author": "Ferocious Industries (https://sketchfab.com/ferociousindustries.matthias)",
+  "license": "CC-BY-4.0",
+  "credit": "PBR Pachycephalasaurus (Animated) by Ferocious Industries (https://sketchfab.com/ferociousindustries.matthias), https://sketchfab.com/3d-models/pbr-pachycephalasaurus-animated-6eea5cee4afa4730bf75c6329a43e56d, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/parasaur.glb",
+  "title": "Parasaurolophus",
+  "source": "https://sketchfab.com/3d-models/parasaurolophus-39aaa00e8c6d46928f8ac1fb6114ca52",
+  "author": "ichigo15 (https://sketchfab.com/ichigo15)",
+  "license": "CC-BY-4.0",
+  "credit": "Parasaurolophus by ichigo15 (https://sketchfab.com/ichigo15), https://sketchfab.com/3d-models/parasaurolophus-39aaa00e8c6d46928f8ac1fb6114ca52, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/therizino.glb",
+  "title": "Therizinosaurus dinosaur",
+  "source": "https://sketchfab.com/3d-models/therizinosaurus-dinosaur-de82fe0d9e3f468b95790c0ef517723e",
+  "author": "Paleo Modelist (https://sketchfab.com/victory_)",
+  "license": "CC-BY-4.0",
+  "credit": "Therizinosaurus dinosaur by Paleo Modelist (https://sketchfab.com/victory_), https://sketchfab.com/3d-models/therizinosaurus-dinosaur-de82fe0d9e3f468b95790c0ef517723e, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
   "file": "models/brachio.glb",
-  "title": "Brachiosaurus",
-  "source": "https://polyfork.dev/asset/brachiosaurus-base",
-  "author": "Polyfork",
+  "title": "Brachiosaurus_AR card",
+  "source": "https://sketchfab.com/3d-models/brachiosaurus-ar-card-751b32784e1a4ddd9c95aa88d7640ab7",
+  "author": "Zinaida.Kovrova (https://sketchfab.com/Zinaida.Kovrova)",
   "license": "CC-BY-4.0",
-  "credit": "Brachiosaurus by Polyfork (https://polyfork.dev/asset/brachiosaurus-base), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Brachiosaurus_AR card by Zinaida.Kovrova (https://sketchfab.com/Zinaida.Kovrova), https://sketchfab.com/3d-models/brachiosaurus-ar-card-751b32784e1a4ddd9c95aa88d7640ab7, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
-  "file": "models/trex.glb",
-  "title": "Tyrannosaurus Rex",
-  "source": "https://polyfork.dev/asset/tyrannosaurus-rex-adf79f",
-  "author": "Polyfork",
+  "file": "models/argentino.glb",
+  "title": "Argentinosaurus",
+  "source": "https://sketchfab.com/3d-models/argentinosaurus-0a50ca2d92d145e3bd140371e1a9b774",
+  "author": "liendre (https://sketchfab.com/liendre)",
   "license": "CC-BY-4.0",
-  "credit": "Tyrannosaurus Rex by Polyfork (https://polyfork.dev/asset/tyrannosaurus-rex-adf79f), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, unused animations removed, recoloured and reshaped into cousin species."
+  "credit": "Argentinosaurus by liendre (https://sketchfab.com/liendre), https://sketchfab.com/3d-models/argentinosaurus-0a50ca2d92d145e3bd140371e1a9b774, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/carno.glb",
+  "title": "Basic Carnotaurus Model (For Top Down Game)",
+  "source": "https://sketchfab.com/3d-models/basic-carnotaurus-model-for-top-down-game-54c40b9c607d461db9496a60b028aae2",
+  "author": "Jazz Vincent (https://sketchfab.com/JazzVincent)",
+  "license": "CC-BY-4.0",
+  "credit": "Basic Carnotaurus Model (For Top Down Game) by Jazz Vincent (https://sketchfab.com/JazzVincent), https://sketchfab.com/3d-models/basic-carnotaurus-model-for-top-down-game-54c40b9c607d461db9496a60b028aae2, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
+ },
+ {
+  "file": "models/galli.glb",
+  "title": "Blender | Gallimimus",
+  "source": "https://sketchfab.com/3d-models/blender-gallimimus-4993970ad48f41af813e65f202acaf41",
+  "author": "Skinny (https://sketchfab.com/SkinnyDoesModels)",
+  "license": "CC-BY-4.0",
+  "credit": "Blender | Gallimimus by Skinny (https://sketchfab.com/SkinnyDoesModels), https://sketchfab.com/3d-models/blender-gallimimus-4993970ad48f41af813e65f202acaf41, CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed for this game: compressed, simplified, textures shrunk to WebP, unused animations removed."
  },
  {
   "file": "nature/treeFern.glb",

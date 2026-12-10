@@ -7,26 +7,73 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { MODELS, type Animal, type Look, type Part } from '../data/tree';
-import { SPECIES } from '../data/species';
-import { makeDino, DinoMotion } from './dino';
+import { MODELS, type Animal, type Look, type Part, type ModelInfo } from '../data/tree';
+import { dropStrays, standingBox } from './fit';
 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-interface Base { gltf: GLTF; len: number; center: THREE.Vector3 }
+interface Base { gltf: GLTF; len: number; center: THREE.Vector3; clips: Map<string, Clip>; floor: number }
 const bases = new Map<string, Promise<Base | null>>();
 
+/** a clip as the game plays it: a part of a track, or one pose held still */
+interface Clip { clip: THREE.AnimationClip; still: number | null }
+function clipOf(gltf: GLTF, spec: string): Clip | null {
+  const [name, range] = spec.split('@');
+  const src = gltf.animations.find(c => c.name === name) ?? gltf.animations[0];
+  if (!src) return null;
+  if (!range) return { clip: src, still: null };
+  const [a, b] = range.split('-').map(Number);
+  if (b === undefined || isNaN(b)) return { clip: src, still: a };
+  const fps = 30, part = THREE.AnimationUtils.subclip(src, spec, Math.round(a * fps), Math.round(b * fps), fps);
+  return { clip: part, still: null };
+}
+
 export function loadBase(model: string): Promise<Base | null> {
-  if (model === 'gen') return Promise.resolve(null);
   let p = bases.get(model);
   if (!p) {
     p = loader.loadAsync(`./models/${model}.glb`).then(gltf => {
-      gltf.scene.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3());
-      return { gltf, len: Math.max(size.x, size.y, size.z) || 1, center: box.getCenter(new THREE.Vector3()) };
+      const info = MODELS[model] ?? { idle: 'Idle', walk: 'Walk', run: 'Run' };
+      const clips = new Map<string, Clip>();
+      for (const k of ['idle', 'walk', 'run', 'fly', 'flyFast', 'bite', 'roar'] as const) {
+        const spec = info[k]; if (spec && !clips.has(spec)) { const c = clipOf(gltf, spec); if (c) clips.set(spec, c); }
+      }
+      const fit = info.fit;
+      if (!fit) {
+        gltf.scene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3());
+        return { gltf, clips, floor: 0, len: Math.max(size.x, size.y, size.z) || 1, center: box.getCenter(new THREE.Vector3()) };
+      }
+      // a model from elsewhere: drop strays, turn it to face +Z, and measure it as it stands (or flies)
+      const scene = gltf.scene;
+      dropStrays(scene);
+      scene.rotation.y = fit.yaw;
+      const pose = (spec: string) => {
+        const c = clips.get(spec) ?? clipOf(gltf, spec); if (!c) return;
+        const mx = new THREE.AnimationMixer(scene); mx.clipAction(c.clip).play(); mx.setTime(c.still ?? c.clip.duration * 0.3);
+        return mx;
+      };
+      const stand = pose(info.idle); scene.updateMatrixWorld(true);
+      const box = standingBox(scene);
+      stand?.stopAllAction(); stand?.uncacheRoot(scene);
+      let len = Math.max(...box.getSize(new THREE.Vector3()).toArray());
+      if (fit.measure) { const m = pose(fit.measure); scene.updateMatrixWorld(true); len = Math.max(...standingBox(scene).getSize(new THREE.Vector3()).toArray()); m?.stopAllAction(); m?.uncacheRoot(scene); }
+      return { gltf, clips, len: len || 1, floor: box.min.y, center: box.getCenter(new THREE.Vector3()) };
     }).catch(e => { console.warn('model', model, e); return null; });
     bases.set(model, p);
   }
   return p;
+}
+
+// ---------- tint: a new colour over a texture, keeping its detail ----------
+function tintMaterial(m: THREE.MeshStandardMaterial, color: string, gold: boolean) {
+  const tint = new THREE.Color(color);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTint = { value: tint };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        { float l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uTint * (0.25 + l * ${gold ? '2.4' : '1.9'}), ${gold ? '0.9' : '0.75'}); }`);
+  };
+  m.customProgramCacheKey = () => 'tint' + color + gold;
 }
 
 // ---------- colours ----------
@@ -134,37 +181,46 @@ export class Creature {
     this.ready = this.build(opts.shadows ?? true);
   }
 
-  private dino: DinoMotion | null = null;
+  private base: Base | null = null;
+  /** bones swung by hand for models with no walk of their own */
+  private legs: { b: THREE.Object3D; rest: THREE.Quaternion; phase: number }[] = [];
+  private step = 0;
+  private moving = 0;
+  private once: THREE.AnimationAction | null = null;
 
   private async build(shadows: boolean) {
-    const spec = this.animal.model === 'gen' ? SPECIES[this.animal.key] : null;
-    if (spec) {
-      const rig = makeDino(this.animal.key, spec);
-      rig.mesh.castShadow = shadows;
-      this.obj.add(rig.mesh); this.mats.push(rig.mat);
-      this.dino = new DinoMotion(rig);
-      this.loaded = true;
-      return;
-    }
     const base = await loadBase(this.animal.model);
     if (!base) return;
+    this.base = base;
     const look = this.animal.look;
+    const info = this.info();
     const scene = cloneSkinned(base.gltf.scene);
     const inner = new THREE.Group(); inner.add(scene);
     inner.scale.setScalar(1 / base.len);
+    if (info.fit) inner.position.set(-base.center.x / base.len, -base.floor / base.len, -base.center.z / base.len);
     this.obj.add(inner);
     scene.traverse((o: any) => {
       if (!o.isMesh) return;
       o.frustumCulled = false; o.castShadow = shadows; o.receiveShadow = false;
       if (look && (look.back || look.gold)) o.geometry = recolor(o.geometry, look, this.animal.key + ':' + o.name);
-      const m = (o.material as THREE.MeshStandardMaterial).clone();
+      const src = o.material as THREE.MeshStandardMaterial;
+      // some models come unlit (flat colour): give them light and shade like the rest
+      const m = src.isMeshStandardMaterial ? src.clone()
+        : new THREE.MeshStandardMaterial({ map: src.map ?? null, color: src.color ?? 0xffffff, transparent: src.transparent, alphaTest: src.alphaTest, side: src.side });
       m.vertexColors = !!o.geometry.getAttribute('color'); m.flatShading = false;
       if (look?.gold) { m.metalness = 0.55; m.roughness = 0.35; m.emissive = new THREE.Color('#3a2400'); }
       else { m.roughness = Math.max(0.55, m.roughness ?? 1); m.metalness = 0; }
+      if (look?.tint && !o.geometry.getAttribute('color')) tintMaterial(m, look.tint, !!look.gold);
+      if (!m.emissive) m.emissive = new THREE.Color(0);
       o.material = m; this.mats.push(m);
     });
     // bones: reshape
-    const bone = (name: string) => { let f: THREE.Object3D | null = null; scene.traverse(o => { if (!f && (o as any).isBone && o.name === name) f = o; }); return f as THREE.Object3D | null; };
+    const bone = (name: string) => {
+      const want = THREE.PropertyBinding.sanitizeNodeName(name);
+      let f: THREE.Object3D | null = null;
+      scene.traverse(o => { if (!f && (o as any).isBone && (o.name === want || (info.fit && o.name.startsWith(want)))) f = o; });
+      return f as THREE.Object3D | null;
+    };
     for (const [name, s] of Object.entries(look?.bones ?? {})) {
       const b = bone(name); if (!b) continue;
       if (typeof s === 'number') b.scale.multiplyScalar(s); else b.scale.multiply(new THREE.Vector3(...s));
@@ -188,40 +244,90 @@ export class Creature {
         b.add(mesh);
       }
     }
+    // legs to swing by hand
+    for (const [name, phase] of info.fit?.legs ?? []) {
+      const b = bone(name); if (b) this.legs.push({ b, rest: b.quaternion.clone(), phase });
+      else console.warn('no leg bone', this.animal.model, name);
+    }
     // animation
     this.mixer = new THREE.AnimationMixer(scene);
-    for (const clip of base.gltf.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
+    if (info.fit) for (const [spec, c] of base.clips) {
+      const a = this.mixer.clipAction(c.clip);
+      if (c.still !== null) { a.time = c.still; a.timeScale = 0; }
+      this.actions.set(spec, a);
+    }
+    else for (const clip of base.gltf.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
     this.loaded = true;
     this.setMotion('idle');
   }
 
-  private info() { return MODELS[this.animal.model] ?? { idle: 'Idle', walk: 'Walk', run: 'Run' }; }
+  private info(): ModelInfo { return MODELS[this.animal.model] ?? { idle: 'Idle', walk: 'Walk', run: 'Run' }; }
   /** what it's doing; speed scales the clip so feet keep up */
   setMotion(m: Motion, speed = 1) {
-    if (this.dino) { this.dino.gait = m; this.dino.rate = speed; this.curName = m; return; }
+    this.moving = m === 'idle' ? 0 : m === 'run' || m === 'flyFast' ? 1.6 : 1;
+    this.rate = speed;
     if (!this.mixer) return;
     const i = this.info();
     const name = m === 'fly' ? i.fly ?? i.walk : m === 'flyFast' ? i.flyFast ?? i.fly ?? i.run : m === 'walk' ? i.walk : m === 'run' ? i.run : i.idle;
     const a = this.actions.get(name) ?? this.actions.get(i.idle) ?? [...this.actions.values()][0];
     if (!a) return;
-    a.timeScale = speed;
+    const still = !!i.fit && this.base?.clips.get(name)?.still != null;
+    a.timeScale = still ? 0 : speed;
     if (a === this.cur) return;
-    a.reset().fadeIn(0.2).play();
+    if (this.once) return; // a bite or a roar is playing; it hands back when done
+    a.reset(); if (still) a.time = this.base!.clips.get(name)!.still!;
+    a.fadeIn(0.2).play();
     this.cur?.fadeOut(0.2);
     this.cur = a; this.curName = name;
   }
+  private rate = 1;
   get motionClip() { return this.curName; }
-  /** snap the jaws (dinosaurs built in code) */
-  chomp() { this.dino?.chomp(); }
-  /** head up, mouth wide */
-  shout() { this.dino?.shout(); }
+  /** play a clip once (a bite, a roar), then go back */
+  private playOnce(spec: string | undefined) {
+    if (!spec || !this.mixer || this.once) return false;
+    const a = this.actions.get(spec); if (!a) return false;
+    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.timeScale = 1.3;
+    a.fadeIn(0.15).play(); this.cur?.fadeOut(0.15);
+    this.once = a;
+    const back = (e: { action: THREE.AnimationAction }) => {
+      if (e.action !== a) return;
+      this.mixer!.removeEventListener('finished', back as any);
+      this.once = null; a.fadeOut(0.25);
+      const prev = this.cur; this.cur = null;
+      if (prev) { prev.reset().fadeIn(0.25).play(); this.cur = prev; }
+    };
+    this.mixer.addEventListener('finished', back as any);
+    return true;
+  }
+  /** snap the jaws */
+  chomp() { this.playOnce(this.info().bite); }
+  /** a big roar */
+  shout() { this.playOnce(this.info().roar ?? this.info().bite); }
   update(dt: number) {
+    for (const l of this.legs) l.b.quaternion.copy(l.rest);
     this.mixer?.update(dt);
-    this.dino?.update(dt);
+    if (this.legs.length) this.swingLegs(dt);
     if (this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 2);
-      const base = this.animal.look?.gold || (this.dino?.r.spec.gold) ? 0.23 : 0;
+      const base = this.animal.look?.gold ? 0.23 : 0;
       for (const m of this.mats) m.emissive.setRGB(base + this.flash * 0.6, base * 0.65 + this.flash * 0.5, this.flash * 0.2);
+    }
+  }
+  private sw = 0;
+  /** swing the legs about the body's side-to-side axis, in step */
+  private swingLegs(dt: number) {
+    this.sw += ((this.moving ? 1 : 0) - this.sw) * Math.min(1, dt * 6);
+    if (this.sw < 0.01) return;
+    this.step += dt * this.rate * (this.moving > 1 ? 1.7 : 1.1);
+    const amp = (this.info().fit?.swing ?? 0.38) * (this.moving > 1 ? 1.4 : 1) * this.sw;
+    this.obj.updateMatrixWorld(true);
+    const side = new THREE.Vector3(1, 0, 0).transformDirection(this.obj.matrixWorld);
+    const pq = new THREE.Quaternion(), ax = new THREE.Vector3(), q = new THREE.Quaternion();
+    for (const l of this.legs) {
+      l.b.parent!.getWorldQuaternion(pq);
+      ax.copy(side).applyQuaternion(pq.invert());
+      q.setFromAxisAngle(ax, Math.sin((this.step + l.phase) * Math.PI * 2) * amp);
+      l.b.quaternion.premultiply(q);
     }
   }
   dispose() { this.obj.removeFromParent(); this.mixer?.stopAllAction(); }

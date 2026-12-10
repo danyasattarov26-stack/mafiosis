@@ -3,7 +3,7 @@
   Every animal has three sizes (baby, young, big). Each size needs a number of bites.
   A full big animal turns into the next one; a full beetle asks which vine; a full last animal is the top.
 */
-import { chain, vineOf, BY_KEY, ALL, VINE_ORDER, OLD_VINES, BUGS, type Vine } from '../data/tree';
+import { chain, vineOf, BY_KEY, ALL, VINE_ORDER, OLD_VINES, BUGS, RETIRED, type Vine } from '../data/tree';
 
 export const SIZES = 3;
 /** how hard the island is: easy (nothing hurts), normal (meat-eaters chase and bite), hard (they hunt; a bite can shrink you) */
@@ -124,7 +124,8 @@ export function load(raw: unknown): Progress {
   const key = r.v === 2 && typeof r.key === 'string' ? r.key : oldRoad[Math.max(0, Math.min(oldRoad.length - 1, stage))];
   let at = road.findIndex(a => a.key === key);
   // an animal that has left the vine: the next one up in size
-  if (at < 0 && BY_KEY[key] && vine) at = Math.max(2, road.findIndex(a => a.len >= BY_KEY[key].len));
+  const was = BY_KEY[key]?.len ?? RETIRED[key];
+  if (at < 0 && was && vine) { const up = road.findIndex(a => a.len >= was); at = up < 0 ? road.length - 1 : Math.max(2, up); }
   if (at >= 0) stage = at;
   stage = Math.max(0, Math.min(road.length - 1, stage));
   const p: Progress = {

@@ -27,6 +27,8 @@ export interface Part {
 
 /** how a cousin differs from its model */
 export interface Look {
+  /** a new colour painted over a textured model, keeping its light and dark detail */
+  tint?: string;
   back?: string;
   belly?: string;
   stripes?: string;
@@ -38,7 +40,7 @@ export interface Look {
 
 export interface Animal {
   key: string;
-  /** file in /models, or 'gen' for a dinosaur built in code (its look is in data/species.ts) */
+  /** file in /models */
   model: string;
   /** name, said by the voice */
   ru: string;
@@ -56,10 +58,9 @@ export interface Animal {
   look?: Look;
 }
 
-const GOLD: Look = { gold: true, back: '#ffc934', belly: '#fff0a0' };
+const GOLD: Look = { gold: true, tint: '#ffc934' };
 const crown = (bone: string, at: [number, number, number], size: number): Part => ({ kind: 'crown', bone, at, size, color: '#ffd700' });
-type A = Omit<Animal, 'model'> & { model?: string };
-const gen = (a: A): Animal => ({ model: 'gen', ...a });
+const tint = (c: string): Look => ({ tint: c });
 
 export const BUGS: Animal[] = [
   { key: 'ant', model: 'ant', ru: 'Муравей', ruAs: 'муравьём', fact: 'Муравей очень сильный: он может нести то, что тяжелее его самого!', move: 'walk', sound: 'bug', len: 0.05 },
@@ -70,66 +71,57 @@ export const VINES: Record<Vine, Animal[]> = {
   fly: [
     { key: 'butterfly', model: 'butterfly', ru: 'Бабочка', ruAs: 'бабочкой', fact: 'Бабочка пьёт сладкий нектар из цветов.', move: 'fly', sound: 'flutter', len: 0.14 },
     { key: 'parrot', model: 'parrot', ru: 'Попугай', ruAs: 'попугаем', fact: 'Птицы — это потомки динозавров!', move: 'fly', sound: 'parrot', len: 0.45 },
-    gen({ key: 'archaeopteryx', ru: 'Археоптерикс', ruAs: 'археоптериксом', fact: 'Археоптерикс — одна из первых птиц. У него были и перья, и зубы!', move: 'fly', sound: 'parrot', len: 0.55 }),
+    { key: 'sordes', model: 'sordes', ru: 'Сордес', ruAs: 'сордесом', fact: 'Сордес был покрыт мягким пушком, как котёнок!', move: 'fly', sound: 'ptero', len: 0.6 },
     { key: 'owl', model: 'owl', ru: 'Сова', ruAs: 'совой', fact: 'Сова видит в темноте и летает совсем бесшумно.', move: 'fly', sound: 'owl', len: 0.7 },
-    gen({ key: 'microraptor', ru: 'Микрораптор', ruAs: 'микрораптором', fact: 'У микрораптора было четыре крыла: на руках и на ногах!', move: 'fly', sound: 'parrot', len: 0.9 }),
-    gen({ key: 'pterodactylus', ru: 'Птеродактиль', ruAs: 'птеродактилем', fact: 'Птеродактиль был совсем небольшим — как ворона.', move: 'fly', sound: 'ptero', len: 1.1 }),
-    gen({ key: 'dimorphodon', ru: 'Диморфодон', ruAs: 'диморфодоном', fact: 'У диморфодона была большая голова и острые зубки.', move: 'fly', sound: 'ptero', len: 1.45 }),
-    gen({ key: 'rhamphorhynchus', ru: 'Рамфоринх', ruAs: 'рамфоринхом', fact: 'У рамфоринха был длинный хвост с ромбиком на конце. Он ловил рыбу!', move: 'fly', sound: 'ptero', len: 1.8 }),
-    gen({ key: 'tapejara', ru: 'Тапейяра', ruAs: 'тапейярой', fact: 'У тапейяры на голове был яркий гребень, как парус.', move: 'fly', sound: 'ptero', len: 3.5 }),
-    gen({ key: 'tupandactylus', ru: 'Тупандактиль', ruAs: 'тупандактилем', fact: 'У тупандактиля был самый большой гребень на голове!', move: 'fly', sound: 'ptero', len: 4.5 }),
+    { key: 'pterodactylus', model: 'ptdact', ru: 'Птеродактиль', ruAs: 'птеродактилем', fact: 'Птеродактиль был совсем небольшим — как ворона.', move: 'fly', sound: 'ptero', len: 1.1 },
+    { key: 'dimorphodon', model: 'sordes', ru: 'Диморфодон', ruAs: 'диморфодоном', fact: 'У диморфодона была большая голова и острые зубки.', move: 'fly', sound: 'ptero', len: 1.45, look: tint('#4f9a52') },
+    { key: 'rhamphorhynchus', model: 'sordes', ru: 'Рамфоринх', ruAs: 'рамфоринхом', fact: 'У рамфоринха был длинный хвост с ромбиком на конце. Он ловил рыбу!', move: 'fly', sound: 'ptero', len: 1.8, look: tint('#5b86d6') },
+    { key: 'tapejara', model: 'tupand', ru: 'Тапейяра', ruAs: 'тапейярой', fact: 'У тапейяры на голове был яркий гребень, как парус.', move: 'fly', sound: 'ptero', len: 3.5, look: tint('#e0a050') },
+    { key: 'tupandactylus', model: 'tupand', ru: 'Тупандактиль', ruAs: 'тупандактилем', fact: 'У тупандактиля был самый большой гребень на голове!', move: 'fly', sound: 'ptero', len: 4.5 },
     { key: 'pteranodon', model: 'pteranodon', ru: 'Птеранодон', ruAs: 'птеранодоном', fact: 'У птеранодона на голове был длинный гребень. Крылья — шире, чем машина!', move: 'fly', sound: 'ptero', len: 6.5 },
-    gen({ key: 'quetzalcoatlus', ru: 'Кетцалькоатль', ruAs: 'кетцалькоатлем', fact: 'Кетцалькоатль был огромным: высотой с жирафа!', move: 'fly', sound: 'ptero', len: 10.5 }),
-    gen({ key: 'skyking', ru: 'Небесный король', ruAs: 'Небесным королём', fact: 'Ты — Небесный король! Самый большой летун в небе!', move: 'fly', sound: 'ptero', len: 16 }),
+    { key: 'quetzalcoatlus', model: 'quetz', ru: 'Кетцалькоатль', ruAs: 'кетцалькоатлем', fact: 'Кетцалькоатль был огромным: высотой с жирафа!', move: 'fly', sound: 'ptero', len: 10.5 },
+    { key: 'skyking', model: 'quetz', ru: 'Небесный король', ruAs: 'Небесным королём', fact: 'Ты — Небесный король! Самый большой летун в небе!', move: 'fly', sound: 'ptero', len: 16, look: GOLD },
   ],
   plant: [
     { key: 'snail', model: 'snail', ru: 'Улитка', ruAs: 'улиткой', fact: 'Улитка носит свой домик на спине.', move: 'crawl', sound: 'snail', len: 0.14 },
     { key: 'turtle', model: 'turtle', ru: 'Черепаха', ruAs: 'черепахой', fact: 'Черепахи жили ещё во времена динозавров! Черепаха отлично плавает.', move: 'swim', sound: 'turtle', len: 1.0, swims: true },
-    gen({ key: 'psittacosaurus', ru: 'Пситтакозавр', ruAs: 'пситтакозавром', fact: 'У пситтакозавра клюв, как у попугая!', move: 'walk', sound: 'herb', len: 1.8 }),
-    gen({ key: 'protoceratops', ru: 'Протоцератопс', ruAs: 'протоцератопсом', fact: 'Протоцератопс был размером с овечку.', move: 'walk', sound: 'herb', len: 2.2 }),
-    gen({ key: 'pachycephalosaurus', ru: 'Пахицефалозавр', ruAs: 'пахицефалозавром', fact: 'У пахицефалозавра очень крепкая голова, как шлем!', move: 'walk', sound: 'herb', len: 4.5 }),
-    gen({ key: 'kentrosaurus', ru: 'Кентрозавр', ruAs: 'кентрозавром', fact: 'У кентрозавра много острых шипов на спине и хвосте.', move: 'walk', sound: 'herb', len: 4.8 }),
-    gen({ key: 'styracosaurus', ru: 'Стиракозавр', ruAs: 'стиракозавром', fact: 'У стиракозавра длинные шипы на воротнике.', move: 'walk', sound: 'herb', len: 5.5 }),
+    { key: 'pachycephalosaurus', model: 'pachy', ru: 'Пахицефалозавр', ruAs: 'пахицефалозавром', fact: 'У пахицефалозавра очень крепкая голова, как шлем!', move: 'walk', sound: 'herb', len: 4.5 },
+    { key: 'kentrosaurus', model: 'kentro', ru: 'Кентрозавр', ruAs: 'кентрозавром', fact: 'У кентрозавра много острых шипов на спине и хвосте.', move: 'walk', sound: 'herb', len: 4.8 },
+    { key: 'sauropelta', model: 'sauropelta', ru: 'Сауропельта', ruAs: 'сауропельтой', fact: 'Сауропельта носила панцирь из костяных шишек, как рыцарь!', move: 'walk', sound: 'herb', len: 5.2 },
+    { key: 'styracosaurus', model: 'styraco', ru: 'Стиракозавр', ruAs: 'стиракозавром', fact: 'У стиракозавра длинные шипы на воротнике.', move: 'walk', sound: 'herb', len: 5.5 },
     { key: 'ankylosaurus', model: 'ankylo', ru: 'Анкилозавр', ruAs: 'анкилозавром', fact: 'У анкилозавра на хвосте тяжёлая булава.', move: 'walk', sound: 'herb', len: 7 },
     { key: 'stegosaurus', model: 'stego', ru: 'Стегозавр', ruAs: 'стегозавром', fact: 'У стегозавра на спине большие пластины.', move: 'walk', sound: 'herb', len: 8.5 },
     { key: 'triceratops', model: 'trike', ru: 'Трицератопс', ruAs: 'трицератопсом', fact: 'У трицератопса три рога на голове. Он большой, как слон!', move: 'walk', sound: 'herb', len: 9 },
     { key: 'parasaurolophus', model: 'parasaur', ru: 'Паразауролоф', ruAs: 'паразауролофом', fact: 'Паразауролоф трубил своим гребнем, как в трубу!', move: 'walk', sound: 'herb', len: 9.5 },
-    gen({ key: 'iguanodon', ru: 'Игуанодон', ruAs: 'игуанодоном', fact: 'У игуанодона на руках острые шипы вместо больших пальцев.', move: 'walk', sound: 'herb', len: 10 }),
-    gen({ key: 'edmontosaurus', ru: 'Эдмонтозавр', ruAs: 'эдмонтозавром', fact: 'У эдмонтозавра клюв, как у утки, и сотни зубов!', move: 'walk', sound: 'herb', len: 12 }),
+    { key: 'therizinosaurus', model: 'therizino', ru: 'Теризинозавр', ruAs: 'теризинозавром', fact: 'У теризинозавра когти длиннее, чем твоя рука! А ел он листья.', move: 'walk', sound: 'herb', len: 10 },
     { key: 'brachiosaurus', model: 'brachio', ru: 'Брахиозавр', ruAs: 'брахиозавром', fact: 'Брахиозавр высокий, как дом в четыре этажа!', move: 'walk', sound: 'giant', len: 22 },
-    gen({ key: 'diplodocus', ru: 'Диплодок', ruAs: 'диплодоком', fact: 'У диплодока очень длинный хвост, как кнут!', move: 'walk', sound: 'giant', len: 26 }),
-    gen({ key: 'argentinosaurus', ru: 'Аргентинозавр', ruAs: 'аргентинозавром', fact: 'Аргентинозавр — один из самых больших динозавров на свете! Длиной с три автобуса!', move: 'walk', sound: 'giant', len: 35 }),
+    { key: 'argentinosaurus', model: 'argentino', ru: 'Аргентинозавр', ruAs: 'аргентинозавром', fact: 'Аргентинозавр — один из самых больших динозавров на свете! Длиной с три автобуса!', move: 'walk', sound: 'giant', len: 35 },
   ],
   omni: [
     { key: 'frog', model: 'frog', ru: 'Лягушка', ruAs: 'лягушкой', fact: 'Лягушка ловит мух длинным липким языком.', move: 'walk', sound: 'frog', len: 0.14, swims: true },
     { key: 'beelzebufo', model: 'bigfrog', ru: 'Бельзебуфо', ruAs: 'лягушкой-бельзебуфо', fact: 'Бельзебуфо — огромная лягушка, которая жила рядом с динозаврами.', move: 'walk', sound: 'frog', len: 0.4, swims: true },
-    { key: 'compsognathus', model: 'compy', ru: 'Компсогнат', ruAs: 'компсогнатом', fact: 'Компсогнат был маленьким, как курица.', move: 'walk', sound: 'small', len: 1.0 },
-    { key: 'velociraptor', model: 'raptor', ru: 'Велоцираптор', ruAs: 'велоцираптором', fact: 'У велоцираптора были перья и острый коготь на лапе. Он был ростом с индюка.', move: 'walk', sound: 'raptor', len: 2.0 },
-    gen({ key: 'coelophysis', ru: 'Целофизис', ruAs: 'целофизисом', fact: 'Целофизис бегал очень-очень быстро.', move: 'walk', sound: 'small', len: 3 }),
-    gen({ key: 'deinonychus', ru: 'Дейноних', ruAs: 'дейнонихом', fact: 'У дейнониха большой коготь, похожий на серп.', move: 'walk', sound: 'raptor', len: 3.4 }),
+    { key: 'compsognathus', model: 'raptor', ru: 'Компсогнат', ruAs: 'компсогнатом', fact: 'Компсогнат был маленьким, как курица.', move: 'walk', sound: 'small', len: 1.0, look: tint('#8fb04a') },
+    { key: 'velociraptor', model: 'raptor', ru: 'Велоцираптор', ruAs: 'велоцираптором', fact: 'У велоцираптора был острый коготь на лапе. Он был ростом с индюка.', move: 'walk', sound: 'raptor', len: 2.0 },
+    { key: 'deinonychus', model: 'raptor', ru: 'Дейноних', ruAs: 'дейнонихом', fact: 'У дейнониха большой коготь, похожий на серп.', move: 'walk', sound: 'raptor', len: 3.4, look: tint('#8a7a68') },
     { key: 'crocodile', model: 'crocodile', ru: 'Крокодил', ruAs: 'крокодилом', fact: 'Крокодилы жили рядом с динозаврами и живут до сих пор!', move: 'swim', sound: 'croc', len: 5, swims: true },
-    gen({ key: 'utahraptor', ru: 'Ютараптор', ruAs: 'ютараптором', fact: 'Ютараптор — самый большой раптор!', move: 'walk', sound: 'raptor', len: 6 }),
-    gen({ key: 'ceratosaurus', ru: 'Цератозавр', ruAs: 'цератозавром', fact: 'У цератозавра рог на носу!', move: 'walk', sound: 'raptor', len: 6.5 }),
-    gen({ key: 'dilophosaurus', ru: 'Дилофозавр', ruAs: 'дилофозавром', fact: 'У дилофозавра на голове два гребня.', move: 'walk', sound: 'raptor', len: 7 }),
-    gen({ key: 'carnotaurus', ru: 'Карнотавр', ruAs: 'карнотавром', fact: 'У карнотавра рожки, как у быка, и совсем крошечные ручки!', move: 'walk', sound: 'rex', len: 8 }),
-    gen({ key: 'baryonyx', ru: 'Барионикс', ruAs: 'бариониксом', fact: 'Барионикс ловил рыбу большими когтями.', move: 'walk', sound: 'rex', len: 9, swims: true }),
-    gen({ key: 'allosaurus', ru: 'Аллозавр', ruAs: 'аллозавром', fact: 'У аллозавра над глазами маленькие рожки.', move: 'walk', sound: 'rex', len: 9.5 }),
+    { key: 'gallimimus', model: 'galli', ru: 'Галлимим', ruAs: 'галлимимом', fact: 'Галлимим бегал быстрее всех, как страус!', move: 'walk', sound: 'small', len: 5.6 },
+    { key: 'utahraptor', model: 'raptor', ru: 'Ютараптор', ruAs: 'ютараптором', fact: 'Ютараптор — самый большой раптор!', move: 'walk', sound: 'raptor', len: 6, look: tint('#c0612c') },
+    { key: 'carnotaurus', model: 'carno', ru: 'Карнотавр', ruAs: 'карнотавром', fact: 'У карнотавра рожки, как у быка, и совсем крошечные ручки!', move: 'walk', sound: 'rex', len: 8 },
+    { key: 'allosaurus', model: 'trex', ru: 'Аллозавр', ruAs: 'аллозавром', fact: 'Аллозавр жил задолго до тираннозавра и был очень быстрым.', move: 'walk', sound: 'rex', len: 9.5, look: tint('#d08a4a') },
     { key: 'trex', model: 'trex', ru: 'Тираннозавр', ruAs: 'тираннозавром', fact: 'У тираннозавра самые сильные зубы! Он длиной с автобус.', move: 'walk', sound: 'rex', len: 12.3 },
-    gen({ key: 'spinosaurus', ru: 'Спинозавр', ruAs: 'спинозавром', fact: 'У спинозавра на спине огромный парус! Он любил плавать.', move: 'walk', sound: 'rex', len: 15, swims: true }),
     { key: 'kingrex', model: 'trex', ru: 'Король тираннозавров', ruAs: 'Королём тираннозавров', fact: 'Ты — Король тираннозавров! Р-р-р!', move: 'walk', sound: 'rex', len: 18,
-      look: { ...GOLD, parts: [crown('Head', [0, 0.07, -0.02], 0.08)] } },
+      look: { ...GOLD, parts: [crown('DEF-head', [0, 0.06, -0.03], 0.07)] } },
   ],
 };
 
 /** animals that live on the island but aren't on any vine: to meet, and to eat */
-export const WILD_ONLY: Animal[] = [
-  gen({ key: 'corythosaurus', ru: 'Коритозавр', ruAs: 'коритозавром', fact: 'У коритозавра на голове гребень, похожий на шлем.', move: 'walk', sound: 'herb', len: 9.2 }),
-  gen({ key: 'oviraptor', ru: 'Овираптор', ruAs: 'овираптором', fact: 'Овираптор заботился о своих яйцах.', move: 'walk', sound: 'small', len: 1.8 }),
-  gen({ key: 'gallimimus', ru: 'Галлимим', ruAs: 'галлимимом', fact: 'Галлимим бегал быстрее всех, как страус!', move: 'walk', sound: 'small', len: 6 }),
-  gen({ key: 'lambeosaurus', ru: 'Ламбеозавр', ruAs: 'ламбеозавром', fact: 'У ламбеозавра гребень, как топорик.', move: 'walk', sound: 'herb', len: 9 }),
-  gen({ key: 'therizinosaurus', ru: 'Теризинозавр', ruAs: 'теризинозавром', fact: 'У теризинозавра когти длиннее, чем твоя рука!', move: 'walk', sound: 'herb', len: 10 }),
-  gen({ key: 'amargasaurus', ru: 'Амаргазавр', ruAs: 'амаргазавром', fact: 'У амаргазавра на шее были длинные шипы.', move: 'walk', sound: 'giant', len: 10 }),
-];
+export const WILD_ONLY: Animal[] = [];
+
+/** animals from earlier versions that have left the island, with their sizes, so old saves land on the right animal */
+export const RETIRED: Record<string, number> = {
+  archaeopteryx: 0.55, microraptor: 0.9, psittacosaurus: 1.8, protoceratops: 2.2, iguanodon: 10, edmontosaurus: 12, diplodocus: 26,
+  coelophysis: 3, ceratosaurus: 6.5, dilophosaurus: 7, baryonyx: 9, spinosaurus: 15, corythosaurus: 9.2, oviraptor: 1.8, lambeosaurus: 9, amargasaurus: 10,
+};
 
 /** the order of the vines in saves from the first version, to move old saves onto the new vines */
 export const OLD_VINES: Record<Vine, string[]> = {
@@ -162,28 +154,56 @@ export function rankOf(key: string): number {
   return chain(v).findIndex(a => a.key === key);
 }
 
-/** how each base model moves: clip names, and how it faces */
-export interface ModelInfo { idle: string; walk: string; run: string; fly?: string; flyFast?: string; land?: string }
+/**
+  How each model moves. A clip is its name, or name@from-to (seconds) for one part of a long track,
+  or name@at to stand still in that pose. bite and roar play once.
+*/
+export interface ModelInfo {
+  idle: string; walk: string; run: string; fly?: string; flyFast?: string; bite?: string; roar?: string;
+  /** a model from elsewhere: turned to face +Z, measured as it stands (or on this clip), set on the ground */
+  fit?: {
+    yaw: number;
+    measure?: string;
+    /** no walk of its own: these leg bones swing while it moves (bone name start, step phase 0..1) */
+    legs?: [string, number][];
+    swing?: number;
+  };
+}
+const Q = Math.PI / 2;
+const one = (c: string, yaw: number, measure = true): ModelInfo => ({ idle: c, walk: c, run: c, fly: c, flyFast: c, fit: { yaw, measure: measure ? c : undefined } });
+const quad = (a: string, b: string, c: string, d: string): [string, number][] => [[a, 0], [b, 0.5], [c, 0.5], [d, 0]];
 export const MODELS: Record<string, ModelInfo> = {
   ant: { idle: 'Idle', walk: 'Walk', run: 'Run' },
   beetle: { idle: 'Idle', walk: 'Walk', run: 'Run' },
   butterfly: { idle: 'Idle', walk: 'Fly', run: 'Fly fast', fly: 'Fly', flyFast: 'Fly fast' },
   parrot: { idle: 'Idle (folded wings)', walk: 'Walk (folded wings)', run: 'Run (folded wings)', fly: 'Idle (open wings)', flyFast: 'Run (open wings)' },
   owl: { idle: 'Idle', walk: 'Walk', run: 'Run', fly: 'Fly', flyFast: 'Fly' },
-  pteranodon: { idle: 'Idle', walk: 'Walk', run: 'Walk', fly: 'Fly', flyFast: 'Fly fast' },
   snail: { idle: 'Idle', walk: 'Crawl', run: 'Crawl' },
   turtle: { idle: 'Idle', walk: 'Swim', run: 'Swim fast' },
   frog: { idle: 'Idle', walk: 'Walk', run: 'Run' },
   bigfrog: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  compy: { idle: 'Idle', walk: 'Walk', run: 'Run' },
   crocodile: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  raptor: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  parasaur: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  stego: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  ankylo: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  trike: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  brachio: { idle: 'Idle', walk: 'Walk', run: 'Run' },
-  trex: { idle: 'Idle', walk: 'Walk', run: 'Run' },
+  // the dinosaurs (see CREDITS.md for who made each)
+  trex: { idle: '01_Idle', walk: '02_Walk', run: '03_Run', bite: '04_Attack@0.4-2.2', roar: '04_Attack@0.4-3.4', fit: { yaw: 0 } },
+  raptor: { idle: 'eat@0-3.4', walk: 'walk1@2.47-4.93', run: 'run@0.8-2', roar: 'roar@0-3', fit: { yaw: 0 } },
+  pteranodon: { idle: '01_Idle_Quadrupedal', walk: '02_Walk_Quadrupedal', run: '02_Walk_Quadrupedal', fly: '04_Flapping_Flight', flyFast: '05_Soaring_Glide', fit: { yaw: 0, measure: '04_Flapping_Flight' } },
+  quetz: one('Take 01', 0),
+  tupand: one('ArmatureAction.001', Q),
+  sordes: one('ArmatureAction', Q),
+  ptdact: one('Armature|Action', Math.PI),
+  trike: { idle: 'Armature|idle', walk: 'Armature|idle', run: 'Armature|idle', fit: { yaw: 0, legs: quad('Bone.020.L', 'Bone.020.R', 'Bone.011.L', 'Bone.011.R') } },
+  stego: { idle: 'Action@0.07-2.03', walk: 'Action@17.4-19.27', run: 'Action@17.4-19.27', fit: { yaw: -Q } },
+  ankylo: { idle: 'Action@20.47', walk: 'Action@20.47-22.13', run: 'Action@20.47-22.13', fit: { yaw: -Q } },
+  parasaur: { idle: 'Action@0.07-2.03', walk: 'Action@0.07-2.03', run: 'Action@0.07-2.03', fit: { yaw: -Q, legs: quad('left_hips', 'right_hips', 'left_arm0', 'right_arm0') } },
+  styraco: { idle: 'rigAction', walk: 'rigAction', run: 'rigAction', fit: { yaw: 0, legs: quad('DEF-thigh.L', 'DEF-thigh.R', 'DEF-upper_arm.L', 'DEF-upper_arm.R') } },
+  kentro: { idle: 'Animation', walk: 'Animation', run: 'Animation', fit: { yaw: 0, legs: quad('lThigh', 'rThigh', 'lArm', 'rArm') } },
+  pachy: { idle: 'IdleA', walk: 'Walk', run: 'Run', roar: 'Roar', bite: 'Headbutt', fit: { yaw: 0 } },
+  galli: { idle: 'ArmatureAction@0', walk: 'ArmatureAction', run: 'ArmatureAction', fit: { yaw: 0 } },
+  brachio: { idle: 'Bip001|Take 001|BaseLayer@0', walk: 'Bip001|Take 001|BaseLayer@0', run: 'Bip001|Take 001|BaseLayer@0', fit: { yaw: Q, legs: quad('Bip001_L_Thigh', 'Bip001_R_Thigh', 'Bip001_L_UpperArm', 'Bip001_R_UpperArm') } },
+  argentino: { idle: 'Camina@0', walk: 'Camina', run: 'Camina', fit: { yaw: Q } },
+  carno: { idle: 'Idle', walk: 'Walk', run: 'Walk', roar: 'Roar', bite: 'Horn Attack', fit: { yaw: 0 } },
+  therizino: { idle: 'Armature|ArmatureAction.003@0', walk: 'Armature|ArmatureAction.003@0', run: 'Armature|ArmatureAction.003@0', fit: { yaw: 0, legs: [['Bone.010.L', 0], ['Bone.011.R', 0.5]] } },
+  sauropelta: { idle: 'Armature|ArmatureAction@0', walk: 'Armature|ArmatureAction', run: 'Armature|ArmatureAction', fit: { yaw: 0 } },
 };
 
 /** the only lines recorded by a person; every other line is read by the iPad's own Russian voice */

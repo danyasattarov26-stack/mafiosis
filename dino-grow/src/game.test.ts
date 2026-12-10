@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import * as P from './game/progress';
-import { ALL, VINES, VINE_ORDER, MODELS, voiceLines, chain, BY_KEY, WILD_ONLY, OLD_VINES } from './data/tree';
-import { SPECIES } from './data/species';
+import { ALL, VINES, VINE_ORDER, MODELS, voiceLines, chain, BY_KEY, WILD_ONLY, OLD_VINES, RETIRED } from './data/tree';
 
 const SOUNDS = new Set(['bug', 'flutter', 'parrot', 'owl', 'ptero', 'snail', 'turtle', 'herb', 'giant', 'frog', 'small', 'croc', 'raptor', 'rex']);
 
@@ -10,7 +9,7 @@ describe('the tree', () => {
   it('has two bugs and three long vines, each animal bigger than the last', () => {
     expect(chain(null).map(a => a.key)).toEqual(['ant', 'beetle']);
     for (const v of VINE_ORDER) {
-      expect(VINES[v].length).toBeGreaterThanOrEqual(13);
+      expect(VINES[v].length).toBeGreaterThanOrEqual(12);
       const road = chain(v);
       for (let i = 1; i < road.length; i++) expect(road[i].len, road[i].key).toBeGreaterThan(road[i - 1].len * 1.04);
     }
@@ -18,8 +17,10 @@ describe('the tree', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
   it('has lots of different-looking dinosaurs', () => {
-    const looks = new Set([...ALL, ...WILD_ONLY].map(a => a.model === 'gen' ? 'gen:' + a.key : a.model + (a.look ? ':look' : '')));
-    expect(looks.size).toBeGreaterThanOrEqual(45);
+    const looks = new Set([...ALL, ...WILD_ONLY].map(a => a.model + (a.look ? ':' + JSON.stringify(a.look) : '')));
+    expect(looks.size).toBeGreaterThanOrEqual(36);
+    const models = new Set([...ALL, ...WILD_ONLY].filter(a => a.len > 1.5 && a.move !== 'swim').map(a => a.model));
+    expect(models.size).toBeGreaterThanOrEqual(18);
   });
   it('real sizes: a triceratops is as long as a bus, not a turtle', () => {
     const p = P.fresh(); P.pick(p, 'plant');
@@ -31,7 +32,6 @@ describe('the tree', () => {
   it('gives every animal a model file, a known sound, a name, a fact and voice lines', () => {
     const lines = voiceLines();
     for (const a of ALL) {
-      if (a.model === 'gen') { expect(SPECIES[a.key], a.key).toBeTruthy(); continue; }
       expect(MODELS[a.model], a.key).toBeTruthy();
       expect(existsSync(`public/models/${a.model}.glb`), a.model).toBe(true);
       expect(SOUNDS.has(a.sound), a.key + ' ' + a.sound).toBe(true);
@@ -98,9 +98,16 @@ describe('saves', () => {
       const p = P.load({ v: 1, vine: v, stage: i + 2, grow: 1, food: 3, seen: ['ant', key] });
       const want = BY_KEY[key] && chain(v).some(a => a.key === key) ? key : null;
       if (want) expect(P.current(p).key).toBe(want);
-      else expect(P.current(p).len).toBeGreaterThanOrEqual(BY_KEY[key].len);
+      else expect(P.current(p).len, key).toBeGreaterThanOrEqual(Math.min(BY_KEY[key]?.len ?? RETIRED[key], chain(v).at(-1)!.len));
       expect(p.v).toBe(2);
     });
+  });
+  it('a save on an animal that has left the island lands on the next one up', () => {
+    for (const [key, len] of Object.entries(RETIRED)) for (const v of VINE_ORDER) {
+      const p = P.load({ v: 2, key, vine: v, stage: 7, grow: 1, food: 2, seen: ['ant', 'beetle', key] });
+      expect(P.current(p).len, key + ' on ' + v).toBeGreaterThanOrEqual(Math.min(len, chain(v).at(-1)!.len));
+      expect(p.seen).not.toContain(key);
+    }
   });
   it('a bite hurts only on normal and hard, and never takes an animal away', () => {
     const p = P.fresh(); P.pick(p, 'omni'); p.grow = 1; p.food = 1;
