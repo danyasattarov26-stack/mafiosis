@@ -381,7 +381,7 @@ function shareBar() {
   if (bar.webContents.isLoading()) bar.webContents.once('did-finish-load', send); else send();
 }
 function takeBack() {
-  if (!share) return;
+  if (!share) return; rHeld.clear(); setTimeout(focusLock, 0);
   if (share.control) { share.control = false; push('share-revoked', null); shareBar(); } else push('share-end', null);
 }
 ipcMain.handle('shareStart', (_e, gameId, viewer) => {
@@ -395,11 +395,103 @@ function streamPriority(up) {
   const os = require('os'), pr = up ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL;
   for (const m of app.getAppMetrics()) if (['GPU', 'Tab', 'Browser', 'Utility'].includes(m.type)) { try { os.setPriority(m.pid, pr); } catch { /* not allowed: fine */ } }
 }
-ipcMain.handle('shareStop', () => { streamPriority(false); share = null; try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
-ipcMain.handle('shareControl', (_e, on) => { if (!share) return false; share.control = !!on && process.platform === 'win32'; shareBar(); return share.control; });
+ipcMain.handle('shareStop', () => { streamPriority(false); share = null; rHeld.clear(); lastOutsider = null; focusLock(); try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
+ipcMain.handle('shareControl', (_e, on) => { if (!share) return false; share.control = !!on && process.platform === 'win32'; if (!share.control) rHeld.clear(); shareBar(); focusLock(); return share.control; });
 ipcMain.handle('shareEnd', () => push('share-end', null));
 ipcMain.handle('shareTakeBack', () => takeBack());
-ipcMain.on('shareInput', (_e, list) => { if (share && share.control && Array.isArray(list)) for (const ev of list.slice(0, 64)) { try { inject(ev); } catch { /* bad event */ } } });
+ipcMain.on('shareInput', (_e, list) => { if (share && share.control && Array.isArray(list)) for (const ev of list.slice(0, 64)) { try { if (allowed(ev)) inject(ev); } catch { /* bad event */ } } });
+
+/* ----- what a friend (or a guest from an invite link) may do while playing your PC. The settings open only with the
+   secret shortcut Ctrl+Alt+Shift+P typed on this PC's own keyboard: remote input can never type it. ----- */
+const PERM_KEY = 'CommandOrControl+Alt+Shift+P';
+const PERM_DEFAULT = { keyboard: true, mouse: true, closeGame: false, switchApps: false, stayInGame: true, escape: true, blocked: [] };
+const perm = () => ({ ...PERM_DEFAULT, ...(lib.sharePerm || {}) });
+ipcMain.handle('getPerm', () => perm());
+ipcMain.handle('setPerm', (_e, p) => {
+  const c = perm(); for (const k of ['keyboard', 'mouse', 'closeGame', 'switchApps', 'stayInGame', 'escape']) if (typeof (p || {})[k] === 'boolean') c[k] = p[k];
+  if (Array.isArray((p || {}).blocked)) c.blocked = p.blocked.map(String).filter(k => SCAN[k]).slice(0, 40);
+  lib.sharePerm = c; saveLib(); focusLock(); return c;
+});
+let rHeld = new Set(), blockedAt = 0;
+function allowed(ev) {
+  const p = perm(), isKey = ev.t === 'kd' || ev.t === 'ku';
+  if (ev.t === 'ku') { const had = rHeld.delete(ev.c); return had; } // only let go of keys we let through
+  const no = why => { if (Date.now() - blockedAt > 1500) { blockedAt = Date.now(); push('perm-blocked', { why, viewer: share && share.viewer }); } return false; };
+  if (!isKey) return p.mouse || no('mouse');
+  if (!p.keyboard) return no('keyboard');
+  const c = ev.c, h = k => rHeld.has(k), ctrl = h('ControlLeft') || h('ControlRight'), alt = h('AltLeft') || h('AltRight'), shift = h('ShiftLeft') || h('ShiftRight');
+  if (ctrl && shift && (c === 'KeyX' || c === 'KeyP' || c === 'Escape')) return no('secret'); // take-back, settings and Task Manager: never from afar
+  if (!p.closeGame && ((alt && c === 'F4') || (ctrl && (c === 'KeyW' || c === 'KeyQ')))) return no('close');
+  if (!p.switchApps && ((alt && (c === 'Tab' || c === 'Escape')) || (ctrl && c === 'Escape'))) return no('switch');
+  if (!p.escape && c === 'Escape') return no('esc');
+  if (p.blocked.includes(c)) return no('key');
+  rHeld.add(c); return true;
+}
+// "stay in the game": the window that was in front when they got control stays in front, and the mouse can't leave it
+let focusT = null, gameHwnd = null;
+function winApi() {
+  if (winApi.f) return winApi.f;
+  const koffi = require('koffi'), u = koffi.load('user32.dll'), RECT = koffi.struct('DB10_RECT', { left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' });
+  winApi.f = { RECT, fg: u.func('void* __stdcall GetForegroundWindow()'), setFg: u.func('int __stdcall SetForegroundWindow(void* h)'), rect: u.func('int __stdcall GetWindowRect(void* h, _Out_ DB10_RECT* r)'),
+    clip: u.func('int __stdcall ClipCursor(DB10_RECT* r)'), iconic: u.func('int __stdcall IsIconic(void* h)'), show: u.func('int __stdcall ShowWindow(void* h, int n)'), alive: u.func('int __stdcall IsWindow(void* h)'),
+    pid: u.func('uint32 __stdcall GetWindowThreadProcessId(void* h, _Out_ uint32* p)') };
+  return winApi.f;
+}
+const ourPids = () => new Set(app.getAppMetrics().map(m => m.pid));
+function fgOutsider() { const w = winApi(), h = w.fg(); if (!h) return null; const pid = [0]; w.pid(h, pid); return ourPids().has(pid[0]) ? null : h; }
+function focusLock() {
+  if (process.platform !== 'win32') return;
+  const on = !!(share && share.control && perm().stayInGame);
+  try {
+    const w = winApi();
+    if (!on) { if (focusT) { clearInterval(focusT); focusT = null; w.clip(null); } gameHwnd = null; return; }
+    if (!gameHwnd) { const { w: gw } = shareTarget(); gameHwnd = gw ? koffi_hwnd(gw) : (lastOutsider || fgOutsider()); }
+    if (!gameHwnd || focusT) return;
+    focusT = setInterval(() => {
+      try {
+        if (!share || !share.control || !gameHwnd || !w.alive(gameHwnd)) return;
+        if (w.iconic(gameHwnd)) w.show(gameHwnd, 9);
+        const f = w.fg(); if (f && require('koffi').address(f) !== require('koffi').address(gameHwnd)) { winInput().key({ wVk: 0x12, wScan: 0, dwFlags: 0 }); winInput().key({ wVk: 0x12, wScan: 0, dwFlags: 2 }); w.setFg(gameHwnd); }
+        const r = {}; if (w.rect(gameHwnd, r)) w.clip(r);
+      } catch { /* window gone */ }
+    }, 700);
+  } catch { /* not Windows APIs: skip */ }
+}
+function koffi_hwnd(bw) { try { const b = bw.getNativeWindowHandle(); return require('koffi').decode(b, 'void*'); } catch { return null; } }
+// the game window: whatever was in front (and not the launcher) most recently while you were sharing
+let lastOutsider = null;
+setInterval(() => { if (process.platform === 'win32' && share && !share.control) { try { const h = fgOutsider(); if (h) lastOutsider = h; } catch { /* fine */ } } }, 1000);
+
+/* ----- wake and sleep: your phone asks another DB10 PC at home to wake this one (Wake-on-LAN), or puts this one to sleep ----- */
+function pcInfo() {
+  if (!lib.pcId) { lib.pcId = require('crypto').randomBytes(8).toString('hex'); saveLib(); }
+  const os = require('os'), nics = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) for (const n of list || []) {
+    if (n.family !== 'IPv4' || n.internal || !n.mac || n.mac === '00:00:00:00:00:00' || /virtual|vmware|vbox|hyper-v|vethernet|wsl|tailscale|zerotier|loopback/i.test(name)) continue;
+    const ip = n.address.split('.').map(Number), m = n.netmask.split('.').map(Number);
+    nics.push({ name, mac: n.mac, bcast: ip.map((x, i) => (x & m[i]) | (~m[i] & 255)).join('.'), wired: /ethernet|eth|lan/i.test(name) && !/wi-?fi|wlan|wireless/i.test(name) });
+  }
+  nics.sort((a, b) => b.wired - a.wired);
+  return { id: lib.pcId, name: os.hostname().slice(0, 30), os: process.platform, nics: nics.slice(0, 4) };
+}
+ipcMain.handle('pcInfo', () => pcInfo());
+ipcMain.handle('wakeLan', async (_e, list) => {
+  const dgram = require('dgram'), sock = dgram.createSocket('udp4'); let sent = 0;
+  await new Promise(r => sock.bind(() => { sock.setBroadcast(true); r(); }));
+  for (const n of [].concat(list || []).slice(0, 4)) {
+    const mac = String(n.mac || '').toLowerCase(); if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) continue;
+    const m = Buffer.from(mac.split(':').map(x => parseInt(x, 16))), pkt = Buffer.concat([Buffer.alloc(6, 0xff), ...Array(16).fill(m)]);
+    for (const host of [...new Set([String(n.bcast || ''), '255.255.255.255'])].filter(h => /^\d{1,3}(\.\d{1,3}){3}$/.test(h))) for (const port of [9, 7]) {
+      for (let i = 0; i < 3; i++) await new Promise(r => sock.send(pkt, port, host, err => { if (!err) sent++; r(); }));
+    }
+  }
+  sock.close(); return sent;
+});
+ipcMain.handle('sleepPc', () => {
+  if (process.platform !== 'win32') return false;
+  setTimeout(() => require('child_process').spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"], { detached: true, stdio: 'ignore', windowsHide: true }).unref(), 2500);
+  return true;
+});
 
 // Windows input: SendInput through koffi (no compiling); scan codes, so games that read raw keys get them too
 let SI = null;
@@ -439,6 +531,7 @@ function inject(e) {
 /* ----- the launcher window ----- */
 function createMain() {
   setupShareCapture();
+  try { globalShortcut.register(PERM_KEY, () => { if (mainWin && !mainWin.isDestroyed()) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } push('perm-open', null); }); } catch { /* taken by another app */ }
   mainWin = new BrowserWindow({
     width: 1280, height: 800, minWidth: 900, minHeight: 600, title: 'DB10', backgroundColor: '#1b2838', icon: path.join(__dirname, 'ui', 'icon.png'),
     autoHideMenuBar: true, show: false,

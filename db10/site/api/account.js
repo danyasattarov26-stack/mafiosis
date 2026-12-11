@@ -335,10 +335,11 @@ export async function GET(request) {
       const me = await whoAmI(request); if (!me || !isAdmin(me.user.name)) return json({ error: 'Only admins can see analytics.' }, 403);
       return json(await analytics(Number(q.get('day')) || dayNow()));
     }
+    if (op === 'pcs') { const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401); return json({ pcs: me.user.pcs || [] }); }
     if (op === 'devkeys') { const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401); return json({ keys: me.user.devkeys || [] }); }
     if (op === 'key') { // a player's current launcher key, so friends can check who a spectate request really comes from
       const n = q.get('name') || ''; const { user } = NAME.test(n) ? await store.read(n) : { user: null };
-      return json({ pk: (user && user.pk) || null });
+      return json({ pk: (user && user.pk) || null, pks: [...new Set([user && user.pk, ...((user && user.pcs) || []).map(c => c.pk)].filter(Boolean))] });
     }
     if (op === 'releases') return json({ releases: (await readJson(RELEASES)).v || {} });
     if (op === 'profile') {
@@ -507,6 +508,14 @@ async function handlePost(request) {
       return json({ improved: improved !== false, challenge });
     }
     if (b.op === 'setdevkey') { const pk = String(b.pk || ''); if (!/^[0-9a-f]{64}$/.test(pk)) return json({ error: 'Bad key.' }, 400); await update(myName, x => { x.devkeys = [...(x.devkeys || []).filter(k => k !== pk), pk].slice(-6); }); return json({ ok: true }); }
+    if (b.op === 'setpc') { // this PC, so your phone can list it, and wake it through another of your devices at home
+      const id = String(b.id || ''), pk = String(b.pk || ''); if (!/^[a-z0-9]{8,24}$/.test(id) || !/^[0-9a-f]{64}$/.test(pk)) return json({ error: 'Bad PC.' }, 400);
+      const nics = [].concat(b.nics || []).slice(0, 4).map(n => ({ mac: String(n.mac || '').toLowerCase(), bcast: String(n.bcast || '') })).filter(n => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(n.mac) && n.mac !== '00:00:00:00:00:00' && /^\d{1,3}(\.\d{1,3}){3}$/.test(n.bcast));
+      const pcEntry = { id, pk, name: clean(String(b.name || 'PC').slice(0, 30)), os: String(b.os || '').slice(0, 10), nics, seen: Date.now() };
+      await update(myName, x => { const old = (x.pcs || []).find(c => c.id === id); if (old && old.pk === pk && old.name === pcEntry.name && JSON.stringify(old.nics) === JSON.stringify(nics) && Date.now() - old.seen < 864e5) return false; x.pcs = [...(x.pcs || []).filter(c => c.id !== id), pcEntry].slice(-6); });
+      return json({ ok: true });
+    }
+    if (b.op === 'forgetpc') { const id = String(b.id || ''); await update(myName, x => { x.pcs = (x.pcs || []).filter(c => c.id !== id); }); return json({ ok: true }); }
     if (b.op === 'setkey') { const pk = String(b.pk || ''); if (!/^[0-9a-f]{64}$/.test(pk)) return json({ error: 'Bad key.' }, 400); await update(myName, x => { if (x.pk === pk) return false; x.pk = pk; }); return json({ ok: true }); }
     if (b.op === 'quests') { // today's quests for every game in your library
       const cat = await catalogOf(request), mine = new Set(me.user.owned || []), have = new Set([].concat(b.have || []).map(String));

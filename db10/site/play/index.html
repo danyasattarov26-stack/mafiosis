@@ -22,6 +22,9 @@ input{width:min(320px,100%);padding:12px;border-radius:10px;border:1px solid var
 .g img{width:56px;height:56px;border-radius:12px;object-fit:cover;display:block;margin:0 auto 6px}
 .g.playing{border-color:var(--acc)}
 .err{color:var(--red);font-size:13px;min-height:18px}
+.pcrow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pcrow.sel{border-color:var(--acc)}.pcrow .nm{flex:1;font-weight:700}.pcrow .st{font-size:12px;color:var(--dim);font-weight:400;display:block}
+.pcrow .btn{padding:8px 12px;font-size:13px}
 #play{display:none;position:fixed;inset:0;background:#000}
 #play.on{display:block}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
@@ -56,9 +59,17 @@ body.desk #ctl{display:none}
   <button class="btn go" id="login">Sign in</button>
   <div class="err" id="lerr"></div>
 </div>
+<div class="screen" id="s-guest">
+  <h1 id="g-title">🔗 Join a game</h1>
+  <div class="dim" id="g-sub">You were invited to watch and maybe play on a friend's PC. No account needed.</div>
+  <input id="g-name" placeholder="Your name" maxlength="16">
+  <button class="btn go" id="g-join">Join</button>
+  <div class="err" id="g-err"></div>
+</div>
 <div class="screen" id="s-home">
   <h1 id="hi">Looking for your PC…</h1>
   <div class="dim" id="pcst">Open the DB10 launcher on your PC and keep it running.</div>
+  <div id="pcs" style="display:flex;flex-direction:column;gap:8px;width:min(640px,100%)"></div>
   <button class="btn go" id="stream" disabled>▶ Stream my PC</button>
   <div class="dim">Or start a game:</div>
   <div id="games"></div>
@@ -94,7 +105,10 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
 const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
 let tok = store.get('db10-token'), me = null, sk, myPk, pcPk = null, pool, sub, sid = Math.random().toString(36).slice(2, 10);
-let pc = null, dc = null, iceQ = [], helloT = null, pcInfo = null;
+let pc = null, dc = null, mvc = null, iceQ = [], helloT = null, pcInfo = null;
+// several PCs on one account: each answers hello with its id; ones that aren't answering can be woken by another at home
+let host = null, guest = null, pcKeys = new Set(), keysAt = 0, pcs = {}, sel = null, waking = null;
+const params = new URLSearchParams(location.search), JOIN = params.get('join'), CODE = params.get('code');
 const auth = () => (tok ? { authorization: 'Bearer ' + tok } : {});
 const get = async q => (await fetch(API + '?' + new URLSearchParams(q), { headers: auth() })).json();
 const post = async b => (await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(b) })).json();
@@ -118,37 +132,81 @@ async function start() {
   let h = store.get('db10-phone-key'); if (!h) { h = hex(generateSecretKey()); store.set('db10-phone-key', h); }
   sk = unhex(h); myPk = finalizeEvent({ kind: 1, created_at: 0, tags: [], content: '' }, sk).pubkey;
   await post({ op: 'setdevkey', pk: myPk }).catch(() => {});
-  pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null;
-  pool = new SimplePool();
-  sub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': ['db10s-' + me.name.toLowerCase()], since: Math.floor(Date.now() / 1000) - 20 }, { onevent: onEvent });
-  hello(); helloT = setInterval(() => { if (!pcInfo) hello(); }, 3000);
+  host = me.name; await loadKeys(true);
+  for (const c of (await get({ op: 'pcs' }).catch(() => ({}))).pcs || []) pcs[c.id] = { ...c, online: false, at: 0 };
+  pool = new SimplePool(); listen();
+  hello(); renderHome(); helloT = setInterval(() => { if (!pc) { hello(); renderHome(); } }, 4000);
+}
+function listen() { sub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': ['db10s-' + host.toLowerCase()], since: Math.floor(Date.now() / 1000) - 20 }, { onevent: onEvent }); }
+async function loadKeys(force) {
+  if (!force && Date.now() - keysAt < 15000) return; keysAt = Date.now();
+  const r = await get({ op: 'key', name: host }).catch(() => ({})); pcKeys = new Set([...(r.pks || []), r.pk].filter(Boolean));
+}
+// ---- invite link: join someone else's PC as a guest ----
+function startGuest() {
+  guest = { name: '' }; host = JOIN; show('s-guest');
+  $('g-title').textContent = `🔗 Join ${JOIN}'s game`; $('g-name').value = store.get('db10-guest-name') || '';
+  $('g-join').onclick = async () => {
+    const n = $('g-name').value.trim().slice(0, 16); if (!n) return ($('g-err').textContent = 'Type your name first.');
+    store.set('db10-guest-name', n); guest.name = n; $('g-err').textContent = ''; $('g-sub').textContent = `Waiting for ${JOIN} to let you in…`; $('g-join').disabled = true;
+    let h = store.get('db10-phone-key'); if (!h) { h = hex(generateSecretKey()); store.set('db10-phone-key', h); }
+    sk = unhex(h); myPk = finalizeEvent({ kind: 1, created_at: 0, tags: [], content: '' }, sk).pubkey;
+    await loadKeys(true); if (!pool) { pool = new SimplePool(); listen(); }
+    send({ ty: 'join', code: CODE, name: n });
+    clearTimeout(startGuest.t); startGuest.t = setTimeout(() => { if (!pc) { $('g-sub').textContent = `${JOIN} didn't answer. Check their launcher is open, or ask for a new link.`; $('g-join').disabled = false; } }, 45000);
+  };
 }
 function send(obj) {
-  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10s-' + me.name.toLowerCase()]], content: JSON.stringify({ sp: 1, from: me.name, at: Date.now(), sid, ...obj }) }, sk);
+  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10s-' + host.toLowerCase()]], content: JSON.stringify({ sp: 1, from: guest ? guest.name : me.name, at: Date.now(), sid, ...(guest ? { guest: 1 } : {}), ...obj }) }, sk);
   Promise.any(pool.publish(RELAYS, ev)).catch(() => {});
 }
-async function hello() { if (!pcPk) pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null; send({ ty: 'hello' }); }
+function hello() { send({ ty: 'hello' }); }
 const seen = new Set();
 async function onEvent(ev) {
   if (seen.has(ev.id) || ev.pubkey === myPk) return; seen.add(ev.id);
-  if (ev.pubkey !== pcPk) { pcPk = (await get({ op: 'key', name: me.name }).catch(() => ({}))).pk || null; if (ev.pubkey !== pcPk) return; }
+  if (!pcKeys.has(ev.pubkey)) { await loadKeys(); if (!pcKeys.has(ev.pubkey)) return; }
   let d; try { d = JSON.parse(ev.content); } catch { return; }
   if (!d.sp || d.sid !== sid) return;
-  if (d.ty === 'pc') { pcInfo = d; renderHome(); }
+  if (guest) {
+    if (d.ty === 'no') { $('g-sub').textContent = d.why === 'busy' ? `${JOIN} is already sharing with someone. Try again later.` : `${JOIN} said no this time.`; $('g-join').disabled = false; return; }
+  }
+  if (d.ty === 'pc') { const id = d.id || 'pc'; pcs[id] = { ...(pcs[id] || {}), id, name: d.name || (pcs[id] || {}).name || 'Your PC', online: true, at: Date.now(), info: d }; if (!sel || !pcs[sel] || !pcs[sel].online) sel = id; if (waking === id) { waking = null; say('✅ Your PC is awake!'); } renderHome(); }
+  else if (d.ty === 'woke') { $('pcst').textContent = d.sent ? `⏰ ${d.by} sent the wake-up signal. Waiting for your PC (up to a minute)…` : `${d.by} couldn't send the wake-up signal.`; clearTimeout(wake.t); }
+  else if (d.ty === 'sleeping') { const c = pcs[d.id || sel]; if (c) { c.online = false; c.at = 0; } $('pcst').textContent = d.ok ? '😴 Your PC is going to sleep.' : 'That PC can\'t be put to sleep from here.'; renderHome(); }
   else if (d.ty === 'offer') onOffer(d);
   else if (d.ty === 'ice') { if (pc && pc.remoteDescription) pc.addIceCandidate(d.c).catch(() => {}); else iceQ.push(d.c); } // they can arrive before the offer: keep them
   else if (d.ty === 'stop' || d.ty === 'bye') endStream('Your PC stopped the stream.');
 }
 function renderHome() {
-  $('hi').textContent = '🖥 Your PC is online'; $('pcst').textContent = pcInfo.playing ? 'Playing now: ' + (pcInfo.games.find(g => g.id === pcInfo.playing) || { name: pcInfo.playing }).name : 'Nothing running yet.';
-  $('stream').disabled = false;
+  const now = Date.now(); for (const c of Object.values(pcs)) if (c.online && now - c.at > 13000) c.online = false;
+  const list = Object.values(pcs), on = list.filter(c => c.online); if (sel && !(pcs[sel] && pcs[sel].online) && on.length) sel = on[0].id;
+  const cur = sel && pcs[sel] && pcs[sel].online ? pcs[sel] : null; pcInfo = cur ? cur.info : null;
+  $('hi').textContent = cur ? `🖥 ${cur.name} is online` : list.length ? '💤 Your PC is asleep or off' : 'Looking for your PC…';
+  if (!waking && !/⏰|😴/.test($('pcst').textContent) || cur) $('pcst').textContent = cur ? (pcInfo.playing ? 'Playing now: ' + (pcInfo.games.find(g => g.id === pcInfo.playing) || { name: pcInfo.playing }).name : 'Nothing running yet.') : list.length ? 'Press 💤 Wake to turn it on. Another PC at home with DB10 open does the waking.' : 'Open the DB10 launcher on your PC and keep it running.';
+  const box = $('pcs'); box.innerHTML = '';
+  if (list.length > 1 || (list.length && !cur)) for (const c of list) {
+    const r = document.createElement('div'); r.className = 'pcrow' + (c === cur ? ' sel' : '');
+    const n = document.createElement('div'); n.className = 'nm'; n.textContent = (c.online ? '🖥 ' : '💤 ') + c.name; const st = document.createElement('span'); st.className = 'st'; st.textContent = c.online ? (c === cur ? 'online · selected' : 'online') : waking === c.id ? 'waking up…' : 'asleep or off'; n.append(st); r.append(n);
+    if (c.online && c !== cur) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Use'; b.onclick = () => { sel = c.id; renderHome(); }; r.append(b); }
+    if (!c.online && (c.nics || []).length) { const b = document.createElement('button'); b.className = 'btn go'; b.textContent = '💤 Wake'; b.onclick = () => wake(c); r.append(b); }
+    if (c.online && c.info && c.info.canSleep) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = '😴 Sleep'; b.onclick = () => { if (confirm(`Put ${c.name} to sleep?`)) send({ ty: 'sleep', to: c.id }); }; r.append(b); }
+    box.append(r);
+  }
+  if (list.length === 1 && cur && cur.info.canSleep) { const r = document.createElement('div'); r.style.cssText = 'display:flex;justify-content:center'; const b = document.createElement('button'); b.className = 'btn'; b.textContent = '😴 Put PC to sleep'; b.onclick = () => { if (confirm(`Put ${cur.name} to sleep? You can wake it from here if another PC at home has DB10 open.`)) send({ ty: 'sleep', to: cur.id }); }; r.append(b); box.append(r); }
+  $('stream').disabled = !cur; $('stream').hidden = !cur; $('games').previousElementSibling.hidden = !cur;
   $('games').innerHTML = '';
-  for (const g of pcInfo.games) {
+  for (const g of cur ? pcInfo.games : []) {
     const b = document.createElement('button'); b.className = 'g' + (g.id === pcInfo.playing ? ' playing' : '');
     const im = document.createElement('img'); im.src = g.icon; im.alt = ''; b.append(im, document.createTextNode(g.name));
-    b.onclick = () => { send({ ty: 'launch', game: g.id }); pcInfo.playing = g.id; say('Starting ' + g.name + '…'); setTimeout(() => watch(g.id), 2500); };
+    b.onclick = () => { send({ ty: 'launch', game: g.id, to: sel }); pcInfo.playing = g.id; say('Starting ' + g.name + '…'); setTimeout(() => watch(g.id), 2500); };
     $('games').append(b);
   }
+}
+function wake(c) {
+  waking = c.id; $('pcst').textContent = `Asking your other DB10 PCs at home to wake ${c.name}…`; renderHome();
+  send({ ty: 'wake', target: c.id, nics: c.nics });
+  clearTimeout(wake.t); wake.t = setTimeout(() => { if (waking === c.id) $('pcst').textContent = `No other PC at home answered. To wake ${c.name}, another PC or laptop on your home network needs DB10 open (or use your router's wake-up feature).`; }, 8000);
+  clearTimeout(wake.t2); wake.t2 = setTimeout(() => { if (waking === c.id) { waking = null; renderHome(); } }, 120000);
 }
 $('stream').onclick = () => watch(pcInfo && pcInfo.playing);
 
@@ -156,14 +214,14 @@ $('stream').onclick = () => watch(pcInfo && pcInfo.playing);
 function watch(gameId) {
   $('play').classList.add('on'); pickLayout(gameId); say('Connecting to your PC…', 15000);
   try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
-  iceQ = []; send({ ty: 'watch' });
+  iceQ = []; send({ ty: 'watch', to: sel });
 }
 async function onOffer(d) {
   if (pc) pc.close();
   pc = new RTCPeerConnection({ iceServers: ICE });
   pc.onicecandidate = e => { if (e.candidate) send({ ty: 'ice', c: e.candidate.toJSON() }); };
   pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; v.play().catch(() => {}); } try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {} say('Connecting to your PC…', 15000); };
-  pc.ondatachannel = e => { dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say('Your PC took back control.', 4000); }; };
+  pc.ondatachannel = e => { if (e.channel.label === 'mv') { mvc = e.channel; return; } dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say(guest ? `${JOIN} took back control.` : 'Your PC took back control.', 4000); if (m.t === 'blocked') say(`🔒 Not allowed here: you can't ${m.why}.`, 3000); if (m.t === 'ctlno' && m.why === 'watch') say(`You're watching. ${JOIN} didn't turn on playing.`, 4000); }; };
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
   // keep the PC's order: it puts first what its graphics card can encode (old PCs still send their own H.264-first order)
@@ -179,9 +237,10 @@ function watchFrames() {
 document.addEventListener('touchend', () => { const v = $('v'); if (v.srcObject && v.paused) v.play().catch(() => {}); }, true);
 function endStream(why) {
   if (pc) { send({ ty: 'stop' }); pc.close(); } pc = dc = null; releaseAll();
-  $('v').srcObject = null; $('play').classList.remove('on'); show('s-home');
+  mvc = null; $('v').srcObject = null; $('play').classList.remove('on');
   try { document.exitFullscreen?.(); } catch {}
-  if (why) { $('pcst').textContent = why; } pcInfo = null; hello();
+  if (guest) { show('s-guest'); $('g-sub').textContent = why || 'You left.'; $('g-join').disabled = false; return; }
+  show('s-home'); if (why) { $('pcst').textContent = why; } pcInfo = null; hello();
 }
 $('b-end').onclick = () => endStream();
 $('b-snd').onclick = () => { const v = $('v'); v.muted = !v.muted; $('b-snd').textContent = v.muted ? '🔇' : '🔊'; v.play().catch(() => {}); };
@@ -189,7 +248,8 @@ $('b-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscr
 
 // ---- input: batched every 16 ms ----
 let q = [], held = new Set();
-setInterval(() => { if (q.length && dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'in', l: q })); q = []; }, 16);
+// movement alone goes on the fast channel (lost packets aren't resent: an old movement is worth nothing); clicks and keys keep their order
+setInterval(() => { if (q.length && dc && dc.readyState === 'open') { const m = JSON.stringify({ t: 'in', l: q }); if (mvc && mvc.readyState === 'open' && q.every(x => x.t === 'mr' || x.t === 'ma')) { try { mvc.send(m); } catch { dc.send(m); } } else dc.send(m); } q = []; }, 16);
 const kd = c => { if (held.has(c)) return; held.add(c); q.push({ t: 'kd', c }); };
 const ku = c => { if (!held.has(c)) return; held.delete(c); q.push({ t: 'ku', c }); };
 function releaseAll() { for (const c of [...held]) ku(c); for (const b of [0, 1, 2]) if (mHeld[b]) { mHeld[b] = 0; q.push({ t: 'mu', b }); } }
@@ -348,7 +408,7 @@ setInterval(async () => {
   if (pcSt && pcSt.lim === 'cpu' && $('qual').value !== 'smooth' && Date.now() - busyTold > 60000) { busyTold = Date.now(); say('Your PC is too busy to stream smoothly. Try ⚡ Smooth, or lower the game\'s graphics.', 6000); }
 }, 1000);
 
-if (tok) start(); else show('s-login');
+if (JOIN && CODE) startGuest(); else if (tok) start(); else show('s-login');
 </script>
 </body>
 </html>
