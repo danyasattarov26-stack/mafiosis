@@ -7,11 +7,29 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 
 export const NATURE_FILES = ['treeFern', 'chileanPalm', 'palmTree', 'cycad', 'fernClump', 'tropicalFernBush', 'fernCoveredBoulder', 'basaltBoulder', 'beachGrassTuft', 'dinosaurNest', 'araucaria', 'ginkgo', 'horsetail', 'stalagmite', 'crystal'] as const;
 export type NatureKind = typeof NATURE_FILES[number];
 export const NATURE: Partial<Record<NatureKind, THREE.BufferGeometry>> = {};
+/** the same plants with fewer triangles (and no shadow), for the ones far away */
+export const NATURE_FAR: Partial<Record<NatureKind, THREE.BufferGeometry>> = {};
+
+/** solid shapes that keep their look with a fifth of their triangles; the leafy ones lose their leaves, so they only halve */
+const SOLID: NatureKind[] = ['araucaria', 'horsetail', 'cycad', 'basaltBoulder', 'dinosaurNest'];
+/** a cheaper copy of a plant for far away: same shape and colours, fewer triangles */
+function simplified(g: THREE.BufferGeometry, solid: boolean): THREE.BufferGeometry | null {
+  const c = new THREE.BufferGeometry();
+  c.setAttribute('position', g.getAttribute('position')); c.setAttribute('color', g.getAttribute('color'));
+  const m = mergeVertices(c, 1e-4); if (!m.index) return null;
+  const idx = new Uint32Array(m.index.array), want = Math.max(36, Math.floor(idx.length * (solid ? 0.2 : 0.5) / 3) * 3);
+  const [out] = MeshoptSimplifier.simplify(idx, m.getAttribute('position').array as Float32Array, 3, want, solid ? 0.08 : 0.012, []);
+  if (out.length >= idx.length * 0.85) return null;
+  m.setIndex(new THREE.BufferAttribute(out, 1));
+  const f = m.toNonIndexed(); f.computeVertexNormals(); f.computeBoundingSphere();
+  return f;
+}
 
 let loading: Promise<void> | null = null;
 /** load them all (about 950 KB); the island falls back to simple shapes for any that fail */
@@ -20,6 +38,7 @@ export function loadNature(): Promise<void> {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   loading = Promise.all(NATURE_FILES.map(async name => {
     try {
+      await MeshoptSimplifier.ready;
       const gltf = await loader.loadAsync(`./nature/${name}.glb`);
       gltf.scene.updateMatrixWorld(true);
       const parts: THREE.BufferGeometry[] = [];
@@ -48,6 +67,7 @@ export function loadNature(): Promise<void> {
       if (!g.getAttribute('normal')) g.computeVertexNormals();
       g.computeBoundingSphere();
       NATURE[name] = g;
+      try { NATURE_FAR[name] = simplified(g, SOLID.includes(name)) ?? g; } catch (e) { console.warn('nature far', name, e); }
     } catch (e) { console.warn('nature', name, e); }
   })).then(() => undefined);
   return loading;

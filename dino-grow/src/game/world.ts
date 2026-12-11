@@ -7,7 +7,7 @@
 */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NATURE, type NatureKind } from './nature';
+import { NATURE, NATURE_FAR, type NatureKind } from './nature';
 import { Grass } from './grass';
 import { CAVES, Caves, caveFlat, caveBlocks, nearCave, roofAt } from './caves';
 
@@ -200,6 +200,9 @@ export interface Scatter {
   mats: Float32Array;
   /** drawn only this far from him (grows with his size), so the iPad isn't drawing the whole island */
   near: (size: number) => number;
+  /** past this, the plant is drawn as its cheap copy (far) without a shadow */
+  full: (size: number) => number;
+  far?: THREE.InstancedMesh;
   /** spots tucked away (trees in front of the camera, trees a giant knocked over) */
   hidden: Set<number>;
 }
@@ -304,6 +307,7 @@ export class World {
       };
       return m;
     };
+    const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
     const scatter = (kind: string, geo: THREE.BufferGeometry, n: number, size: [number, number], where: (x: number, z: number, h: number) => number, o: { bend?: number; tree?: boolean; block?: boolean; colorize?: (m: THREE.InstancedMesh, i: number) => void; minH?: number; near?: number } = {}) => {
       const spots: Scatter['spots'] = [];
       for (let tries = 0; spots.length < n && tries < n * 30; tries++) {
@@ -322,11 +326,18 @@ export class World {
       if (o.colorize) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(spots.length * 3), 3);
       this.group.add(mesh);
       const base = o.near ?? 120;
-      const sc: Scatter & { colorize?: typeof o.colorize } = { kind, mesh, spots, mats, near: sz => Math.max(base, sz * base * 0.15), hidden: new Set(), colorize: o.colorize };
+      // the far ones are a cheap copy with no shadow: the whole island of trees in full detail is
+      // millions of triangles, far too many for an iPad
+      const fg = !o.colorize ? farOf.get(geo) : undefined;
+      let far: THREE.InstancedMesh | undefined;
+      if (fg) { far = new THREE.InstancedMesh(fg, mesh.material, spots.length); far.castShadow = false; far.receiveShadow = false; far.frustumCulled = false; far.count = 0; this.group.add(far); }
+      const near = (sz: number) => Math.max(base, Math.min(sz * base * 0.15, base * 3));
+      const full = (sz: number) => !fg ? near(sz) : Math.min(near(sz), base >= 140 ? THREE.MathUtils.clamp(sz * 8, 50, 140) : THREE.MathUtils.clamp(sz * 5, 15, 110));
+      const sc: Scatter & { colorize?: typeof o.colorize } = { kind, mesh, far, spots, mats, near, full, hidden: new Set(), colorize: o.colorize };
       this.scatters.push(sc); if (o.tree) this.trees.push(sc); if (o.block) this.blockers.push(sc);
       return sc;
     };
-    const nat = (k: NatureKind, fallback: keyof typeof SHAPES) => NATURE[k] ?? SHAPES[fallback]();
+    const nat = (k: NatureKind, fallback: keyof typeof SHAPES) => { const g = NATURE[k]; if (!g) return SHAPES[fallback](); const f = NATURE_FAR[k]; if (f) farOf.set(g, f); return g; };
     const tint = (cols: string[]) => (m: THREE.InstancedMesh, i: number) => m.setColorAt(i, new THREE.Color(cols[i % cols.length]));
     const notVolcano = (x: number, z: number) => ss(Math.hypot(x - VOLCANO.x, z - VOLCANO.y), 93, 148);
     const dry = (x: number, z: number) => 1 - 0.85 * ss(nearWater(x, z), 0.75, 1);
@@ -334,9 +345,9 @@ export class World {
     const beach = (h: number) => 1 - ss(h, 1.6, 2.8);
     const mul = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
     scatter('araucaria', nat('araucaria', 'palm'), 300 * mul, [16, 30], (x, z) => (0.02 + forest(x, z) * 1.2 + jungle(x, z) * 0.05) * notVolcano(x, z) * dry(x, z), { bend: 0.008, tree: true, near: 700 });
-    scatter('palm', nat('chileanPalm', 'palm'), 1000 * mul, [8, 15], (x, z, h) => (0.2 + jungle(x, z) * 0.75) * (1 - forest(x, z) * 0.7) * notVolcano(x, z) * dry(x, z) * rocky(x, z) * (h < 2.2 ? 1.4 : 1), { bend: 0.025, tree: true, near: 420 });
+    scatter('palm', nat('chileanPalm', 'palm'), 800 * mul, [8, 15], (x, z, h) => (0.2 + jungle(x, z) * 0.75) * (1 - forest(x, z) * 0.7) * notVolcano(x, z) * dry(x, z) * rocky(x, z) * (h < 2.2 ? 1.4 : 1), { bend: 0.025, tree: true, near: 340 });
     scatter('ginkgo', nat('ginkgo', 'broadleaf'), 320 * mul, [7, 13], (x, z) => (0.12 + (1 - jungle(x, z)) * 0.5 + forest(x, z) * 0.3) * notVolcano(x, z) * dry(x, z) * rocky(x, z), { bend: 0.02, tree: true, near: 420 });
-    scatter('treefern', nat('treeFern', 'broadleaf'), 850 * mul, [4.5, 9], (x, z) => (0.05 + jungle(x, z) * 0.9 + forest(x, z) * 0.4) * notVolcano(x, z) * dry(x, z), { bend: 0.03, tree: true, near: 380 });
+    scatter('treefern', nat('treeFern', 'broadleaf'), 720 * mul, [4.5, 9], (x, z) => (0.05 + jungle(x, z) * 0.9 + forest(x, z) * 0.4) * notVolcano(x, z) * dry(x, z), { bend: 0.03, tree: true, near: 300 });
     scatter('beachpalm', nat('palmTree', 'palm'), 260 * mul, [4.5, 8], (_x, _z, h) => beach(h) * 0.9 + 0.03, { bend: 0.035, tree: true, minH: 0.7, near: 380 });
     scatter('horsetail', nat('horsetail', 'grass'), 700 * mul, [2, 5], (x, z) => 0.02 + nearWater(x, z) * 1.3, { bend: 0.05, near: 160, minH: 0.5 });
     scatter('cycad', nat('cycad', 'fern'), 950 * mul, [1.4, 3.6], (x, z) => (0.2 + jungle(x, z) * 0.6 + forest(x, z) * 0.3) * notVolcano(x, z), { bend: 0.04, near: 160 });
@@ -351,7 +362,7 @@ export class World {
     scatter('nest', nat('dinosaurNest', 'rock'), 24, [0.45, 0.7], (x, z) => (inGlade(x, z) ? 1 : 0.02) * notVolcano(x, z), { near: 200 });
 
     // grass everywhere near him
-    const blades = quality === 'low' ? 12000 : quality === 'medium' ? 24000 : 40000;
+    const blades = quality === 'low' ? 12000 : quality === 'medium' ? 22000 : 32000;
     this.grass = new Grass(blades, mapTex, E, seg);
     this.farGrass = new Grass(Math.round(blades * 0.6), mapTex, E, seg, true);
     this.group.add(this.grass.mesh, this.farGrass.mesh);
@@ -373,17 +384,20 @@ export class World {
 
   /** put the plants near (px,pz) into their meshes (only those in range, and not tucked away) */
   private refill(sc: World['scatters'][number], px: number, pz: number, size: number) {
-    const r2 = sc.near(size) ** 2, m = sc.mesh, arr = m.instanceMatrix.array as Float32Array;
-    let k = 0;
+    const r2 = sc.near(size) ** 2, f2 = sc.full(size) ** 2, m = sc.mesh, arr = m.instanceMatrix.array as Float32Array;
+    const fm = sc.far, farr = fm?.instanceMatrix.array as Float32Array | undefined;
+    let k = 0, kf = 0;
     const tmpC = new THREE.Color();
     for (let i = 0; i < sc.spots.length; i++) {
-      const s = sc.spots[i], dx = s.x - px, dz = s.z - pz;
-      if (dx * dx + dz * dz > r2 || sc.hidden.has(i)) continue;
+      const s = sc.spots[i], dx = s.x - px, dz = s.z - pz, d2 = dx * dx + dz * dz;
+      if (d2 > r2 || sc.hidden.has(i)) continue;
+      if (farr && d2 > f2) { for (let j = 0; j < 16; j++) farr[kf * 16 + j] = sc.mats[i * 16 + j]; kf++; continue; }
       for (let j = 0; j < 16; j++) arr[k * 16 + j] = sc.mats[i * 16 + j];
       if (sc.colorize) { sc.colorize(m, i); m.getColorAt(i, tmpC); m.setColorAt(k, tmpC); }
       k++;
     }
     m.count = k; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    if (fm) { fm.count = kf; fm.instanceMatrix.needsUpdate = true; }
   }
   private refillAll(px: number, pz: number, size: number) {
     this.fillAt.set(px, size, pz);

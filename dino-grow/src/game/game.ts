@@ -99,6 +99,10 @@ export class Game {
   zoom = 1;
   /** a drag steers in the directions the camera had when the finger went down, so the camera can swing round without bending his path */
   private dragYaw = 0;
+  /** which way the stick pointed when the walk was last lined up with the camera */
+  private dragDir = 0;
+  /** right mouse button held: dragging turns the camera */
+  private mouseTurn: { id: number; x: number; yaw: number } | null = null;
   /** after a turn by hand, the camera leaves the angle alone for a while */
   private camHold = 0;
   private steering = false;
@@ -135,9 +139,23 @@ export class Game {
     this.bindInput();
     addEventListener('resize', () => this.resize()); this.resize();
     let last = performance.now();
+    // keep it smooth on any iPad: when frames get slow, draw fewer pixels (and more again when there's room)
+    const maxPR = this.r.getPixelRatio(); let pr = maxPR, win = 0, frames = 0, slowest = 0, warm = 3;
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
       this.frame(dt);
+      if ((warm -= raw) < 0 && !document.hidden) {
+        win += raw; frames++; slowest = Math.max(slowest, raw);
+        if (win > 1.5) {
+          const ms = win / frames * 1000;
+          // (a stall, such as the tab coming back, says nothing about how fast it draws)
+          if (slowest < 0.3) {
+            if (ms > 24 && pr > 0.75) { pr = Math.max(0.75, pr - 0.25); this.r.setPixelRatio(pr); this.resize(); }
+            else if (ms < 11 && pr < maxPR) { pr = Math.min(maxPR, pr + 0.25); this.r.setPixelRatio(pr); this.resize(); }
+          }
+          win = 0; frames = 0; slowest = 0;
+        }
+      }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -209,7 +227,14 @@ export class Game {
       const [p, q] = [...this.touches.values()];
       return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x), mx: (p.x + q.x) / 2 };
     };
+    c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('pointerdown', e => {
+      // on a computer the right (or middle) mouse button drags the camera round
+      if (e.pointerType === 'mouse' && (e.button === 2 || e.button === 1)) {
+        e.preventDefault(); this.mouseTurn = { id: e.pointerId, x: e.clientX, yaw: this.camYaw };
+        try { c.setPointerCapture?.(e.pointerId); } catch { /* gone */ }
+        return;
+      }
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { c.setPointerCapture?.(e.pointerId); } catch { /* the finger already lifted */ }
       if (this.touches.size === 2) {
@@ -224,13 +249,14 @@ export class Game {
       this.steering = false;
     });
     c.addEventListener('pointermove', e => {
+      const mt = this.mouseTurn;
+      if (mt && mt.id === e.pointerId) { this.turnCam(mt.yaw - (e.clientX - mt.x) / innerWidth * Math.PI * 1.5); return; }
       const t = this.touches.get(e.pointerId); if (t) { t.x = e.clientX; t.y = e.clientY; }
       if (this.gesture && this.touches.size >= 2) {
         const g = twoFinger(), g0 = this.gesture;
         this.zoom = THREE.MathUtils.clamp(g0.zoom * g0.d / Math.max(20, g.d), 0.5, 2.5);
         let da = g.a - g0.a; da = Math.atan2(Math.sin(da), Math.cos(da));
-        this.camYaw = g0.yaw - da - (g.mx - g0.mx) / innerWidth * Math.PI * 1.5;
-        this.camHold = 6;
+        this.turnCam(g0.yaw - da - (g.mx - g0.mx) / innerWidth * Math.PI * 1.5);
         return;
       }
       const pt = this.pointer; if (!pt || pt.id !== e.pointerId) return;
@@ -242,6 +268,7 @@ export class Game {
       this.stick.kx = pt.x + (d > 0 ? dx / d * Math.min(d, R) : 0); this.stick.ky = pt.y + (d > 0 ? dy / d * Math.min(d, R) : 0);
     });
     const up = (e: PointerEvent) => {
+      if (this.mouseTurn?.id === e.pointerId && e.pointerType === 'mouse' && (e.button === 2 || e.button === 1 || e.type === 'pointercancel')) { this.mouseTurn = null; return; }
       this.touches.delete(e.pointerId);
       if (this.gesture) { if (this.touches.size < 2) { this.gesture = null; keepZoom(); } return; }
       const pt = this.pointer; if (!pt || pt.id !== e.pointerId) return;
@@ -456,10 +483,13 @@ export class Game {
     if (this.busy) want.set(0, 0);
     // the camera turns, so turn screen directions into the world: a finger drag uses the camera as it was when
     // the finger went down, keys use it as it is now (a tap-to-walk target is already in the world)
-    if (this.keys.has('q') || this.keys.has('й')) { this.camYaw += dt * 1.8; this.camHold = 6; }
-    if (this.keys.has('e') || this.keys.has('у')) { this.camYaw -= dt * 1.8; this.camHold = 6; }
+    if (this.keys.has('q') || this.keys.has('й')) this.turnCam(this.camYaw + dt * 1.8);
+    if (this.keys.has('e') || this.keys.has('у')) this.turnCam(this.camYaw - dt * 1.8);
     if (!this.target && want.lengthSq() > 0.0001) {
-      if (!this.steering) { this.steering = true; this.dragYaw = this.camYaw; }
+      // a steady push keeps its way even as the camera swings round behind him; a new push (the finger
+      // or keys change direction) lines up with the camera as it is now, so up is always away from the camera
+      const dir = Math.atan2(want.x, want.y); let dd = dir - this.dragDir; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+      if (!this.steering || (Math.abs(dd) > 0.5 && want.length() > 0.35)) { this.steering = true; this.dragYaw = this.camYaw; this.dragDir = dir; }
       const cy = this.dragYaw, cs = Math.cos(cy), sn = Math.sin(cy);
       want.set(cs * want.x + sn * want.y, -sn * want.x + cs * want.y);
     } else if (!this.pointer) this.steering = false;
@@ -543,14 +573,20 @@ export class Game {
     if (w.roar && this.t - this.bigSaid > 30 && this.t - this.ouchSaid > 10) { this.bigSaid = this.t; setTimeout(() => sound.say('big'), 900); }
   }
 
+  /** the player turns the camera: the way he's walking turns with it, so the controls stay the same on screen */
+  private turnCam(yaw: number) {
+    this.dragYaw += yaw - this.camYaw; this.camYaw = yaw; this.camHold = 6;
+  }
+
   private camera(dt: number) {
     const s = this.size;
     // swing round behind him while he walks, so he sees where he's going (unless the camera was just turned by hand)
     this.camHold = Math.max(0, this.camHold - dt);
     const moving = Math.hypot(this.me.obj.position.x - this.lastCamPos.x, this.me.obj.position.z - this.lastCamPos.z) / Math.max(dt, 1e-4);
     this.lastCamPos.copy(this.me.obj.position);
-    if (this.camHold <= 0 && !this.busy && moving > this.speed() * 0.3) {
-      let d = (this.yaw + Math.PI) - this.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    let d = (this.yaw + Math.PI) - this.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    // (not when he walks towards the camera: swinging all the way round would turn his controls back to front)
+    if (this.camHold <= 0 && !this.busy && moving > this.speed() * 0.3 && Math.abs(d) < 2) {
       const w = 1.1 * dt; this.camYaw += THREE.MathUtils.clamp(d, -w, w) * Math.min(1, Math.abs(d) * 2);
     }
     // further back and higher than before, more so on a narrow phone screen; pinch / wheel scale it
