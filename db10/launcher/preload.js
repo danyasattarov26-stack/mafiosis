@@ -24,6 +24,11 @@ contextBridge.exposeInMainWorld('db10', {
   shareEnd: () => ipcRenderer.invoke('shareEnd'),
   shareTakeBack: () => ipcRenderer.invoke('shareTakeBack'),
   keepAwake: on => ipcRenderer.invoke('keepAwake', on),
+  pcInfo: () => ipcRenderer.invoke('pcInfo'),
+  wakeLan: list => ipcRenderer.invoke('wakeLan', list),
+  sleepPc: () => ipcRenderer.invoke('sleepPc'),
+  getPerm: () => ipcRenderer.invoke('getPerm'),
+  setPerm: p => ipcRenderer.invoke('setPerm', p),
   shareInput: list => ipcRenderer.send('shareInput', list),
   pickExe: id => ipcRenderer.invoke('pickExe', id),
   forgetExe: id => ipcRenderer.invoke('forgetExe', id),
@@ -40,5 +45,5 @@ contextBridge.exposeInMainWorld('db10', {
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
   uiReady: () => ipcRenderer.send('uiReady'),
-  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar', 'perm-open', 'perm-blocked'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });

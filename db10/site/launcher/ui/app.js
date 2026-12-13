@@ -400,7 +400,7 @@ async function startPresence() {
   try {
     if (!nostr) { nostr = await import('./nostr.js'); pool = new nostr.SimplePool(); sk = nostr.generateSecretKey(); }
     clearInterval(beatTimer); beat(); beatTimer = setInterval(beat, 30000);
-    if (me) api.account('setkey', { pk: nostr.finalizeEvent({ kind: 1, created_at: 0, tags: [], content: '' }, sk).pubkey }).catch(() => {});
+    if (me) { const pk = nostr.finalizeEvent({ kind: 1, created_at: 0, tags: [], content: '' }, sk).pubkey; api.account('setkey', { pk }).catch(() => {}); registerPc(pk); }
     subscribePresence();
   } catch { /* presence is a bonus: the launcher works without it */ }
 }
@@ -906,7 +906,9 @@ function askToast(msg, yes, no, ms = 25000) {
   wrap.append(b1, b2); toast(msg, wrap, ms); setTimeout(() => { if (!done) no(); }, ms);
 }
 async function spSignal(d, pubkey) {
-  const from = String(d.from || ''); if (me && from.toLowerCase() === me.name.toLowerCase()) return remoteSignal(d, pubkey);
+  const from = String(d.from || '');
+  if (d.guest) return guestSignal(d, pubkey);
+  if (me && from.toLowerCase() === me.name.toLowerCase()) return remoteSignal(d, pubkey);
   if (!me || !me.friends.some(f => f.toLowerCase() === from.toLowerCase())) return;
   if (!pubkey || (await spKey(from)) !== pubkey) return; // not really your friend
   if (d.ty === 'watch') {
@@ -926,6 +928,58 @@ async function spSignal(d, pubkey) {
   }
 }
 
+// this PC in your account: your phone lists it, and can wake it through another DB10 PC at home
+let myPc = null;
+async function registerPc(pk) {
+  if (!api.pcInfo) return;
+  try { myPc = await api.pcInfo(); await api.account('setpc', { ...myPc, pk }); } catch { /* next start */ }
+}
+// invite links: db10.fun/play?join=you&code=… lets anyone watch, and play if you allow it (within your permissions)
+let invite = null;
+function makeInvite() {
+  invite = { code: Array.from(crypto.getRandomValues(new Uint8Array(9)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''), until: Date.now() + 2 * 3600e3 };
+  return `https://db10.fun/play/?join=${encodeURIComponent(me.name)}&code=${invite.code}`;
+}
+async function guestSignal(d, pubkey) {
+  if (!me || !pubkey) return;
+  const h = spHost, mine = h && h.guest && h.guest.pk === pubkey;
+  if (mine && d.sid === h.sid) {
+    if (d.ty === 'answer') { await h.pc.setRemoteDescription(fastStart(d.sdp)).catch(() => h.pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(h.pc, h.q); }
+    else if (d.ty === 'ice') spIce(h.pc, h.q, d.c);
+    else if (d.ty === 'stop') { stopHost(false); toast(`${h.guest.name} left.`); }
+    return;
+  }
+  if (d.ty !== 'join' || !invite || d.code !== invite.code || Date.now() > invite.until || !(Date.now() - (d.at || 0) < 30000)) return;
+  const name = String(d.name || 'Guest').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 16) || 'Guest';
+  if (spHost) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'busy' });
+  if (guestSignal.asking) return; guestSignal.asking = true;
+  const wrap = document.createElement('div'); wrap.className = 'invite-toast'; let done = false;
+  const go = ctl => { done = true; guestSignal.asking = false; $('toast').hidden = true; if (ctl === null) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'no' }); startHost(me.name, d.sid, true, { name, pk: pubkey, control: ctl }); };
+  for (const [t, ctl, cls] of [['🎮 Let them play', true, 'btn play small'], ['👁 Just watch', false, 'btn dark small'], ['No', null, 'btn dark small']]) { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = () => go(ctl); wrap.append(b); }
+  toast(`🔗 ${name} opened your invite link and wants to join.`, wrap, 40000); setTimeout(() => { if (!done) { guestSignal.asking = false; spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'no' }); } }, 40000);
+}
+// what friends and guests may do while playing your PC: opened only by Ctrl+Alt+Shift+P on this PC's own keyboard
+const PERM_TXT = { keyboard: '⌨ Use the keyboard', mouse: '🖱 Use the mouse', stayInGame: '🎯 Keep them in the game (they can\'t switch to other windows, and the mouse stays inside the game)', closeGame: '❌ Close the game (Alt+F4, Ctrl+W, Ctrl+Q)', switchApps: '🔀 Switch apps (Alt+Tab, Start menu)', escape: '⎋ Press Esc' };
+async function permPanel() {
+  if (!api.getPerm || document.querySelector('.perm-modal')) return;
+  let p = await api.getPerm();
+  const m = modal(`<h3 style="margin:0">🔒 What guests can do on this PC</h3><div class="muted" style="font-size:13px">Only someone at this keyboard can open this (Ctrl+Alt+Shift+P). People playing from afar can never type that shortcut.</div><div id="perm-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div><b>Extra keys they can't press</b> <span class="muted" style="font-size:12px">(click Add, then press the key)</span><div id="perm-keys" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn dark small" id="perm-add">＋ Add key</button><button class="btn play small" id="perm-ok">Done</button></div>`);
+  m.classList.add('perm-modal');
+  const draw = () => {
+    m.querySelector('#perm-list').innerHTML = ''; m.querySelector('#perm-keys').innerHTML = '';
+    for (const k of Object.keys(PERM_TXT)) { const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:10px;align-items:center;cursor:pointer'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!p[k]; c.onchange = async () => { p = await api.setPerm({ [k]: c.checked }); }; l.append(c, document.createTextNode(PERM_TXT[k])); m.querySelector('#perm-list').append(l); }
+    for (const k of p.blocked) { const b = document.createElement('button'); b.className = 'btn dark small'; b.textContent = k.replace(/^Key|^Digit/, '') + ' ✕'; b.onclick = async () => { p = await api.setPerm({ blocked: p.blocked.filter(x => x !== k) }); draw(); }; m.querySelector('#perm-keys').append(b); }
+  };
+  draw();
+  m.querySelector('#perm-add').onclick = e => { const b = e.target; b.textContent = 'Press a key…'; const f = async ev => { ev.preventDefault(); removeEventListener('keydown', f, true); p = await api.setPerm({ blocked: [...new Set([...p.blocked, ev.code])] }); b.textContent = '＋ Add key'; draw(); }; addEventListener('keydown', f, true); };
+  m.querySelector('#perm-ok').onclick = () => m.remove();
+}
+api.on('perm-open', () => permPanel());
+const BLOCK_TXT = { close: 'close the game', switch: 'switch to another app', esc: 'press Esc', key: 'press a blocked key', keyboard: 'use the keyboard', mouse: 'use the mouse', secret: 'use a locked shortcut' };
+api.on('perm-blocked', d => { const why = BLOCK_TXT[d && d.why] || 'do that'; toast(`🔒 Blocked: ${d && d.viewer ? d.viewer : 'they'} tried to ${why}.`); if (spHost) { try { spHost.dc.send(JSON.stringify({ t: 'blocked', why })); } catch { /* closed */ } } });
+
 // remote play from your own phone (db10.fun/play): same account, so no prompt; checked against the phone's key
 let devKeys = { at: 0, keys: [] }, myPub = null;
 async function remoteSignal(d, pubkey) {
@@ -933,9 +987,16 @@ async function remoteSignal(d, pubkey) {
   if (!devKeys.keys.includes(pubkey) || Date.now() - devKeys.at > 60000) { const r = await api.apiGet({ op: 'devkeys' }).catch(() => null); devKeys = { at: Date.now(), keys: (r && r.keys) || [] }; }
   if (!devKeys.keys.includes(pubkey) || !(Date.now() - (d.at || 0) < 30000)) return; // ignore replays of old taps
   const me1 = me.name;
+  if (d.ty === 'wake') { // your phone asks: wake that PC. Any other DB10 PC at home sends the wake-up signal on the home network
+    if (myPc && d.target === myPc.id) return;
+    const sent = api.wakeLan ? await api.wakeLan(d.nics || []).catch(() => 0) : 0;
+    spSend(me1, { ty: 'woke', sid: d.sid, by: myPc ? myPc.name : 'a PC', sent }); return;
+  }
+  if (d.to && myPc && d.to !== myPc.id) return; // meant for another of your PCs
+  if (d.ty === 'sleep') { if (spHost) stopHost(true); const ok = api.sleepPc ? await api.sleepPc() : false; spSend(me1, { ty: 'sleeping', sid: d.sid, ok, id: myPc && myPc.id }); return; }
   if (d.ty === 'hello') {
     const games = catalog.games.filter(g => (g.external ? entry(g.id).exe : entry(g.id).installed)).map(g => ({ id: g.id, name: g.name, icon: /^(https?|data):/.test(g.icon) ? g.icon : STORE + g.icon }));
-    spSend(me1, { ty: 'pc', sid: d.sid, games, playing: playing ? playing.id : null, sharing: !!spHost });
+    spSend(me1, { ty: 'pc', sid: d.sid, games, playing: playing ? playing.id : null, sharing: !!spHost, id: myPc && myPc.id, name: myPc && myPc.name, canSleep: !!api.sleepPc && navigator.platform.indexOf('Win') === 0 });
   } else if (d.ty === 'launch') { const g = catalog.games.find(x => x.id === d.game); if (g && (g.external ? entry(g.id).exe : entry(g.id).installed)) api.launch(g.id, 'offline'); }
   else if (d.ty === 'watch') { if (spHost) stopHost(true); startHost(me1, d.sid, true); }
   else if (spHost && d.sid === spHost.sid) {
@@ -964,17 +1025,20 @@ const codecRank = x => {
   return /vp8/i.test(x.mimeType) ? 8 : /rtx|red|ulpfec|flexfec/i.test(x.mimeType) ? 10 : 9;
 };
 // ---- you share ----
-async function startHost(viewer, sid, remote = false) {
-  const label = remote ? 'Your phone' : viewer, info = await api.shareStart(playing ? playing.id : null, label); let stream;
+async function startHost(viewer, sid, remote = false, guest = null) {
+  const label = guest ? guest.name : remote ? 'Your phone' : viewer, info = await api.shareStart(playing ? playing.id : null, label); let stream;
   // 720p by default: full-screen 1440p/4K at 60 fps is too much to encode and too much for most home uploads, which is what causes lag
   try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: remote ? 60 : 30, max: 60 }, width: { max: 1280 }, height: { max: 720 } }, audio: true }); }
   catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
+  // mouse movement on its own channel that never waits for lost packets: an old movement is worth nothing, so it's dropped
+  const mv = pc.createDataChannel('mv', { ordered: false, maxRetransmits: 0 });
+  mv.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.t === 'in') hostMsg(m); };
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
   const rank = await hwRank(); // formats this PC's graphics card can encode go first, so the game keeps the processor
   for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs; t.setCodecPreferences([...c].sort((a, b) => rank(a) - rank(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
-  spHost = { viewer, label, remote, sid, pc, dc, stream, q: [] };
+  spHost = { viewer, label, remote, sid, pc, dc, mv, stream, q: [], guest };
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
   spHost.stats = setInterval(async () => {
     if (!dc || dc.readyState !== 'open') return;
@@ -989,8 +1053,9 @@ async function startHost(viewer, sid, remote = false) {
   pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) stopHost(true); };
   dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hostMsg(m); };
   await pc.setLocalDescription(await pc.createOffer());
-  spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing ? playing.name : 'your desktop' });
-  if (remote) { await api.shareControl(true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
+  spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing ? playing.name : 'your desktop', ...(guest ? { guest: 1 } : {}) });
+  if (guest) toast(guest.control ? `🔗 ${guest.name} is joining and can play. Ctrl+Shift+X takes control back, Ctrl+Alt+Shift+P sets what they can do.` : `🔗 ${guest.name} is joining to watch.`, null, 7000);
+  else if (remote) { await api.shareControl(true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
   else toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
 }
 // the picture froze (some games stop the screen capture when they go full screen or the PC is busy): capture again
@@ -1033,6 +1098,7 @@ function hostMsg(m) {
   if (m.t === 'in') api.shareInput(m.l);
   else if (m.t === 'q' && QUAL[m.v] && m.v !== 'watch') setQuality(h, m.v);
   else if (m.t === 'ctlreq') {
+    if (h.guest) { if (!h.guest.control) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'watch' })); api.shareControl(true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.remote) { api.shareControl(true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.asking) return;
     if (!h.dcWin && navigator.platform.indexOf('Win') !== 0) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'os' }));
@@ -1078,7 +1144,10 @@ function openViewer() {
     if (!v.control) return;
     if (v.dx || v.dy) { v.buf.push({ t: 'mr', x: v.dx, y: v.dy }); v.dx = v.dy = 0; }
     if (v.abs) { v.buf.unshift({ t: 'ma', ...v.abs }); v.abs = null; }
-    if (v.buf.length) dcSend({ t: 'in', l: v.buf.splice(0) });
+    if (!v.buf.length) return;
+    const l = v.buf.splice(0); // movement alone goes on the fast channel; anything with clicks or keys keeps its order on the main one
+    if (v.mv && v.mv.readyState === 'open' && l.every(x => x.t === 'mr' || x.t === 'ma')) { try { v.mv.send(JSON.stringify({ t: 'in', l })); return; } catch { /* use the main channel */ } }
+    dcSend({ t: 'in', l });
   }, 16);
 }
 function vidPoint(vid, e) { // where on their screen you pointed (the picture is letterboxed to fit)
@@ -1097,7 +1166,7 @@ async function viewOffer(d) {
   const v = spView; if (v.pc) return; clearTimeout(v.wait); v.win = d.win;
   const pc = v.pc = new RTCPeerConnection({ iceServers: SP_ICE });
   pc.ontrack = e => { const vid = $('sp-v'); if (vid && vid.srcObject !== e.streams[0]) vid.srcObject = e.streams[0]; };
-  pc.ondatachannel = e => { v.dc = e.channel; v.dc.onopen = ctlUi; v.dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; }
+  pc.ondatachannel = e => { if (e.channel.label === 'mv') { v.mv = e.channel; return; } v.dc = e.channel; v.dc.onopen = ctlUi; v.dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; }
     if (m.t === 'ctlok') { v.control = true; toast(`🎮 You're playing ${v.name}'s game!`); }
     else if (m.t === 'ctlno') { v.control = false; toast(m.why === 'os' ? 'Playing someone else\'s game works when they are on Windows.' : `${v.name} said no to playing.`); }
     else if (m.t === 'ctloff') { v.control = false; releaseKeys(); toast(`${v.name} took back control.`); }
@@ -1144,5 +1213,7 @@ document.getElementById('phone-btn').onclick = () => {
   const t = document.createElement('button'); t.className = 'btn small'; const lab = () => (t.textContent = awakeOn() ? '☕ Keep PC awake: ON' : '💤 Keep PC awake: OFF'); lab();
   t.onclick = () => { try { localStorage.setItem('db10-awake', awakeOn() ? '0' : '1'); } catch {} if (api.keepAwake) api.keepAwake(awakeOn()); lab(); };
   const x = document.createElement('button'); x.className = 'btn small'; x.textContent = 'Close'; x.onclick = () => wrap.remove();
-  wrap.append(t, x); toast('📱 On your phone, open db10.fun/play and sign in with this account. Keep this launcher open.', wrap, 30000);
+  const inv = document.createElement('button'); inv.className = 'btn play small'; inv.textContent = '🔗 Copy invite link';
+  inv.onclick = () => { if (!me) return toast('Sign in first.'); const url = makeInvite(); navigator.clipboard.writeText(url).catch(() => {}); toast(`🔗 Invite link copied (works for 2 hours): ${url}  You'll be asked before anyone joins. Ctrl+Alt+Shift+P sets what they can do.`, null, 12000); };
+  wrap.append(inv, t, x); toast('📱 On your phone, open db10.fun/play and sign in with this account. Keep this launcher open.', wrap, 30000);
 };
