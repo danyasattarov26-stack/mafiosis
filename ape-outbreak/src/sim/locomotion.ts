@@ -151,6 +151,7 @@ export class Locomotion {
         }
         this.vel.y -= o.gravity * sub;
         this.vel.multiplyScalar(1 - o.airDrag * sub);
+        if (this.grounded) { const f = Math.exp(-3 * sub); this.vel.x *= f; this.vel.z *= f; } // body sliding on the ground slows down
         if (this.vel.length() > Math.max(cap, 20)) this.vel.setLength(Math.max(cap, 20));
         _d.copy(this.vel).multiplyScalar(sub);
         this.moveOrigin(_d.clone(), hl);

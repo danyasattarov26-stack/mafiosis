@@ -1,6 +1,61 @@
-import * as THREE from 'three';
+import { Game } from './game';
+
 const canvas = document.getElementById('c') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-const scene = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 400);
-renderer.setAnimationLoop(() => { renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, cam); });
+const ui = document.getElementById('ui') as HTMLElement;
+
+async function emulate() {
+  // dev only: ?emulate=quest installs a WebXR emulator so VR can be tested without a headset
+  if (!import.meta.env.DEV || new URLSearchParams(location.search).get('emulate') !== 'quest') return;
+  const { XRDevice, metaQuest3 } = await import('iwer');
+  const dev = new XRDevice(metaQuest3);
+  dev.installRuntime({ forceInstall: true });
+  (window as any).__xr = dev;
+}
+
+function title(): HTMLDivElement {
+  const d = document.createElement('div');
+  d.id = 'start';
+  d.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 35%,#4a2a3a,#140f1a 70%);text-align:center;padding:16px';
+  d.innerHTML = `
+    <div style="font:900 clamp(40px,9vw,88px)/0.95 system-ui;letter-spacing:2px;color:#ffe7c4;text-shadow:0 4px 0 #7a2f1f,0 0 30px #ff7a3a88">APE<br>OUTBREAK</div>
+    <div style="max-width:520px;color:#e9d9e6;font:500 16px/1.4 system-ui;opacity:.9">Swing through the ruined city with your arms. Blast the zombie apes. Don't get touched.</div>
+    <div id="btns" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center"></div>
+    <div id="hint" style="color:#bba;font:13px system-ui;opacity:.75;max-width:520px"></div>`;
+  ui.appendChild(d);
+  return d;
+}
+
+function button(parent: HTMLElement, label: string, primary: boolean, fn: () => void) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.style.cssText = `font:800 20px system-ui;padding:16px 30px;border-radius:14px;border:0;cursor:pointer;min-width:180px;${primary ? 'background:#ff7a3a;color:#1b0f0a' : 'background:#ffffff22;color:#fff;border:2px solid #ffffff55'}`;
+  b.onclick = fn;
+  parent.appendChild(b);
+  return b;
+}
+
+async function boot() {
+  await emulate();
+  const vrOk = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+  const t = title();
+  const btns = t.querySelector('#btns') as HTMLElement;
+  const hint = t.querySelector('#hint') as HTMLElement;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  hint.textContent = vrOk
+    ? 'In VR: put your hands on the ground and push to move. Triggers fire your wrist blasters.'
+    : touch ? 'Left thumb moves, swipe to look, buttons to jump and fire.' : 'WASD to move, mouse to look, Space to jump (hold W against a wall to climb), click to fire.';
+  const go = async (mode: 'vr' | 'flat') => {
+    t.remove();
+    const game = new Game(canvas, mode, ui);
+    if (mode === 'vr') {
+      const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
+      await game.renderer.xr.setSession(session);
+      session.addEventListener('end', () => location.reload());
+    }
+    game.start();
+  };
+  if (vrOk) button(btns, 'Enter VR', true, () => go('vr'));
+  button(btns, vrOk ? 'Play on screen' : 'Play', !vrOk, () => go('flat'));
+}
+
+boot();
