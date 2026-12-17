@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildCity, needsRespawn, CityLayout } from './world/city';
+import { buildCity, CityLayout } from './world/city';
+import { allAreas, buildHub, buildLevel, outOfArea, Area, AreaId } from './horror/levels';
 import { BoxWorld } from './sim/boxworld';
 import { Locomotion, nextStanding } from './sim/locomotion';
 import { CityView, dusk } from './render/cityView';
@@ -62,7 +63,9 @@ export class Game {
     dusk(this.scene);
     this.scene.add(gorillaRoot());
     this.city = buildCity(1);
-    this.world = new BoxWorld(this.city.boxes, 0, this.city.bounds);
+    const hub = buildHub(), levels = [1, 2, 3, 4].map(n => buildLevel(n as 1 | 2 | 3 | 4));
+    this.world = new BoxWorld([...this.city.boxes, ...hub.boxes, ...levels.flatMap(l => l.boxes)], 0, 4000);
+    for (const a of allAreas()) this.areas.set(a.id, a);
     this.cityView = new CityView(this.city);
     this.scene.add(this.cityView.group);
     this.body = new GorillaView(this.me.look);
@@ -91,9 +94,9 @@ export class Game {
   }
 
   /** rig origin so the head lands above the spawn roof */
-  private spawnOrigin(): THREE.Vector3 {
+  private spawnOrigin(base = this.city.spawn): THREE.Vector3 {
     const hl = this.vr ? this.vr.headLocal : new THREE.Vector3(0, 1.6, 0);
-    return this.city.spawn.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(new THREE.Vector3(hl.x, hl.y, hl.z));
+    return base.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(new THREE.Vector3(hl.x, hl.y, hl.z));
   }
 
   /** a spot on the spawn roof, spread out so apes don't start inside each other */
@@ -102,13 +105,35 @@ export class Game {
     return new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d);
   }
 
+  /** the city and the horror areas; the player is in one at a time */
+  areas = new Map<AreaId, Area>();
+  area: AreaId = 'city';
+  /** where a respawn puts you in this area (a level's start), or null for the area's spawn */
+  checkpoint: THREE.Vector3 | null = null;
+
+  /** move to another area: teleport there and tell the views (atmosphere, what's shown) */
+  goArea(id: AreaId, at?: THREE.Vector3) {
+    const prev = this.area;
+    this.area = id;
+    this.checkpoint = id === 'city' ? null : (at ? at.clone() : null);
+    this.respawn(at);
+    this.emit('area', { id, prev });
+  }
+
+  /** the base point respawns spread around: the city's spawn roof, or the area's spawn/checkpoint */
+  private base(): THREE.Vector3 {
+    if (this.area === 'city') return this.city.spawn;
+    return this.checkpoint || this.areas.get(this.area)!.spawn;
+  }
+
   /** seconds of safety after a respawn: no infection */
   safeT = 0;
 
   respawn(at?: THREE.Vector3) {
-    const off = at ? at.clone().sub(this.city.spawn) : this.spawnSpot();
-    if (this.loco) this.loco.teleport(this.spawnOrigin().add(off));
-    if (this.flat) this.flat.teleport(this.city.spawn.clone().add(off).add(new THREE.Vector3(0, FLAT.r + 0.05, 0)));
+    const base = this.base();
+    const off = at ? at.clone().sub(base) : this.area === 'city' ? this.spawnSpot() : new THREE.Vector3((Math.random() - 0.5) * 1.5, 0, (Math.random() - 0.5) * 1.5);
+    if (this.loco) this.loco.teleport(this.spawnOrigin(base).add(off));
+    if (this.flat) this.flat.teleport(base.clone().add(off).add(new THREE.Vector3(0, FLAT.r + 0.05, 0)));
     this.stuck = 0;
     this.safeT = 2;
   }
@@ -134,7 +159,7 @@ export class Game {
     if (this.mode === 'vr') this.stepVR(dt); else this.stepFlat(dt);
     // stuck inside geometry or out of the city: back to the spawn roof
     this.stuck = this.world.inside(this.head) ? this.stuck + dt : 0;
-    if (needsRespawn(this.world, this.head, this.stuck)) this.respawn();
+    if (outOfArea(this.areas.get(this.area)!, this.head) || this.stuck > 1) this.respawn();
     this.me.pos.copy(this.head);
     for (const f of this.frameHooks) f(dt);
     this.cityView.update(dt);

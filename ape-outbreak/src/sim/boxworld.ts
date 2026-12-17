@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Collider, Hit, RayHit } from './collider';
 
-export type BoxKind = 'building' | 'car' | 'bus' | 'wall' | 'ledge' | 'tower' | 'prop';
+export type BoxKind = 'building' | 'car' | 'bus' | 'wall' | 'ledge' | 'tower' | 'prop' | 'floor' | 'ceil' | 'metal' | 'cage' | 'glass';
 export interface Box { min: THREE.Vector3; max: THREE.Vector3; kind: BoxKind }
 
 const CELL = 8;

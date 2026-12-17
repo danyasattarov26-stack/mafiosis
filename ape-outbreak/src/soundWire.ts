@@ -9,7 +9,7 @@ export function setupSound(game: Game, match: Match, listener: THREE.AudioListen
   sound.init(listener);
   const s = game.city.stall;
   game.scene.add(creditsBoard(new THREE.Vector3(s.x + 3.2, s.y, s.z + 0.4), game.city.spawn));
-  const metal = new Set(['car', 'bus', 'ledge', 'tower']);
+  const metal = new Set(['car', 'bus', 'ledge', 'tower', 'metal', 'cage']);
   game.on('slap', (e: { i: number; speed: number; kind: string }) => {
     if (e.speed < 0.5) return;
     sound.play(metal.has(e.kind) ? 'slapMetal' : 'slap', game.hands[e.i], Math.min(1, e.speed / 4));
