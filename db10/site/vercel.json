@@ -20,6 +20,14 @@
   ],
   "rewrites": [
     {
+      "source": "/ape-outbreak",
+      "destination": "/g.html"
+    },
+    {
+      "source": "/ape",
+      "destination": "/g.html"
+    },
+    {
       "source": "/rasti-dino",
       "destination": "/g.html"
     },

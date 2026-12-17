@@ -841,6 +841,46 @@
       "paid": false,
       "cover": "img/moped-garage-cover.jpg",
       "pts": 4000
+    },
+    {
+      "id": "ape-outbreak",
+      "name": "Ape Outbreak",
+      "url": "https://ape-outbreak.vercel.app/",
+      "tagline": "Swing through a ruined city with your arms and blast the zombie apes.",
+      "genre": "Action · VR · Multiplayer",
+      "color": "#8CFF5A",
+      "bg": "#1a1020",
+      "description": "An online zombie survival game for VR, PC and phones. In VR you move like a gorilla: put your hands on the ground and push. Wrist blasters burst the zombie apes into goo, and the waves never end. If a zombie touches you, you join the infected and hunt your friends, until the last ape standing falls. Up to 10 players in public rooms or your own room code, with proximity voice chat.",
+      "features": [
+        "Gorilla arm movement in VR; walk, jump and climb on PC and phones",
+        "Wrist blasters that knock zombies and infected players back",
+        "Endless waves of five kinds of zombie apes",
+        "Get infected and hunt your friends",
+        "Public rooms and private room codes, up to 10 players",
+        "Proximity voice chat with mute",
+        "Coins, hats, fur colours and blasters saved to your DB10 account"
+      ],
+      "news": [
+        {
+          "date": "2026-12-17",
+          "text": "Ape Outbreak is here: swing, blast and survive with up to 10 friends."
+        }
+      ],
+      "version": "1.0.0",
+      "zip": "https://db10-games.vercel.app/downloads/ape-outbreak-1.0.0.zip",
+      "size": 481917,
+      "icon": "img/ape-outbreak-icon.png",
+      "image": "img/ape-outbreak.jpg",
+      "price": "Free",
+      "cover": "img/ape-outbreak-cover.jpg",
+      "boards": [
+        {
+          "id": "best",
+          "name": "Best wave",
+          "unit": "waves",
+          "order": "desc"
+        }
+      ]
     }
   ],
   "external": [
