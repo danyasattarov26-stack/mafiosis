@@ -53,7 +53,7 @@ async function boot() {
   hint.textContent = vrOk
     ? 'In VR: put your hands on the ground and push to move. Triggers fire your wrist blasters.'
     : touch ? 'Left thumb moves, swipe to look, buttons to jump and fire.' : 'WASD to move, mouse to look, Space to jump (hold W against a wall to climb), click to fire.';
-  const go = async (mode: 'vr' | 'flat') => {
+  const go = async (mode: 'vr' | 'flat', lightsOut = false) => {
     t.remove();
     const game = new Game(canvas, mode, ui);
     const match = new Match(game);
@@ -77,11 +77,16 @@ async function boot() {
     horror.addCleared(meta.wallet.horror);
     const dev = new URLSearchParams(location.search).get('horror');
     if (import.meta.env.DEV && dev !== null) horror.devStart(Number(dev));
+    else if (lightsOut) horror.goHorror();
     else online.start();
     voice.start().then(r => { if (r === 'listen-only') console.info('voice: listen only'); });
   };
   if (vrOk) button(btns, 'Enter VR', true, () => go('vr'));
   button(btns, vrOk ? 'Play on screen' : 'Play', !vrOk, () => go('flat'));
+  button(btns, 'Lights Out — horror', false, () => go(vrOk ? 'vr' : 'flat', true));
 }
 
 boot();
+
+// installable: the offline cache only on the real site, never while developing
+if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
