@@ -3,14 +3,14 @@ import type { Game } from '../game';
 import { DESK_H } from '../world/city';
 import type { Online } from '../net/online';
 import type { Voice } from '../net/voice';
-import { Terminal, KEYS, TermAction } from './terminal';
+import { Terminal, keysFor, HUB_KEYS, LEVEL_KEYS, MODE_KEYS, TermAction, TermVariant } from './terminal';
 
 type Key = { id: string; x: number; z: number; w: number; d: number; color: number };
 const KEY_H = 0.03;
 const PITCH = 0.15;
 
 /** where every key sits on the desk top, in desk space (x across, z toward the player) */
-function layout(): Key[] {
+function layout(variant: TermVariant): Key[] {
   const keys: Key[] = [];
   const row = (ids: string[], z: number, w: number, pitch: number, color: number) =>
     ids.forEach((id, i) => keys.push({ id, x: (i - (ids.length - 1) / 2) * pitch, z, w, d: 0.13, color }));
@@ -19,16 +19,22 @@ function layout(): Key[] {
   row('NOPQRSTUVWXYZ'.split(''), 0.06, 0.13, PITCH, 0x3a3f48);
   keys.push({ id: 'DEL', x: -0.55, z: -0.1, w: 0.5, d: 0.13, color: 0x9a3030 });
   keys.push({ id: 'ENTER', x: 0.55, z: -0.1, w: 0.5, d: 0.13, color: 0x2f8a3a });
-  row(['ROOM', 'NAME', 'MIC', 'COMFORT', 'LEAVE', 'SIGN IN'], -0.26, 0.28, 0.31, 0x2d5a9a);
-  for (const k of KEYS) if (!keys.find(q => q.id === k)) throw new Error('key not laid out: ' + k);
+  if (variant === 'city') {
+    row(MODE_KEYS.filter(k => k !== 'HORROR'), -0.26, 0.24, 0.265, 0x2d5a9a);
+    keys.push({ id: 'HORROR', x: 0, z: -0.1, w: 0.5, d: 0.13, color: 0x8a1a1a });
+  } else {
+    row(HUB_KEYS, -0.26, 0.32, 0.36, 0x6a2020);
+    row(LEVEL_KEYS, -0.1, 0.13, 0.15, 0x6a5a20);
+  }
+  for (const k of keysFor(variant)) if (!keys.find(q => q.id === k)) throw new Error('key not laid out: ' + k);
   return keys;
 }
 
 /** the chunky rooftop computer: keys you press with a finger (VR) or a click/tap (flat) */
 export class ComputerView {
   group = new THREE.Group();
-  term = new Terminal();
-  keys = layout();
+  term: Terminal;
+  keys: Key[];
   signedIn: () => string | null = () => null;
   onAction: ((a: TermAction) => void) | null = null;
   private caps: THREE.InstancedMesh;
@@ -42,8 +48,9 @@ export class ComputerView {
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
-  constructor(private game: Game, private online: Online, private voice: Voice) {
-    const at = game.city.computer;
+  constructor(private game: Game, private online: Online, private voice: Voice, variant: TermVariant = 'city', at = game.city.computer) {
+    this.term = new Terminal(variant);
+    this.keys = layout(variant);
     const top = at.y + DESK_H;
     this.group.position.set(at.x, top, at.z);
     // desk and case
@@ -152,7 +159,7 @@ export class ComputerView {
 
   private drawScreen() {
     const o = this.online;
-    const room = o.kind === 'private' ? 'CODE ' + o.code : o.kind === 'public' ? 'PUBLIC ' + (o.pubN + 1) : o.status.toUpperCase();
+    const room = o.kind === 'private' || o.kind === 'horror' ? 'CODE ' + o.code : o.kind === 'public' ? 'PUBLIC ' + (o.pubN + 1) : o.status.toUpperCase();
     const rem = [...o.remotes.values()];
     const muted = new Set(rem.filter(r => this.voice.muted.has(r.id)).map(r => r.name));
     const lines = this.term.screen({ room, players: [this.game.me.name, ...rem.map(r => r.name)], muted, signedIn: this.signedIn() });
@@ -184,6 +191,7 @@ export function setupComputer(game: Game, online: Online, voice: Voice): Compute
       case 'mic': voice.setMic(a.mode); try { localStorage.setItem('ape:mic', a.mode); } catch { /* */ } break;
       case 'comfort': if (game.mode === 'vr') game.vignette.enabled = a.on; try { localStorage.setItem('ape:comfort', a.on ? '1' : '0'); } catch { /* */ } break;
       case 'signin': cv.term.note = 'SIGNING IN…'; game.emit('signin', a); break;
+      default: game.emit('term', a);
     }
   };
   (window as any).__computer = cv;

@@ -27,3 +27,14 @@ test('zombie messages round-trip within 1 cm with ids, types, hp and the pending
   }
   expect(decodePending(buf)).toEqual(['leaper', 'shambler', 'shambler']);
 });
+
+test('player messages far out in a horror area still round-trip within 1 cm', () => {
+  for (const x of [1000.37, 1455.12, 2214.5, 2586.25, 3262.01, -12.5]) {
+    const m = { head: [x, 41.2, -33.3] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number], l: [x - 0.4, 40.8, -33] as [number, number, number], r: [x + 0.4, 40.8, -33] as [number, number, number], inf: true };
+    const d = decodePlayer(encodePlayer(m));
+    expect(Math.abs(d.head[0] - x)).toBeLessThan(0.01);
+    expect(Math.abs(d.l[0] - (x - 0.4))).toBeLessThan(0.01);
+    expect(Math.abs(d.r[0] - (x + 0.4))).toBeLessThan(0.01);
+    expect(d.inf).toBe(true);
+  }
+});

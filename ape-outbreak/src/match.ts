@@ -17,6 +17,11 @@ export class Match {
   blasters: [Blaster, Blaster] = [new Blaster(), new Blaster()];
   /** true when this device runs the zombies */
   host = true;
+  /** false in Lights Out: no waves, no zombies, no infection */
+  active = true;
+  /** extra things to shoot (horror monsters), ids start with 'm' */
+  monsterTargets: () => ShotTarget[] = () => [];
+  onMonsterShot: ((id: number, dir: THREE.Vector3) => void) | null = null;
   round = new Round();
   billboard: Billboard;
   myId = 'me';
@@ -114,6 +119,16 @@ export class Match {
 
   private frame(dt: number) {
     const g = this.game;
+    if (!this.active) {
+      this.horde.list.length = 0; this.horde.pending.length = 0;
+      this.syncInfection();
+      this.fire(dt);
+      this.zview.update(this.horde.list, g.t, dt, !this.host);
+      this.fx.update(dt);
+      g.body.setHeat(0, this.blasters[0].heat);
+      g.body.setHeat(1, this.blasters[1].heat);
+      return;
+    }
     if (this.host) {
       for (const e of this.round.step(dt, this.horde.list.length, this.horde.pending.length)) this.handle(e);
     }
@@ -152,7 +167,7 @@ export class Match {
   private shotFrom(aimFrom: THREE.Vector3, muzzle: THREE.Vector3, dir: THREE.Vector3) {
     const g = this.game;
     const targets: ShotTarget[] = this.horde.list.map(z => ({ id: 'z' + z.id, pos: z.pos, r: ZTYPES[z.type].r * 1.15 }));
-    targets.push(...this.playerTargets());
+    targets.push(...this.playerTargets(), ...this.monsterTargets());
     const hit = shoot(aimFrom, dir, targets, g.world);
     const wall = g.world.raycast(aimFrom, dir, BLAST.range);
     const end = hit ? hit.point : aimFrom.clone().addScaledVector(dir, wall ? wall.dist : BLAST.range);
@@ -164,6 +179,9 @@ export class Match {
       this.zview.hitFlash(zid);
       if (this.host) this.applyZombieHit(zid, dir);
       this.onShot?.({ kind: 'zombie', id: hit.id, dir, point: hit.point });
+      g.emit('hit', { at: hit.point });
+    } else if (hit.id.startsWith('m')) {
+      this.onMonsterShot?.(Number(hit.id.slice(1)), dir);
       g.emit('hit', { at: hit.point });
     } else {
       this.onShot?.({ kind: 'player', id: hit.id, dir, point: hit.point });

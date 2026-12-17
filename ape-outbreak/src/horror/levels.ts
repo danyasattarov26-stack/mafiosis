@@ -57,6 +57,7 @@ export function buildHub(): HubDef {
   // lift doors (the four levels) along the back wall, and crates to sit on
   for (const x of [-5, -1.7, 1.7, 5]) b.add(x - 1.2, 0, -7.85, x + 1.2, 3, -7.6, 'metal');
   b.add(5, 0, 4, 7, 1, 7, 'prop');
+  b.add(-1, 0, -4, 1, 0.55, -3, 'prop'); // the computer desk
   const spawn = b.P(0, 0.05, 3);
   return { area: area('hub', AREA_X.hub, -10, 10, -10, 10, 8, spawn, ['#05060a', 2, 26]), boxes: b.boxes, computer: b.P(0, 0, -3.5) };
 }

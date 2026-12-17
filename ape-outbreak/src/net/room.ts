@@ -34,6 +34,8 @@ export class Room {
   selfId = '';
   since = 0;
   full = false;
+  /** most apes in this room (horror rooms take 4) */
+  max = MAX_PLAYERS;
   trysteroRoom: any = null;
   private t: Transport | null = null;
   private handlers = new Map<string, ((d: any, from: string) => void)[]>();
@@ -67,9 +69,9 @@ export class Room {
   }
 
   private checkFull() {
-    if (this.peers.size < MAX_PLAYERS) return;
+    if (this.peers.size < this.max) return;
     const older = [...this.peers.values()].filter(p => p.since < this.since).length;
-    if (older >= MAX_PLAYERS - 0) this.full = true;
+    if (older >= this.max) this.full = true;
   }
 
   hello(to?: string, reply = true) {

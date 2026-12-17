@@ -7,21 +7,28 @@ export interface PlayerMsg { head: V3; q: [number, number, number, number]; l: V
 const cm = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v * 100)));
 const qn = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v * 32767)));
 
-/** 28 bytes: head, rotation, hands in centimetres; infected flag */
+/** the x origins of the city and the horror areas; centimetres only reach ±327 m, so x is sent from the nearest one */
+export const ORIGINS = [0, 1000, 1400, 1800, 2400, 3200];
+const origin = (x: number) => ORIGINS.reduce((b, o, i) => (Math.abs(x - o) < Math.abs(x - ORIGINS[b]) ? i : b), 0);
+
+/** 28 bytes: head, rotation, hands in centimetres (x from an area origin); flags: infected, origin */
 export function encodePlayer(m: PlayerMsg): ArrayBuffer {
   const a = new Int16Array(14);
-  a.set(m.head.map(cm), 0);
+  const oi = origin(m.head[0]), ox = ORIGINS[oi];
+  const rel = (v: V3) => [cm(v[0] - ox), cm(v[1]), cm(v[2])];
+  a.set(rel(m.head), 0);
   a.set(m.q.map(qn), 3);
-  a.set(m.l.map(cm), 7);
-  a.set(m.r.map(cm), 10);
-  a[13] = m.inf ? 1 : 0;
+  a.set(rel(m.l), 7);
+  a.set(rel(m.r), 10);
+  a[13] = (m.inf ? 1 : 0) | (oi << 1);
   return a.buffer;
 }
 
 export function decodePlayer(b: ArrayBuffer): PlayerMsg {
   const a = new Int16Array(b);
-  const v = (i: number): V3 => [a[i] / 100, a[i + 1] / 100, a[i + 2] / 100];
-  return { head: v(0), q: [a[3] / 32767, a[4] / 32767, a[5] / 32767, a[6] / 32767], l: v(7), r: v(10), inf: a[13] === 1 };
+  const ox = ORIGINS[(a[13] >> 1) & 7] || 0;
+  const v = (i: number): V3 => [a[i] / 100 + ox, a[i + 1] / 100, a[i + 2] / 100];
+  return { head: v(0), q: [a[3] / 32767, a[4] / 32767, a[5] / 32767, a[6] / 32767], l: v(7), r: v(10), inf: (a[13] & 1) === 1 };
 }
 
 const ZB = 20;

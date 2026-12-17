@@ -46,6 +46,26 @@ export class Voice {
 
   isBlocked(name: string) { return this.blocked.includes(name); }
 
+  private analyser: AnalyserNode | null = null;
+  private lvlBuf: Float32Array<ArrayBuffer> | null = null;
+  /** how loud my own mic is right now, 0..1 (0 when muted or off) */
+  micLevel(): number {
+    if (!this.stream || this.mode === 'off') return 0;
+    try {
+      if (!this.analyser) {
+        const ctx = (this.listener?.context as AudioContext) || new AudioContext();
+        this.analyser = ctx.createAnalyser();
+        this.analyser.fftSize = 512;
+        ctx.createMediaStreamSource(this.stream).connect(this.analyser);
+        this.lvlBuf = new Float32Array(512);
+      }
+      this.analyser.getFloatTimeDomainData(this.lvlBuf!);
+      let s = 0;
+      for (const v of this.lvlBuf!) s += v * v;
+      return Math.min(1, Math.sqrt(s / this.lvlBuf!.length) * 6);
+    } catch { return 0; }
+  }
+
   async start(): Promise<'ok' | 'listen-only'> {
     this.hook();
     try {

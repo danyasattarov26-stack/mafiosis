@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { Terminal, KEYS } from './terminal';
+import { describe, it, test, expect } from 'vitest';
+import { Terminal, KEYS, keysFor } from './terminal';
 
 const typeAll = (t: Terminal, keys: string[]) => keys.map(k => t.press(k)).filter(Boolean).pop() || null;
 const status = { room: 'PUBLIC 1', players: ['ME', 'KONG', 'BOB'], muted: new Set(['KONG']), signedIn: null };
@@ -58,4 +58,35 @@ describe('terminal', () => {
     expect(all).toContain('BOB');
     expect(s.find(l => l.includes('KONG'))).toMatch(/MUTED/);
   });
+});
+
+test('the city computer has a HORROR key that asks to go to Lights Out', () => {
+  const t = new Terminal();
+  expect(keysFor('city')).toContain('HORROR');
+  expect(t.press('HORROR')).toEqual({ k: 'horror' });
+});
+
+test('the hub computer picks unlocked levels only, and START, CITY and SCARY act', () => {
+  const t = new Terminal('hub');
+  for (const k of ['ROOM', 'MIC', 'SCARY', 'CITY', 'START', 'L1', 'L2', 'L3', 'L4']) expect(keysFor('hub')).toContain(k);
+  expect(keysFor('hub')).not.toContain('HORROR');
+  t.cleared = [];
+  expect(t.press('L2')).toBeNull();
+  expect(t.note).toMatch(/LOCKED/);
+  expect(t.level).toBe(1);
+  t.cleared = [1];
+  expect(t.press('L2')).toEqual({ k: 'level', n: 2 });
+  expect(t.level).toBe(2);
+  expect(t.press('START')).toEqual({ k: 'start' });
+  expect(t.press('CITY')).toEqual({ k: 'city' });
+  expect(t.press('SCARY')).toEqual({ k: 'scary', less: true });
+  expect(t.press('SCARY')).toEqual({ k: 'scary', less: false });
+  for (const c of 'AB1') t.press(c);
+  expect(t.press('ENTER')).toEqual({ k: 'join', code: 'AB1' });
+});
+
+test('city-only keys do nothing on the hub computer', () => {
+  const t = new Terminal('hub');
+  expect(t.press('COMFORT')).toBeNull();
+  expect(t.press('HORROR')).toBeNull();
 });

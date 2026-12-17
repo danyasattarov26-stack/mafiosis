@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Game } from '../game';
 import type { Match } from '../match';
 import { Room, roomName, MAX_PLAYERS } from './room';
+import { horrorRoom } from '../horror/state';
 import { Lobby } from './lobby';
 import { encodePlayer, decodePlayer, encodeZombies, decodeZombies, decodePending, PlayerMsg } from './proto';
 import { GorillaView, DEFAULT_LOOK, Look } from '../render/gorilla';
@@ -22,7 +23,7 @@ export class Online {
   room: Room;
   lobby = new Lobby();
   remotes = new Map<string, Remote>();
-  kind: 'public' | 'private' | 'none' = 'none';
+  kind: 'public' | 'private' | 'horror' | 'none' = 'none';
   code = '';
   pubN = 0;
   status = 'connecting…';
@@ -32,6 +33,8 @@ export class Online {
   private stunT = 0;
   private infSent = false;
   onPeersChanged: (() => void)[] = [];
+  /** a horror room had no space for us */
+  onFull: (() => void)[] = [];
   /** muted or blocked peers' names are hidden by the voice layer */
   hideName: (id: string, name: string) => boolean = () => false;
 
@@ -175,7 +178,7 @@ export class Online {
       m.host = false;
     }
     if (this.kind === 'public') this.lobby.announce(this.pubN, r.peers.size + 1);
-    if (r.full) { this.status = 'room full'; if (this.kind === 'public') this.joinPublic(this.pubN + 1); }
+    if (r.full) { this.status = 'room full'; if (this.kind === 'public') this.joinPublic(this.pubN + 1); else if (this.kind === 'horror') for (const f of this.onFull) f(); }
     for (const f of this.onPeersChanged) f();
   }
 
@@ -191,7 +194,8 @@ export class Online {
     }
   }
 
-  private async enter(name: string) {
+  private async enter(name: string, max = MAX_PLAYERS) {
+    this.room.max = max;
     for (const rem of this.remotes.values()) rem.view.dispose();
     this.remotes.clear();
     this.lastZ = null; this.lastRound = null;
@@ -215,7 +219,21 @@ export class Online {
     this.code = code.toUpperCase();
     this.lobby.announce(null);
     await this.enter(name);
+    for (const f of this.onEnter) f(this.kind);
   }
+
+  /** a Lights Out room: up to 4 apes, same code = same room */
+  async joinHorror(code: string) {
+    const name = horrorRoom(code);
+    this.kind = 'horror';
+    this.code = code.toUpperCase();
+    this.lobby.announce(null);
+    await this.enter(name, 4);
+    for (const f of this.onEnter) f(this.kind);
+  }
+
+  /** called after every room change with the room's kind */
+  onEnter: ((kind: Online['kind']) => void)[] = [];
 
   async joinPublic(n?: number) {
     await this.lobby.open().catch(() => {});
@@ -228,6 +246,7 @@ export class Online {
     this.code = '';
     await this.enter(roomName('public', n));
     this.lobby.announce(n, 1);
+    for (const f of this.onEnter) f(this.kind);
   }
 
   /** leave a private room for the public ones */
@@ -247,8 +266,9 @@ export class Online {
       const msg: PlayerMsg = { head: g.head.toArray() as any, q: [q.x, q.y, q.z, q.w], l: g.hands[0].toArray() as any, r: g.hands[1].toArray() as any, inf: g.me.infected };
       r.send('p', encodePlayer(msg));
     }
-    if (m.host && this.zT <= 0) { this.zT = 0.1; r.send('z', encodeZombies(m.horde.list, m.horde.pending)); this.lastZ = encodeZombies(m.horde.list, m.horde.pending); }
-    if (m.host && this.rT <= 0) { this.rT = 0.5; this.sendRound(); this.lastRound = m.round.state(); }
+    const city = this.kind !== 'horror';
+    if (city && m.host && this.zT <= 0) { this.zT = 0.1; r.send('z', encodeZombies(m.horde.list, m.horde.pending)); this.lastZ = encodeZombies(m.horde.list, m.horde.pending); }
+    if (city && m.host && this.rT <= 0) { this.rT = 0.5; this.sendRound(); this.lastRound = m.round.state(); }
     if (this.kind === 'public' && this.aT <= 0) { this.aT = 3; this.lobby.announce(this.pubN, r.peers.size + 1); }
     // remote apes, drawn 100 ms behind
     const rt = now - DELAY;
@@ -270,7 +290,7 @@ export class Online {
       rem.view.group.visible = true;
       rem.seen = true;
       // an infected ape's hands or head touching me infects me
-      if (inf && !g.me.infected && m.round.phase !== 'over') {
+      if (city && inf && !g.me.infected && m.round.phase !== 'over') {
         const mine = [g.head, g.hands[0], g.hands[1]];
         const theirs = [rem.head, rem.hands[0], rem.hands[1]];
         if (mine.some(p => theirs.some(q => p.distanceTo(q) < TOUCH))) { (g as any).lastToucher = rem.id; m.infectMe(); }
