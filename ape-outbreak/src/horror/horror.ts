@@ -33,6 +33,9 @@ export class HorrorMatch {
   less = false;
   /** seconds left on the jumpscare face */
   scareT = 0;
+  /** local scripted scares: lights out for a moment, the leviathan's eye held open */
+  darkT = 0;
+  eyeT = 0;
   private myCaught = false;
   private seenPhase = 'lobby';
   private seenLevel = 0;
@@ -67,7 +70,7 @@ export class HorrorMatch {
     (window as any).__horror = this;
   }
 
-  private get level(): LevelDef | null { return this.hs.level ? buildLevel(this.hs.level as 1 | 2 | 3 | 4) : null; }
+  get level(): LevelDef | null { return this.hs.level ? buildLevel(this.hs.level as 1 | 2 | 3 | 4) : null; }
   private get myId() { return this.match.myId; }
 
   private wire() {
@@ -205,7 +208,7 @@ export class HorrorMatch {
 
   // ——— every frame ———
 
-  private playing() { return this.inHorror && this.hs.phase === 'playing' && this.game.area === this.level?.area.id; }
+  playing() { return this.inHorror && this.hs.phase === 'playing' && this.game.area === this.level?.area.id; }
 
   private frame(dt: number) {
     if (!this.inHorror) return;
@@ -343,7 +346,7 @@ export class HorrorMatch {
     if (this.less) { mat.map = null; mat.color.set('#300000'); mat.opacity = 0.75; }
     else { mat.map = this.faces.get(kind)!; mat.color.set('#ffffff'); mat.opacity = 1; }
     mat.needsUpdate = true;
-    this.scareT = this.less ? 0.4 : 0.9;
+    this.scareT = this.less ? 0.5 : 1.2;
     this.game.vr?.buzz(0, 1, 300); this.game.vr?.buzz(1, 1, 300);
     this.game.emit('jumpscare', { kind, less: this.less });
   }
@@ -355,17 +358,18 @@ export class HorrorMatch {
     // monsters
     const poses = this.shown.map(m => ({ id: m.id, kind: m.kind, pos: m.pos, yaw: m.yaw, state: m.state }));
     this.mv.sync(this.playing() ? poses as any : [], g.t);
-    if (this.mv.leviathan) this.mv.leviathan.open = THREE.MathUtils.lerp(this.mv.leviathan.open, this.shown.some(m => m.kind === 'leviathan' && m.state === 'investigate') ? 1 : 0.15, Math.min(1, dt * 2));
+    if (this.mv.leviathan) this.mv.leviathan.open = THREE.MathUtils.lerp(this.mv.leviathan.open, this.eyeT > 0 || this.shown.some(m => m.kind === 'leviathan' && m.state === 'investigate') ? 1 : 0.15, Math.min(1, dt * 2));
     // objectives and the exit
     if (l && h.phase !== 'lobby') {
       const handOf = (id: string) => id === this.myId ? g.hands[1] : this.online.remotes.get(id)?.hands[1] || null;
       this.hv.setObjectives(l.n, h.objs, h.exitOpen(), handOf);
     }
-    this.hv.blackout = THREE.MathUtils.lerp(this.hv.blackout, this.blackout > 0 ? 1 : 0, Math.min(1, dt * 20));
+    this.darkT -= dt; this.eyeT -= dt;
+    this.hv.blackout = THREE.MathUtils.lerp(this.hv.blackout, this.blackout > 0 || this.darkT > 0 ? 1 : 0, Math.min(1, dt * 20));
     // jumpscare
     this.scareT -= dt;
     this.face.visible = this.scareT > 0;
-    if (this.face.visible) { const s = 1 + (0.9 - this.scareT) * 0.6; this.face.scale.setScalar(s); this.face.position.x = Math.sin(g.t * 70) * 0.01; }
+    if (this.face.visible) { const s = 1 + (1.2 - this.scareT) * 0.5; this.face.scale.setScalar(s); this.face.position.x = Math.sin(g.t * 70) * 0.01; }
     // the HUD
     this.bannerT -= dt;
     const lines: string[] = [];

@@ -7,6 +7,7 @@ import { setupMeta } from './meta/meta';
 import { setupSound } from './soundWire';
 import { sound } from './audio';
 import { setupHorror } from './horror/horror';
+import { setupHorrorFx } from './horror/scares';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -72,6 +73,7 @@ async function boot() {
     }
     game.start();
     const horror = setupHorror(game, match, online, voice);
+    setupHorrorFx(horror);
     const dev = new URLSearchParams(location.search).get('horror');
     if (import.meta.env.DEV && dev !== null) horror.devStart(Number(dev));
     else online.start();
