@@ -38,7 +38,8 @@ const until = (page, fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { tim
   // keep the stretcher out of the way while A flips the switches
   await a.evaluate(() => { for (let k = 0; k < 3; k++) __horror.mons.hit(0, __horror.mons.t); });
   for (let i = 0; i < 3; i++) {
-    await a.evaluate(i => {
+    // A flips the first two; B (not the host) flips the third, and the host must see it
+    await (i < 2 ? a : b).evaluate(i => {
       const at = __horror.level.objectives[i].at, g = __game;
       // stand on a free spot about a metre from the switch
       for (const [dx, dz] of [[-0.9, 0], [0.9, 0], [0, 0.9], [0, -0.9], [-0.7, 0.7], [0.7, -0.7]]) {
@@ -50,7 +51,7 @@ const until = (page, fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { tim
     await until(a, i => __horror.hs.objs[i].done, i, 8000).catch(() => {});
   }
   const done = await a.evaluate(() => __horror.hs.objs.map(o => o.done));
-  check(done.every(Boolean), 'all 3 switches flipped: ' + JSON.stringify(done));
+  check(done.every(Boolean), 'all 3 switches flipped, the third by B, seen on the host: ' + JSON.stringify(done));
   check(await a.evaluate(() => __horror.hs.exitOpen()), 'the exit opens');
   await until(b, () => window.__horror.hs.exitOpen(), null, 5000).catch(() => {});
   check(await b.evaluate(() => __horror.hs.exitOpen()), 'B sees the exit open too');
