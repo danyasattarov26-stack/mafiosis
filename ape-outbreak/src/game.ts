@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildCity, needsRespawn, CityLayout } from './world/city';
 import { BoxWorld } from './sim/boxworld';
-import { Locomotion } from './sim/locomotion';
+import { Locomotion, nextStanding } from './sim/locomotion';
 import { CityView, dusk } from './render/cityView';
 import { GorillaView, DEFAULT_LOOK, Look } from './render/gorilla';
 import { VRRig } from './player/vr';
@@ -35,6 +35,8 @@ export class Game {
   /** aim ray per hand (VR) or the screen centre (flat) */
   aimDir: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -1)];
   speed = 0;
+  /** the player's standing eye height in VR (metres above their real floor) */
+  standing = 0;
   private stuck = 0;
   private yaw = 0;
   private turnArmed = true;
@@ -143,6 +145,9 @@ export class Game {
   private stepVR(dt: number) {
     const vr = this.vr!, loco = this.loco!;
     vr.update();
+    // fit the gorilla to this player's height, so short and tall players' hands both reach the ground
+    this.standing = nextStanding(this.standing, vr.headLocal.y, dt);
+    loco.fitHeight(this.standing);
     // snap turn on the right stick, around the head
     if (Math.abs(vr.turnX) > 0.7 && this.turnArmed) {
       this.turnArmed = false;
@@ -163,7 +168,7 @@ export class Game {
     this.headQ.copy(rq).multiply(vr.headQ);
     this.hands[0].copy(loco.hands[0]);
     this.hands[1].copy(loco.hands[1]);
-    for (let i = 0; i < 2; i++) this.aimDir[i].set(0, 0, -1).applyQuaternion(rq.clone().multiply(vr.handQ[i])).normalize();
+    for (let i = 0; i < 2; i++) this.aimDir[i].set(0, 0, -1).applyQuaternion(rq.clone().multiply(vr.aimQ[i])).normalize();
     this.speed = loco.vel.length();
     this.body.setPose(this.head, this.headQ, this.hands[0], this.hands[1]);
     for (let i = 0; i < 2; i++) this.body.aim(i, this.aimDir[i]);
@@ -188,5 +193,6 @@ export class Game {
     }
     this.speed = f.vel.length();
     this.body.setPose(this.head, this.headQ, this.hands[0], this.hands[1]);
+    for (let i = 0; i < 2; i++) this.body.aim(i, this.aimDir[i]);
   }
 }

@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
-import { Locomotion, LOCO } from './locomotion';
+import { Locomotion, LOCO, nextStanding } from './locomotion';
 import { PlaneCollider, Collider, Hit } from './collider';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -83,4 +83,49 @@ test('a fling at maxSpeed into a 0.3 m wall does not pass through', () => {
   for (let i = 0; i < 10; i++) l.step(0.1, HEAD, [V(-0.3, 1.5, -0.3), V(0.3, 1.5, -0.3)]);
   expect(l.head.x).toBeLessThan(3);
   expect(l.origin.x).toBeLessThan(3);
+});
+
+/** a relaxed, upright player of eye height h walking: arms swing on an arc round the shoulder */
+function walkSpeed(l: Locomotion, h: number): number {
+  const arm = 0.4 * h, sh = 0.82 * h;
+  for (let i = 0; i < 144; i++) l.step(DT, V(0, h, 0), [V(-0.2, sh - arm + 0.2, 0), V(0.2, sh - arm + 0.2, 0)]);
+  const z0 = l.head.z;
+  for (let f = 0; f < 72 * 4; f++) {
+    const t = f * DT;
+    const hand = (side: number, ph: number) => {
+      const p = (t / 0.5 + ph) % 1;
+      const a = p < 0.5 ? -0.6 + 2.4 * p : 0.6 - 2.4 * (p - 0.5);
+      const r = p < 0.5 ? arm : arm - 0.15;
+      return V(side * 0.2, sh - r * Math.cos(a), -0.1 + r * Math.sin(a));
+    };
+    l.step(DT, V(0, h, 0), [hand(-1, 0), hand(1, 0.5)]);
+  }
+  return (z0 - l.head.z) / 4;
+}
+
+test('a short player (eyes 1.25 m up) reaches the ground and walks once fitted to their height', () => {
+  const l = new Locomotion(new PlaneCollider(0), V(0, 0, 0));
+  l.fitHeight(1.25);
+  expect(walkSpeed(l, 1.25)).toBeGreaterThan(1.5);
+});
+
+test('a tall player (eyes 1.75 m up) walks at least as well once fitted', () => {
+  const l = new Locomotion(new PlaneCollider(0), V(0, 0, 0));
+  l.fitHeight(1.75);
+  expect(walkSpeed(l, 1.75)).toBeGreaterThan(2.5);
+});
+
+test('an adult (eyes 1.65 m up) walks faster than 2.5 m/s with relaxed arm swings: hands stay planted as the stroke rises', () => {
+  const l = new Locomotion(new PlaneCollider(0), V(0, 0, 0));
+  expect(walkSpeed(l, 1.65)).toBeGreaterThan(2.5);
+});
+
+test('standing height follows the tallest recent eye height and only creeps down slowly', () => {
+  let s = nextStanding(0, 1.6, DT);
+  expect(s).toBeCloseTo(1.6);
+  s = nextStanding(s, 1.7, DT);
+  expect(s).toBeCloseTo(1.7);
+  // ducking for a second barely moves it
+  for (let i = 0; i < 72; i++) s = nextStanding(s, 1.0, DT);
+  expect(s).toBeGreaterThan(1.69);
 });

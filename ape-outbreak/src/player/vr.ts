@@ -6,11 +6,14 @@ export class VRRig {
   headQ = new THREE.Quaternion();
   handLocal: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(-0.25, 0.9, -0.2), new THREE.Vector3(0.25, 0.9, -0.2)];
   handQ: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
+  /** where each controller points (its target ray), local to the rig: the grip is tilted along the handle */
+  aimQ: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
   trigger: [boolean, boolean] = [false, false];
   ptt = false;
   /** right thumbstick x, for snap turning */
   turnX = 0;
   private grips: THREE.Group[] = [];
+  private rays: THREE.Group[] = [];
   private sources: (XRInputSource | null)[] = [null, null];
 
   constructor(private renderer: THREE.WebGLRenderer, rig: THREE.Group, private camera: THREE.Camera) {
@@ -24,6 +27,7 @@ export class VRRig {
         const side = src.handedness === 'left' ? 0 : 1;
         this.sources[side] = src;
         this.grips[side] = grip;
+        this.rays[side] = ctl;
         (grip as any).__side = side;
         void idx;
       };
@@ -42,6 +46,7 @@ export class VRRig {
       if (!grip || !src) { this.trigger[s] = false; continue; }
       this.handLocal[s].copy(grip.position);
       this.handQ[s].copy(grip.quaternion);
+      this.aimQ[s].copy((this.rays[s] || grip).quaternion);
       const gp = src.gamepad;
       if (gp) {
         this.trigger[s] = !!gp.buttons[0]?.pressed;

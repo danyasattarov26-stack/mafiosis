@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import type { Collider } from './collider';
 
-export interface LocoOpts { handR: number; headR: number; bodyR: number; bodyDrop: number; maxArm: number; flingMul: number; maxSpeed: number; gravity: number; airDrag: number; velFrames: number; speedMul: number }
-export const LOCO: LocoOpts = { handR: 0.08, headR: 0.25, bodyR: 0.3, bodyDrop: 0.55, maxArm: 1.4, flingMul: 1.1, maxSpeed: 8.5, gravity: 9.8, airDrag: 0.15, velFrames: 6, speedMul: 1 };
+export interface LocoOpts { handR: number; headR: number; bodyR: number; bodyDrop: number; maxArm: number; flingMul: number; maxSpeed: number; gravity: number; airDrag: number; velFrames: number; speedMul: number; release: number }
+export const LOCO: LocoOpts = { handR: 0.08, headR: 0.25, bodyR: 0.3, bodyDrop: 0.55, maxArm: 1.4, flingMul: 1.1, maxSpeed: 8.5, gravity: 9.8, airDrag: 0.15, velFrames: 6, speedMul: 1, release: 0.015 };
+
+/** body drop that puts the ground just inside a relaxed arm swing for a player whose eyes are `standing` m up */
+export function fitDrop(standing: number, bodyR = LOCO.bodyR): number {
+  const h = Math.min(2.1, Math.max(0.9, standing));
+  // relaxed hands hang near 0.47 h; rest the head so the ground sits about 8 cm above that
+  return Math.min(0.6, Math.max(0.15, 0.53 * h - 0.08 - bodyR));
+}
 
 const SUB = 1 / 120;
-const RELEASE = 0.004; // metres a touching hand may lift off the surface before it lets go
 
 const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Vector3();
 
@@ -41,6 +47,9 @@ export class Locomotion {
     this.origin = start.clone();
     this.speedMul = this.opts.speedMul;
   }
+
+  /** fit the body to the player's standing eye height, so every player's hands reach the ground */
+  fitHeight(standing: number) { this.opts.bodyDrop = fitDrop(standing, this.opts.bodyR); }
 
   teleport(p: THREE.Vector3) {
     this.origin.copy(p);
@@ -121,7 +130,7 @@ export class Locomotion {
       for (let i = 0; i < 2; i++) {
         if (!this.touching[i]) continue;
         this.target(_t, hl, hh[i]);
-        if (_t.clone().sub(this.anchor[i]).dot(this.normals[i]) > RELEASE) { this.touching[i] = false; continue; }
+        if (_t.clone().sub(this.anchor[i]).dot(this.normals[i]) > this.opts.release) { this.touching[i] = false; continue; }
         corr[i].subVectors(this.anchor[i], _t);
         const l = corr[i].lengthSq();
         if (l > bestLen) { bestLen = l; best = i; }
@@ -192,4 +201,9 @@ export class Locomotion {
     this.prevHands[1].copy(handLocal[1]);
     this.head.copy(this.origin).add(headLocal);
   }
+}
+
+/** the player's standing eye height: the tallest recent head height, creeping down 3 mm a second (so sitting down later adapts) */
+export function nextStanding(prev: number, headY: number, dt: number): number {
+  return Math.max(headY, prev - 0.003 * dt);
 }
