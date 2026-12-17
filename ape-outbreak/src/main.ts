@@ -4,6 +4,8 @@ import { Online } from './net/online';
 import { setupVoice } from './net/voiceUi';
 import { setupComputer } from './ui/computerView';
 import { setupMeta } from './meta/meta';
+import { setupSound } from './soundWire';
+import { sound } from './audio';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -58,10 +60,14 @@ async function boot() {
     (window as any).__voice = voice;
     const computer = setupComputer(game, online, voice);
     setupMeta(game, match, computer);
+    setupSound(game, match, voice.listener!);
+    sound.unlock();
+    addEventListener('pointerdown', () => sound.unlock());
     if (mode === 'vr') {
       const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await game.renderer.xr.setSession(session);
       session.addEventListener('end', () => location.reload());
+      session.addEventListener('selectstart', () => sound.unlock());
     }
     game.start();
     online.start();
