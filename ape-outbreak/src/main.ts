@@ -1,4 +1,5 @@
 import { Game } from './game';
+import { Match } from './match';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -47,6 +48,7 @@ async function boot() {
   const go = async (mode: 'vr' | 'flat') => {
     t.remove();
     const game = new Game(canvas, mode, ui);
+    new Match(game);
     if (mode === 'vr') {
       const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await game.renderer.xr.setSession(session);

@@ -161,7 +161,7 @@ export class Game {
     // arms held out in front, swinging while running or climbing
     const swing = Math.sin(this.t * 9) * Math.min(1, Math.hypot(f.vel.x, f.vel.z) / 6);
     const climb = f.climbing ? Math.sin(this.t * 8) * 0.18 : 0;
-    const off = [new THREE.Vector3(-0.28, -0.3 + climb, -0.5 + swing * 0.12), new THREE.Vector3(0.28, -0.3 - climb, -0.5 - swing * 0.12)];
+    const off = [new THREE.Vector3(-0.3, -0.34 + climb, -0.66 + swing * 0.12), new THREE.Vector3(0.3, -0.34 - climb, -0.66 - swing * 0.12)];
     for (let i = 0; i < 2; i++) {
       this.hands[i].copy(off[i]).applyQuaternion(this.headQ).add(this.head);
       this.aimDir[i].set(0, 0, -1).applyQuaternion(this.headQ);

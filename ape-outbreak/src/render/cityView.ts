@@ -60,7 +60,7 @@ export class CityView {
   constructor(city: CityLayout) {
     const r = rng(7);
     const buildings: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], concrete: THREE.BufferGeometry[] = [], buses: THREE.BufferGeometry[] = [];
-    const roofC = new THREE.Color('#3b3a3f');
+    const roofC = new THREE.Color('#5a5660');
     for (const b of city.boxes) {
       if (b.kind === 'building') buildings.push(boxGeo(b, new THREE.Color(WALLS[Math.floor(r() * WALLS.length)]).multiplyScalar(0.85 + r() * 0.3), roofC));
       else if (b.kind === 'ledge') metal.push(boxGeo(b, new THREE.Color('#3d3a38'), new THREE.Color('#4a4643')));

@@ -19,6 +19,20 @@ const { open, wait, check, OUT } = require('./lib.cjs');
   await page.evaluate(() => { window.__game.controls.inp.yaw = Math.PI * 0.75; window.__game.controls.inp.pitch = -0.15; });
   await wait(600);
   await page.screenshot({ path: OUT + '/flat.png' });
+  // blasters: a shambler 10 m ahead on the roof bursts after a second of fire
+  await page.evaluate(() => {
+    const g = window.__game; g.respawn(); g.controls.inp.yaw = 0; g.controls.inp.pitch = -0.06;
+    window.__bursts = 0; g.on('burst', () => window.__bursts++);
+    window.__match.horde.list.length = 0; window.__match.horde.pending.length = 0;
+    g.spawn('shambler', 0, -10);
+  });
+  await wait(300);
+  await page.evaluate(() => { window.__game.controls.fire = true; });
+  await wait(1200);
+  await page.evaluate(() => { window.__game.controls.fire = false; });
+  const bursts = await page.evaluate(() => window.__bursts);
+  check(bursts >= 1, `shambler burst (${bursts})`);
+  await page.screenshot({ path: OUT + '/blast.png' });
   if (process.env.APE_EXTRA) await require(process.env.APE_EXTRA)(page, check);
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close();
