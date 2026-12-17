@@ -21,7 +21,7 @@ const { open, wait, check, OUT } = require('./lib.cjs');
   await page.screenshot({ path: OUT + '/flat.png' });
   // blasters: a shambler 10 m ahead on the roof bursts after a second of fire
   await page.evaluate(() => {
-    const g = window.__game; g.respawn(); g.controls.inp.yaw = 0; g.controls.inp.pitch = -0.06;
+    const g = window.__game; g.respawn(g.city.spawn.clone()); g.safeT = 0; g.controls.inp.yaw = 0; g.controls.inp.pitch = -0.06;
     window.__bursts = 0; g.on('burst', () => window.__bursts++);
     window.__match.horde.list.length = 0; window.__match.horde.pending.length = 0;
     g.spawn('shambler', 0, -10);
@@ -34,7 +34,7 @@ const { open, wait, check, OUT } = require('./lib.cjs');
   check(bursts >= 1, `shambler burst (${bursts})`);
   await page.screenshot({ path: OUT + '/blast.png' });
   // standing still until a zombie gets me: the round ends
-  await page.evaluate(() => { window.__game.spawn('runner', 2, -2); });
+  await page.evaluate(() => { window.__game.safeT = 0; window.__game.spawn('runner', 2, -2); });
   await page.waitForFunction(() => window.__match.billboard.lines[0] === 'ROUND OVER', null, { timeout: 20000 }).catch(() => {});
   const lines = await page.evaluate(() => window.__match.billboard.lines);
   check(lines[0] === 'ROUND OVER', 'billboard: ' + lines.join(' / '));

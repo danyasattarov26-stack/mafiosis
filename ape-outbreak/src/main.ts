@@ -1,5 +1,6 @@
 import { Game } from './game';
 import { Match } from './match';
+import { Online } from './net/online';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -48,13 +49,15 @@ async function boot() {
   const go = async (mode: 'vr' | 'flat') => {
     t.remove();
     const game = new Game(canvas, mode, ui);
-    new Match(game);
+    const match = new Match(game);
+    const online = new Online(game, match);
     if (mode === 'vr') {
       const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await game.renderer.xr.setSession(session);
       session.addEventListener('end', () => location.reload());
     }
     game.start();
+    online.start();
   };
   if (vrOk) button(btns, 'Enter VR', true, () => go('vr'));
   button(btns, vrOk ? 'Play on screen' : 'Play', !vrOk, () => go('flat'));

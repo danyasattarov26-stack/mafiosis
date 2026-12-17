@@ -90,10 +90,21 @@ export class Game {
     return this.city.spawn.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(new THREE.Vector3(hl.x, hl.y, hl.z));
   }
 
-  respawn() {
-    if (this.loco) this.loco.teleport(this.spawnOrigin());
-    if (this.flat) this.flat.teleport(this.city.spawn.clone().add(new THREE.Vector3(0, FLAT.r + 0.05, 0)));
+  /** a spot on the spawn roof, spread out so apes don't start inside each other */
+  private spawnSpot(): THREE.Vector3 {
+    const a = Math.random() * Math.PI * 2, d = 1.5 + Math.random() * 2.5;
+    return new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d);
+  }
+
+  /** seconds of safety after a respawn: no infection */
+  safeT = 0;
+
+  respawn(at?: THREE.Vector3) {
+    const off = at ? at.clone().sub(this.city.spawn) : this.spawnSpot();
+    if (this.loco) this.loco.teleport(this.spawnOrigin().add(off));
+    if (this.flat) this.flat.teleport(this.city.spawn.clone().add(off).add(new THREE.Vector3(0, FLAT.r + 0.05, 0)));
     this.stuck = 0;
+    this.safeT = 2;
   }
 
   setSpeedMul(m: number) { if (this.loco) this.loco.speedMul = m; if (this.flat) this.flat.speedMul = m; }
@@ -113,6 +124,7 @@ export class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.t += dt;
+    this.safeT = Math.max(0, this.safeT - dt);
     if (this.mode === 'vr') this.stepVR(dt); else this.stepFlat(dt);
     // stuck inside geometry or out of the city: back to the spawn roof
     this.stuck = this.world.inside(this.head) ? this.stuck + dt : 0;

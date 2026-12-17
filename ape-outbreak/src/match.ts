@@ -80,6 +80,7 @@ export class Match {
 
   /** the local player was touched: infect them (host decides; clients ask) */
   infectMe() {
+    if (this.game.safeT > 0) return;
     if (this.host) { const e = this.round.infect(this.myId); if (e) this.handle(e); }
     this.game.emit('touched', { id: this.myId });
   }
@@ -92,6 +93,11 @@ export class Match {
       g.me.infected = inf;
       g.body.setInfected(inf);
       g.setSpeedMul(inf ? INFECTED_SPEED : 1);
+      // infected on (or joining onto) the spawn roof: start from a street gate instead
+      if (inf && g.head.distanceTo(g.city.spawn) < 7) {
+        const gate = g.city.zombieGates[Math.floor(Math.random() * g.city.zombieGates.length)];
+        g.respawn(gate.clone().multiplyScalar(0.9));
+      }
       g.emit(inf ? 'infectedMe' : 'curedMe');
     }
   }
