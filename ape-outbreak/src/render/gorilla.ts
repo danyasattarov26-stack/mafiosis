@@ -79,6 +79,7 @@ export class GorillaView {
   heat: [THREE.Mesh, THREE.Mesh];
   shadow: THREE.Mesh;
   nameTag: THREE.Sprite | null = null;
+  nameText = '';
   infected = false;
   /** set false for the local player's own body in VR (only the arms show) */
   showBody = true;
@@ -178,14 +179,15 @@ export class GorillaView {
     (this.heat[i].material as THREE.MeshBasicMaterial).color.set(h >= 0.99 ? '#ff2020' : '#ff7a2a');
   }
 
-  showName(name: string) {
+  showName(name: string, muted = false) {
+    this.nameText = name;
     if (this.nameTag) { this.group.remove(this.nameTag); (this.nameTag.material as THREE.SpriteMaterial).map?.dispose(); this.nameTag.material.dispose(); this.nameTag = null; }
     if (!name) return;
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const g = c.getContext('2d')!;
     g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, 8, 256, 48);
     g.font = 'bold 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-    g.fillText(name.slice(0, 14), 128, 33);
+    g.fillText((muted ? '🔇 ' : '') + name.slice(0, 12), 128, 33);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     this.nameTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false }));
     this.nameTag.scale.set(0.8, 0.2, 1);

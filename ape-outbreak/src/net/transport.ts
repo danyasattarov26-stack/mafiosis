@@ -38,7 +38,9 @@ async function trysteroTransport(appId: string, name: string): Promise<Transport
 /** same-browser peers over a BroadcastChannel; used by the tests with ?local */
 export class LocalTransport implements Transport {
   selfId = Math.random().toString(36).slice(2, 10);
-  trystero = null;
+  /** stands in for Trystero's media calls: a stream 'sent' to a peer makes that peer play its own fake microphone */
+  trystero: any;
+  private streamFns: ((s: MediaStream, ctx: any) => void)[] = [];
   private ch: BroadcastChannel;
   private seen = new Map<string, number>();
   private handlers = new Map<string, ((d: any, from: string) => void)[]>();
@@ -49,6 +51,12 @@ export class LocalTransport implements Transport {
 
   constructor(name: string) {
     this.ch = new BroadcastChannel('ape-local:' + name);
+    this.trystero = {
+      addStream: (_s: MediaStream, o?: { target?: string }) => { this.post({ k: '_av', to: o?.target, on: 1 }); return Promise.resolve(); },
+      removeStream: (_s: MediaStream, o?: { target?: string }) => { this.post({ k: '_av', to: o?.target, on: 0 }); },
+      onPeerStream: (fn: (s: MediaStream, ctx: any) => void) => { this.streamFns.push(fn); },
+      onPeerLeave: (fn: (ctx: any) => void) => this.onLeave(p => fn({ peerId: p })),
+    };
     this.ch.onmessage = e => this.got(e.data);
     this.timer = setInterval(() => {
       this.post({ k: '_hb' });
@@ -69,6 +77,14 @@ export class LocalTransport implements Transport {
     this.seen.set(m.from, Date.now());
     if (m.to && !(Array.isArray(m.to) ? m.to.includes(this.selfId) : m.to === this.selfId)) return;
     if (m.k === '_hb') return;
+    if (m.k === '_av') {
+      const w = window as any;
+      w.__voiceIn = w.__voiceIn || new Set();
+      if (!m.on) { w.__voiceIn.delete(m.from); return; }
+      w.__voiceIn.add(m.from);
+      navigator.mediaDevices?.getUserMedia({ audio: true }).then(s => { for (const f of this.streamFns) f(s, { peerId: m.from }); }).catch(() => {});
+      return;
+    }
     for (const f of this.handlers.get(m.k) || []) f(m.d, m.from);
   }
 

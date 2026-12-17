@@ -1,6 +1,7 @@
 import { Game } from './game';
 import { Match } from './match';
 import { Online } from './net/online';
+import { setupVoice } from './net/voiceUi';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -51,6 +52,8 @@ async function boot() {
     const game = new Game(canvas, mode, ui);
     const match = new Match(game);
     const online = new Online(game, match);
+    const voice = setupVoice(game, online);
+    (window as any).__voice = voice;
     if (mode === 'vr') {
       const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await game.renderer.xr.setSession(session);
@@ -58,6 +61,7 @@ async function boot() {
     }
     game.start();
     online.start();
+    voice.start().then(r => { if (r === 'listen-only') console.info('voice: listen only'); });
   };
   if (vrOk) button(btns, 'Enter VR', true, () => go('vr'));
   button(btns, vrOk ? 'Play on screen' : 'Play', !vrOk, () => go('flat'));
