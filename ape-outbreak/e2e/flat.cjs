@@ -33,6 +33,14 @@ const { open, wait, check, OUT } = require('./lib.cjs');
   const bursts = await page.evaluate(() => window.__bursts);
   check(bursts >= 1, `shambler burst (${bursts})`);
   await page.screenshot({ path: OUT + '/blast.png' });
+  // standing still until a zombie gets me: the round ends
+  await page.evaluate(() => { window.__game.spawn('runner', 2, -2); });
+  await page.waitForFunction(() => window.__match.billboard.lines[0] === 'ROUND OVER', null, { timeout: 20000 }).catch(() => {});
+  const lines = await page.evaluate(() => window.__match.billboard.lines);
+  check(lines[0] === 'ROUND OVER', 'billboard: ' + lines.join(' / '));
+  await page.evaluate(() => { const g = window.__game; g.controls.inp.yaw = Math.PI; g.controls.inp.pitch = 0.05; });
+  await wait(500);
+  await page.screenshot({ path: OUT + '/over.png' });
   if (process.env.APE_EXTRA) await require(process.env.APE_EXTRA)(page, check);
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close();

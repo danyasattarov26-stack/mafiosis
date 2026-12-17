@@ -43,6 +43,10 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, mode: 'vr' | 'flat', ui: HTMLElement) {
     this.mode = mode;
+    let name = '';
+    try { name = localStorage.getItem('ape:name') || ''; } catch {}
+    if (!name) { name = 'APE' + Math.floor(100 + Math.random() * 900); try { localStorage.setItem('ape:name', name); } catch {} }
+    this.me.name = name;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: mode === 'flat', powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, mode === 'flat' ? 1.5 : 1));
     this.renderer.setSize(innerWidth, innerHeight, false);
