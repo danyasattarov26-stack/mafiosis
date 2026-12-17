@@ -103,7 +103,8 @@ export function flightPlan(c: Car, g: number) {
   const fl = c.def.spec.flight; c.jets = [0, 0];
   const acc = (c as any).flyAcc as number[], alpha = (c as any).flyAlpha as number[];
   acc[0] = acc[1] = acc[2] = 0; alpha[0] = alpha[1] = alpha[2] = 0;
-  if (!fl || c.engineDead) return false;
+  const bike = c.def.spec.style === 'bike';
+  if (!bike && (!fl || c.engineDead) && !fl?.plane) return false;
   const inp = c.input, up = c.up, f = c.fwd, v = c.vcom;
   // spin rate, roughly: angular momentum over a scalar inertia
   const p = c.pos, vel = c.vel, com = c.com;
@@ -114,6 +115,41 @@ export function flightPlan(c: Car, g: number) {
     Lx += m * (ry * uz - rz * uy); Ly += m * (rz * ux - rx * uz); Lz += m * (rx * uy - ry * ux); I += m * (rx * rx + ry * ry + rz * rz) * (2 / 3);
   }
   const w = I > 0 ? [Lx / I, Ly / I, Lz / I] : [0, 0, 0]; c.omega = w;
+  // left (the car's +x) in the world, and how far it is tipped up: + means leaning right
+  const lx = up[1] * f[2] - up[2] * f[1], ly = up[2] * f[0] - up[0] * f[2], lz = up[0] * f[1] - up[1] * f[0];
+  if (bike) {
+    // stay upright like a rider would (the lean you see is drawn on). Once it's lying down (a crash), let it fall
+    if (up[1] < 0.45) return false;
+    const wf = w[0] * f[0] + w[1] * f[1] + w[2] * f[2];
+    const a = 40 * -ly - 9 * wf;
+    alpha[0] = f[0] * a; alpha[1] = f[1] * a; alpha[2] = f[2] * a;
+    return true;
+  }
+  if (fl!.plane) {
+    // wings: lift along the plane's up grows with airspeed²; the air turns the velocity towards the nose
+    const sp = v[0] * f[0] + v[1] * f[1] + v[2] * f[2], q = Math.min(1.12, Math.max(0, sp) ** 2 / fl!.stall! ** 2), qa = Math.min(1, q);
+    const thrust = c.engineDead ? 0 : inp.throttle * fl!.thrust + Math.max(0, Math.min(1, inp.boost || 0)) * fl!.boost;
+    const spd = Math.hypot(v[0], v[1], v[2]), drag = 0.0011 * spd;
+    for (let k = 0; k < 3; k++) acc[k] += f[k] * thrust + up[k] * g * q - (v[k] - f[k] * sp) * 1.6 * qa - v[k] * drag;
+    const edge = c.sim.map.half - 25;   // the same invisible fence as the flying car
+    for (const k of [0, 2]) if (Math.abs(c.com[k]) > edge) acc[k] -= Math.sign(c.com[k]) * (Math.abs(c.com[k]) - edge) * 0.8;
+    if (c.com[1] > 400) acc[1] -= (c.com[1] - 400) * 0.5;
+    c.jets[1] = c.engineDead ? 0 : Math.max(0.12, inp.throttle);
+    // controls: pitch with lift (E/Q, stick), steer banks it and turns it
+    // pitch and bank go to an angle and come back level when you let go, so it can't loop by accident;
+    // too slow and the nose drops by itself until it has speed again
+    const air = Math.min(1, q * 1.3), nose = Math.asin(Math.max(-1, Math.min(1, f[1])));
+    let wantNose = (inp.lift || 0) * 0.42;
+    if (q < 0.6 && c.w.every(x => !x.contact)) wantNose = Math.min(wantNose, -0.25);
+    const pitch = 2.2 * (wantNose - nose), wantRoll = Math.sin((inp.steer || 0) * 0.6);
+    const want = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const L = [lx, ly, lz][k];
+      want[k] = -L * pitch * Math.max(0.25, air) + (k === 1 ? -(inp.steer || 0) * fl!.yaw * air : 0) + f[k] * 3.5 * (wantRoll - ly) * air;
+    }
+    for (let k = 0; k < 3; k++) alpha[k] = 5 * (want[k] - w[k]) * Math.max(0.3, air);
+    return true;
+  }
   const boost = Math.max(0, Math.min(1, inp.boost || 0));
   // an invisible fence: flying cars get nudged back towards the middle near the edge of the map
   const edge = c.sim.map.half - 25;
@@ -331,6 +367,7 @@ export class Sim {
     const curve = c.rpm > spec.maxRpm ? 0 : 0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, c.rpm / spec.maxRpm));
     let thr = manual ? c.input.throttle : c.rev ? c.input.brake : c.input.throttle, brk = manual ? c.input.brake : c.rev ? c.input.throttle : c.input.brake;
     if (neutral) { c.rpm = spec.idleRpm + thr * (spec.maxRpm * 0.85 - spec.idleRpm); thr = 0; }
+    if (spec.flight?.plane) c.rpm = spec.idleRpm + c.input.throttle * (spec.maxRpm - spec.idleRpm);
     if (c.engineDead) thr = 0;
     const engT = peakT * curve * thr * (0.3 + 0.7 * c.health) * ratio * 0.9 / nDrive;
     const engBrake = !neutral && thr < 0.05 ? -Math.sign(avgW) * Math.min(Math.abs(avgW) * 2, peakT * 0.12 * Math.abs(ratio) / nDrive) : 0;

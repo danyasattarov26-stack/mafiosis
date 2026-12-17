@@ -209,12 +209,13 @@ export class VR {
       } else if (h.holding === 'shifter') this.moveKnob(local.x - ck.shifter.position.x, local.z - ck.shifter.position.z, spec, h);
       else if (h.holding === 'handbrake') pull = Math.max(pull, Math.max(0, Math.min(1, (local.y - ck.handbrake.position.y - 0.02) / 0.13)));
     }
-    this.updateArms(car, inv, ck.shifter.position.y - 0.12);
+    this.updateArms(car, inv, ck.seatY);
     if (this.menuOpen) { thr = 0; brk = 0; pull = 1; liftAxis = 0; boost = 0; }
-    if (wheelHands) this.wheelAngle = Math.max(-WHEEL_LOCK, Math.min(WHEEL_LOCK, wheelSum / wheelHands));
-    else if (stickSteer) this.wheelAngle += (stickSteer * WHEEL_LOCK - this.wheelAngle) * Math.min(1, dt * 8);
+    const LOCK = ck.lock || WHEEL_LOCK, AL = Math.abs(LOCK);   // a bike's bars turn a little, the other way round
+    if (wheelHands) this.wheelAngle = Math.max(-AL, Math.min(AL, wheelSum / wheelHands));
+    else if (stickSteer) this.wheelAngle += (stickSteer * LOCK - this.wheelAngle) * Math.min(1, dt * 8);
     else this.wheelAngle *= Math.exp(-dt * 2.5);    // self-centring
-    this.steer = this.wheelAngle / WHEEL_LOCK;
+    this.steer = this.wheelAngle / LOCK;
     this.throttle = thr; this.brake = brk; this.lift = liftAxis; this.boost = boost;
     this.hand = pull >= 0 ? pull : Math.max(0, this.hand - dt * 4);   // the lever springs back down when let go
     // ---- move the levers in the model ----

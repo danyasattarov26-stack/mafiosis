@@ -16,9 +16,10 @@ export interface Spec {
   power: number; maxRpm: number; idleRpm: number; gears: number[]; final: number; reverse: number;
   springHz: number; damping: number; steerMax: number; strength: number;
   colors: string[]; driver: { x: number; y: number; z: number };
-  style: 'coupe' | 'muscle' | 'bus' | 'truck' | 'super';
-  /** cars with thrusters: climb rate (m/s), forward thrust and rocket boost (m/s²), turn rate in the air (rad/s) */
-  flight?: { climb: number; thrust: number; boost: number; yaw: number };
+  style: 'coupe' | 'muscle' | 'bus' | 'truck' | 'super' | 'bike' | 'plane';
+  /** cars with thrusters: climb rate (m/s), forward thrust and rocket boost (m/s²), turn rate in the air (rad/s).
+      plane: flies on its wings instead: lift grows with airspeed, full at `stall` m/s; `thrust` is the propeller */
+  flight?: { climb: number; thrust: number; boost: number; yaw: number; plane?: boolean; stall?: number };
 }
 
 const S = (z: number, yb: number, yl: number, yt: number, wb: number, wl: number, wt: number, side = false, top: Glass = null): Station => ({ z, yb, yl, yt, wb, wl, wt, side, top });
@@ -131,6 +132,46 @@ export const SPECS: Spec[] = [
       S(1.95, 0.17, 0.50, 0.59, 0.94, 0.93, 0.80),
       S(2.30, 0.20, 0.38, 0.46, 0.86, 0.85, 0.72),
       S(2.44, 0.24, 0.30, 0.36, 0.78, 0.77, 0.64),
+    ],
+  },
+  {
+    // a motorbike: the physics runs it as a narrow car on two hidden pairs of tyres with a balance controller
+    // that keeps it upright; the renderer draws one wheel per axle and leans the bike into corners
+    id: 'viper', name: 'Viper 900', emoji: '🏍️', style: 'bike', blurb: 'Sport motorbike. Leans into corners, wheelies off the line, falls over when you crash.',
+    mass: 300, engineMass: 30, engineAt: 'front', track: 0.56, wheelR: 0.31, wheelW: 0.12, tyreGrip: 1.15,
+    power: 105, maxRpm: 11500, idleRpm: 1400, gears: [2.6, 1.9, 1.55, 1.32, 1.15, 1.03], final: 2.7, reverse: 3.0,
+    springHz: 2.0, damping: 0.5, steerMax: 0.42, strength: 0.9,
+    colors: ['#ff6b00', '#111216', '#1b98e0', '#7ddf64', '#e63946'], driver: { x: 0, y: 1.25, z: 0.0 },
+    axles: [{ z: -0.72, steer: false, drive: true, hand: true }, { z: 0.78, steer: true, drive: false, hand: false }],
+    stations: [
+      S(-1.05, 0.66, 0.80, 0.88, 0.05, 0.08, 0.06),
+      S(-0.70, 0.64, 0.78, 0.86, 0.10, 0.14, 0.12),
+      S(-0.30, 0.30, 0.68, 0.80, 0.13, 0.17, 0.15),
+      S(0.05, 0.28, 0.80, 0.98, 0.15, 0.20, 0.15),
+      S(0.40, 0.32, 0.84, 1.00, 0.13, 0.19, 0.12),
+      S(0.72, 0.66, 0.90, 1.08, 0.09, 0.15, 0.10),
+      S(0.98, 0.70, 0.88, 0.98, 0.05, 0.10, 0.06),
+    ],
+  },
+  {
+    // a small propeller plane: wings and tail are drawn on, the fuselage is the soft body that crumples
+    id: 'skylark', name: 'Skylark', emoji: '🛩️', style: 'plane', blurb: 'Little prop plane. Full throttle down the road, pull up past 95 km/h and fly.',
+    mass: 1100, engineMass: 160, engineAt: 'front', track: 1.8, wheelR: 0.3, wheelW: 0.16, tyreGrip: 1.0,
+    power: 150, maxRpm: 2700, idleRpm: 700, gears: [1], final: 1, reverse: 1,
+    springHz: 1.6, damping: 0.5, steerMax: 0.45, strength: 0.85,
+    colors: ['#f4f1e8', '#c1121f', '#1d3557', '#ffd60a', '#2a9d8f'], driver: { x: 0, y: 1.42, z: -0.25 },
+    axles: [{ z: -0.45, steer: false, drive: false, hand: true }, { z: 2.0, steer: true, drive: false, hand: false }],
+    flight: { climb: 0, thrust: 6.5, boost: 10, yaw: 0.55, plane: true, stall: 27 },
+    stations: [
+      S(-3.6, 1.12, 1.32, 1.42, 0.06, 0.08, 0.06),
+      S(-2.6, 0.92, 1.24, 1.38, 0.2, 0.26, 0.2),
+      S(-1.4, 0.64, 1.12, 1.32, 0.44, 0.52, 0.36, false, 'rear'),
+      S(-0.6, 0.58, 1.10, 1.62, 0.50, 0.56, 0.36, true),
+      S(0.0, 0.58, 1.10, 1.64, 0.50, 0.56, 0.37, true),
+      S(0.5, 0.60, 1.10, 1.60, 0.50, 0.56, 0.38, true, 'front'),
+      S(1.3, 0.66, 1.08, 1.22, 0.46, 0.52, 0.42),
+      S(2.2, 0.74, 1.00, 1.10, 0.36, 0.40, 0.30),
+      S(2.7, 0.82, 0.96, 1.02, 0.20, 0.22, 0.16),
     ],
   },
 ];
