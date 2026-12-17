@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '../game';
+import { DESK_H } from '../world/city';
 import type { Online } from '../net/online';
 import type { Voice } from '../net/voice';
 import { Terminal, KEYS, TermAction } from './terminal';
@@ -43,15 +44,15 @@ export class ComputerView {
 
   constructor(private game: Game, private online: Online, private voice: Voice) {
     const at = game.city.computer;
-    const top = at.y + 0.9;
+    const top = at.y + DESK_H;
     this.group.position.set(at.x, top, at.z);
     // desk and case
     const deskMat = new THREE.MeshStandardMaterial({ color: 0x6b6f78, roughness: 0.7, metalness: 0.2 });
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.03, 0.91, 1.03), deskMat);
-    desk.position.y = -0.455;
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.03, DESK_H + 0.01, 1.03), deskMat);
+    desk.position.y = -(DESK_H + 0.01) / 2;
     this.group.add(desk);
     const monitor = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.05, 0.14), new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.6 }));
-    monitor.position.set(0, 0.6, -0.44);
+    monitor.position.set(0, 0.62, -0.44);
     monitor.rotation.x = -0.12;
     this.group.add(monitor);
     // screen

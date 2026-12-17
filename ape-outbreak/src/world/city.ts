@@ -16,6 +16,9 @@ export const SPAWN_STOREYS = 5;
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
+/** the rooftop desks are gorilla height: a crouched ape's eyes are about 0.85 m up */
+export const DESK_H = 0.55;
+
 export function buildCity(seed = 1): CityLayout {
   const r = rng(seed);
   const boxes: Box[] = [];
@@ -118,7 +121,8 @@ export function buildCity(seed = 1): CityLayout {
 
   const roof = SPAWN_STOREYS * STOREY;
   const computer = V(-7, roof, -7), stall = V(7, roof, -7), billboard = V(0, roof, 9);
-  add(computer.x - 1, roof, computer.z - 0.5, computer.x + 1, roof + 0.9, computer.z + 0.5, 'prop');
+  add(computer.x - 1, roof, computer.z - 0.5, computer.x + 1, roof + DESK_H, computer.z + 0.5, 'prop');
+  add(stall.x - 1, roof, stall.z - 0.5, stall.x + 1, roof + DESK_H, stall.z + 0.5, 'prop');
 
   return { boxes, spawn: V(0, roof, 0), computer, stall, billboard, zombieGates, bounds: 100 };
 }
