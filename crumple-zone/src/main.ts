@@ -47,8 +47,24 @@ const fx = new FX(low()); scene.add(fx.group);
 const controls = new Controls();
 const audio = new Audio(); audio.setVolume(set.volume);
 const vr = new VR(renderer, scene, camera);
-vr.onStart = () => { audio.start(); if (mode !== 'drive') startDrive(); closeMenu(); vr.say('Grip the wheel · triggers = gas / brake'); };
+vr.onStart = () => { audio.start(); if (mode !== 'drive') startDrive(); closeMenu(); vr.say('Grip the wheel · triggers = gas/brake · Y = menu'); };
 vr.onEnd = () => { camSnap = true; };
+// the menu you get in VR (left Y): the page menu can't be seen through the headset
+vr.menuItems = () => {
+  const ids = Object.keys(SPEC), ci = ids.indexOf(set.car), mi = MAP_LIST.findIndex(m => m.id === set.map);
+  const car = (k: number) => { set.car = pickCar = ids[(ci + k + ids.length) % ids.length]; set.color = pickColor = SPEC[set.car].colors[0]; saveSettings(); respawnMe(); };
+  const mapGo = (k: number) => { pickMap = MAP_LIST[(mi + k + MAP_LIST.length) % MAP_LIST.length].id; pickCar = set.car; pickColor = set.color; vr.closeMenu(); startDrive(); };
+  return [
+    { label: '▶  Resume', act: () => vr.closeMenu() },
+    { label: `Gearbox: ${vr.auto ? 'Automatic' : 'Manual'}`, on: !vr.auto, act: () => { vr.auto = !vr.auto; if (!vr.auto) { vr.gear = 1; vr.knob = { x: 0.06, z: 0.055 }; } } },
+    { label: `${SPEC[set.car].emoji} ${SPEC[set.car].name}`, left: () => car(-1), right: () => car(1) },
+    { label: `${MAP_LIST[mi]?.emoji ?? ''} ${MAP_LIST[mi]?.name ?? ''}`, left: () => mapGo(-1), right: () => mapGo(1) },
+    { label: '🔧 Repair & recover', act: () => { recover(); vr.closeMenu(); } },
+    { label: '🏁 Back to start', act: () => { backToStart(); vr.closeMenu(); } },
+    { label: '🎯 Recentre my seat', act: () => { vr.recenter(); vr.closeMenu(); } },
+    { label: '🚪 Main menu (leave VR)', act: () => { vr.closeMenu(); vr.exit(); toTitle(); } },
+  ];
+};
 const fxScale = () => fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan((camera.fov * Math.PI) / 360)));
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fxScale(); });
 fxScale();
