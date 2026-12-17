@@ -200,9 +200,12 @@ export function dusk(scene: THREE.Scene) {
   sky.frustumCulled = false;
   sky.renderOrder = -1;
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight('#c9a4c6', '#2a2226', 1.6));
+  const hemi = new THREE.HemisphereLight('#c9a4c6', '#2a2226', 1.6);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ff9a62', 1.4);
   sun.position.set(-80, 40, -60);
   scene.add(sun);
+  // the horror areas swap these for darkness
+  scene.userData.dusk = { sky, hemi, sun };
   return sky;
 }

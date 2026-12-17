@@ -167,7 +167,7 @@ function level3(): LevelDef {
   const cage = b.cage(-152, 11, -148, 17, 34);
   return {
     n: 3, name: 'THE DEEP', ceilingY: 999,
-    area: area('l3', ox, -200, 200, -70, 70, 120, b.P(-186, 40.05, 0), ['#020a12', 4, 70], 15),
+    area: area('l3', ox, -200, 200, -70, 70, 120, b.P(-186, 40.05, 0), ['#03101c', 4, 95], 15),
     boxes: b.boxes, start: b.P(-186, 40.05, 0), cage, revive: b.P(-178, 40.05, 4), exit: b.P(186.5, 60.05, 0),
     objectives: [
       { kind: 'hold', at: b.P(-100, 52.05, -14) },
@@ -175,7 +175,7 @@ function level3(): LevelDef {
       { kind: 'hold', at: b.P(100, 54.05, -14) },
     ],
     monsters: [
-      { kind: 'leviathan', at: b.P(-150, 25, -45), path: [b.P(-150, 25, -45), b.P(0, 18, -50), b.P(150, 28, -40), b.P(190, 30, 30), b.P(50, 22, 50), b.P(-120, 30, 45), b.P(-195, 26, 0)] },
+      { kind: 'leviathan', at: b.P(-150, 25, -45), path: [b.P(-150, 25, -45), b.P(-175, 46, -34), b.P(-196, 30, -20), b.P(-170, 22, -50), b.P(0, 18, -50), b.P(150, 28, -40), b.P(190, 30, 30), b.P(50, 22, 50), b.P(-120, 30, 45), b.P(-195, 26, 0)] },
       { kind: 'gulper', at: b.P(-50, 44.05, 14), path: [b.P(-53, 44.05, 14), b.P(-47, 44.05, 14), b.P(-28, 50.05, 0), b.P(-47, 44.05, 14)] },
       { kind: 'gulper', at: b.P(50, 48.05, 14), path: [b.P(47, 48.05, 14), b.P(53, 48.05, 14), b.P(75, 51.05, 0), b.P(53, 48.05, 14)] },
     ],
@@ -204,7 +204,7 @@ function level4(): LevelDef {
   const cage = b.cage(-44, -12, -40, -6, 0);
   return {
     n: 4, name: 'THE PIT', ceilingY: 999,
-    area: area('l4', ox, -70, 70, -70, 70, 80, b.P(0, 0.05, -40), ['#08040a', 3, 60]),
+    area: area('l4', ox, -70, 70, -70, 70, 80, b.P(0, 0.05, -40), ['#260806', 3, 150]),
     boxes: b.boxes, start: b.P(0, 0.05, -40), cage, revive: b.P(40, 0.05, 6), exit: b.P(0, 0.55, 0),
     objectives: [
       { kind: 'fuse', at: b.P(-38, 0.05, 20), socket: b.P(-3, 1.6, -3.6) },

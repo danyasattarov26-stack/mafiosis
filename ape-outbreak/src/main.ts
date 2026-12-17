@@ -70,11 +70,38 @@ async function boot() {
       session.addEventListener('selectstart', () => sound.unlock());
     }
     game.start();
-    online.start();
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('horror')) await devHorror(game, Number(new URLSearchParams(location.search).get('horror')));
+    else online.start();
     voice.start().then(r => { if (r === 'listen-only') console.info('voice: listen only'); });
   };
   if (vrOk) button(btns, 'Enter VR', true, () => go('vr'));
   button(btns, vrOk ? 'Play on screen' : 'Play', !vrOk, () => go('flat'));
+}
+
+/** dev only: drop straight into a horror level to look around (?horror=0 is the lobby) */
+async function devHorror(game: Game, n: number) {
+  const { HorrorView } = await import('./horror/view');
+  const { MonsterView } = await import('./horror/monsterView');
+  const hv = new HorrorView(game), mv = new MonsterView();
+  game.scene.add(mv.group);
+  (window as any).__horror = { hv, mv };
+  if (n === 0) { game.goArea('hub', hv.hub.area.spawn); return; }
+  const l = hv.levels[n - 1];
+  mv.ceilingY = l.ceilingY;
+  game.goArea(l.area.id, l.start);
+  hv.setObjectives(n, l.objectives.map(o => ({ done: false, progress: 0, carrier: '', pos: o.at.clone() })), false, () => null);
+  const poses = l.monsters.map((m, id) => ({ id, kind: m.kind, pos: m.at.clone(), yaw: 0, state: 'patrol', next: 1 }));
+  const speed = { leviathan: 7, colossus: 3, stretcher: 2, still: 0, gulper: 1 };
+  const tick = (dt: number) => {
+    poses.forEach((p, i) => {
+      const path = l.monsters[i].path, to = path[p.next % path.length], d = to.clone().sub(p.pos);
+      const step = speed[p.kind] * dt;
+      if (d.length() <= step) p.next++; else { p.pos.addScaledVector(d.normalize(), step); p.yaw = Math.atan2(d.x, d.z); }
+    });
+    mv.sync(poses as any, game.t);
+  };
+  for (let k = 0; k < 140; k++) tick(0.05); // let the long ones uncoil before you look
+  game.onFrame(tick);
 }
 
 boot();
