@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { part, register, unregister, PartKind, Role, BatchedView } from './gorillaBatch';
 
 export interface Look { fur: string; hat: string; blaster: string }
 export const DEFAULT_LOOK: Look = { fur: 'charcoal', hat: 'none', blaster: 'standard' };
@@ -47,7 +48,7 @@ export function buildHat(id: string): THREE.Object3D | null {
 }
 
 /** a cylinder from a to b */
-function placeLimb(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
+function placeLimb(m: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
   const d = new THREE.Vector3().subVectors(b, a);
   const len = d.length();
   m.position.copy(a).addScaledVector(d, 0.5);
@@ -73,102 +74,98 @@ const _e = new THREE.Euler();
 export class GorillaView {
   group = new THREE.Group();
   head = new THREE.Group();
-  torso: THREE.Mesh;
-  hands: [THREE.Mesh, THREE.Mesh];
+  torso: THREE.Object3D;
+  hands: [THREE.Object3D, THREE.Object3D];
   blasters: [THREE.Group, THREE.Group];
-  heat: [THREE.Mesh, THREE.Mesh];
-  shadow: THREE.Mesh;
+  heat: [THREE.Object3D, THREE.Object3D];
+  shadow: THREE.Object3D;
   nameTag: THREE.Sprite | null = null;
   nameText = '';
   infected = false;
   /** set false for the local player's own body in VR (only the arms show) */
   showBody = true;
   look: Look;
-  private upper: THREE.Mesh[] = [];
-  private lower: THREE.Mesh[] = [];
-  private furMat: THREE.MeshLambertMaterial;
-  private skinMat = mat('#4a3f3b');
-  private eyeMat = new THREE.MeshBasicMaterial({ color: '#f3efe2' });
-  private pupilMat = new THREE.MeshBasicMaterial({ color: '#111' });
-  private torn: THREE.Mesh[] = [];
+  private upper: THREE.Object3D[] = [];
+  private lower: THREE.Object3D[] = [];
+  private torn: THREE.Object3D[] = [];
   private hat: THREE.Object3D | null = null;
-  private blasterBody = mat('#4b5059');
-  private blasterGlow = new THREE.MeshBasicMaterial({ color: '#5fe8ff' });
+  /** colours the shared batch reads for this gorilla's parts */
+  private batch: BatchedView;
+  private colors: Record<Role, THREE.Color> = {
+    fur: new THREE.Color(), skin: new THREE.Color('#4a3f3b'), eye: new THREE.Color('#f3efe2'), pupil: new THREE.Color('#111'), torn: new THREE.Color('#6a2f2f'),
+    body: new THREE.Color('#4b5059'), glow: new THREE.Color('#5fe8ff'), heat0: new THREE.Color('#ff7a2a'), heat1: new THREE.Color('#ff7a2a'), shadow: new THREE.Color('#000'),
+  };
 
   constructor(look: Look) {
     this.look = { ...look };
-    this.furMat = mat(FUR_COLORS[look.fur] || FUR_COLORS.charcoal);
-    const fur = this.furMat;
+    this.colors.fur.set(FUR_COLORS[look.fur] || FUR_COLORS.charcoal);
+    const at = (o: THREE.Object3D, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => { o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
+    const parts: THREE.Object3D[] = [];
+    const p = (kind: PartKind, parent: THREE.Object3D, role?: Role) => { const o = part(kind, role); parent.add(o); parts.push(o); return o; };
     // head: furry dome, flat face plate, brow, eyes, muzzle
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), fur); skull.scale.set(1, 1.05, 0.95); this.head.add(skull);
-    const crest = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 6), fur); crest.position.set(0, 0.14, 0.03); crest.scale.set(1, 0.8, 1.3); this.head.add(crest);
-    const face = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), this.skinMat); face.position.set(0, -0.02, -0.09); face.scale.set(1, 0.95, 0.6); this.head.add(face);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.08), this.skinMat); brow.position.set(0, 0.05, -0.17); this.head.add(brow);
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 6), this.skinMat); muzzle.position.set(0, -0.08, -0.18); muzzle.scale.set(1.25, 0.8, 0.8); this.head.add(muzzle);
+    at(p('skull', this.head), 0, 0, 0, 1, 1.05, 0.95);
+    at(p('crest', this.head), 0, 0.14, 0.03, 1, 0.8, 1.3);
+    at(p('face', this.head), 0, -0.02, -0.09, 1, 0.95, 0.6);
+    at(p('brow', this.head), 0, 0.05, -0.17);
+    at(p('muzzle', this.head), 0, -0.08, -0.18, 1.25, 0.8, 0.8);
     for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), this.eyeMat); eye.position.set(s * 0.065, 0.01, -0.205); this.head.add(eye);
-      const pup = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), this.pupilMat); pup.position.set(s * 0.065, 0.01, -0.235); this.head.add(pup);
-      const nost = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 4), this.pupilMat); nost.position.set(s * 0.025, -0.06, -0.255); this.head.add(nost);
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), this.skinMat); ear.position.set(s * 0.2, 0, 0); ear.scale.set(0.5, 1, 1); this.head.add(ear);
+      at(p('eye', this.head), s * 0.065, 0.01, -0.205);
+      at(p('pupil', this.head), s * 0.065, 0.01, -0.235);
+      at(p('pupil', this.head), s * 0.025, -0.06, -0.255, 0.83, 0.83, 0.83);
+      at(p('ear', this.head), s * 0.2, 0, 0, 0.5, 1, 1);
     }
     this.group.add(this.head);
     // torso: big chest, hanging below the head
-    this.torso = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), fur);
-    this.torso.scale.set(1.15, 1.1, 0.85);
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), this.skinMat); chest.position.set(0, 0.02, -0.18); chest.scale.set(1.2, 1.1, 0.5); this.torso.add(chest);
+    this.torso = new THREE.Object3D();
+    at(p('torso', this.torso), 0, 0, 0, 1.15, 1.1, 0.85);
+    at(p('chest', this.torso), 0, 0.02, -0.18 * 0.85, 1.2 * 1.15, 1.1 * 1.1, 0.5 * 0.85);
     for (const [x, y] of [[0.18, 0.1], [-0.15, -0.12]]) {
-      const t = new THREE.Mesh(new THREE.CircleGeometry(0.06, 6), mat('#6a2f2f')); t.position.set(x, y, -0.29); t.rotation.y = Math.PI; t.visible = false; this.torso.add(t); this.torn.push(t);
+      const t = at(p('torn', this.torso), x * 1.15, y * 1.1, -0.29 * 0.85); t.rotation.y = Math.PI; t.visible = false; this.torn.push(t);
     }
     this.group.add(this.torso);
     // arms
-    const limb = new THREE.CylinderGeometry(1, 1, 1, 8);
     for (let i = 0; i < 2; i++) {
-      const u = new THREE.Mesh(limb, fur); u.scale.set(0.085, 1, 0.085); this.upper.push(u); this.group.add(u);
-      const l = new THREE.Mesh(limb, fur); this.lower.push(l); this.group.add(l);
+      this.upper.push(p('limb', this.group));
+      this.lower.push(p('limb', this.group));
     }
-    const hand = () => { const h = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), this.skinMat); h.scale.set(1, 0.75, 1.15); return h; };
+    const hand = () => at(p('hand', this.group), 0, 0, 0, 1, 0.75, 1.15);
     this.hands = [hand(), hand()];
-    this.group.add(this.hands[0], this.hands[1]);
-    const blaster = () => {
+    const blaster = (i: number) => {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.2), this.blasterBody); g.add(body);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 8), this.blasterBody); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.01, -0.14); g.add(barrel);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), this.blasterGlow); tip.position.set(0, 0.01, -0.2); g.add(tip);
-      return g;
+      p('bbody', g);
+      const barrel = at(p('barrel', g), 0, 0.01, -0.14); barrel.rotation.x = Math.PI / 2;
+      at(p('tip', g), 0, 0.01, -0.2);
+      const bar = at(p('heat', g, i ? 'heat1' : 'heat0'), 0, 0.045, 0);
+      this.group.add(g);
+      return [g, bar] as const;
     };
-    this.blasters = [blaster(), blaster()];
-    this.heat = [null as any, null as any];
-    for (let i = 0; i < 2; i++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.16), new THREE.MeshBasicMaterial({ color: '#ff7a2a' }));
-      bar.position.set(0, 0.045, 0);
-      this.blasters[i].add(bar);
-      this.heat[i] = bar;
-      this.group.add(this.blasters[i]);
-    }
-    this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }));
+    const b0 = blaster(0), b1 = blaster(1);
+    this.blasters = [b0[0], b1[0]];
+    this.heat = [b0[1], b1[1]];
+    this.shadow = p('shadow', this.group);
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.renderOrder = 1;
-    this.group.add(this.shadow);
+    this.batch = { parts, colors: this.colors };
+    register(this.batch);
     this.setLook(look);
   }
 
   setLook(look: Look) {
     this.look = { ...look };
-    if (!this.infected) this.furMat.color.set(FUR_COLORS[look.fur] || FUR_COLORS.charcoal);
+    if (!this.infected) this.colors.fur.set(FUR_COLORS[look.fur] || FUR_COLORS.charcoal);
     if (this.hat) { this.head.remove(this.hat); this.hat = null; }
     this.hat = buildHat(look.hat);
     if (this.hat) { this.hat.position.y = 0.19; this.head.add(this.hat); }
     const b = BLASTER_COLORS[look.blaster] || BLASTER_COLORS.standard;
-    this.blasterBody.color.set(b.body);
-    this.blasterGlow.color.set(b.glow);
+    this.colors.body.set(b.body);
+    this.colors.glow.set(b.glow);
   }
 
   setInfected(on: boolean) {
     this.infected = on;
-    this.furMat.color.set(on ? INFECTED_FUR : FUR_COLORS[this.look.fur] || FUR_COLORS.charcoal);
-    this.skinMat.color.set(on ? '#5d7048' : '#4a3f3b');
-    this.eyeMat.color.set(on ? '#d4ff4a' : '#f3efe2');
-    this.pupilMat.color.set(on ? '#ff3b1f' : '#111');
+    this.colors.fur.set(on ? INFECTED_FUR : FUR_COLORS[this.look.fur] || FUR_COLORS.charcoal);
+    this.colors.skin.set(on ? '#5d7048' : '#4a3f3b');
+    this.colors.eye.set(on ? '#d4ff4a' : '#f3efe2');
+    this.colors.pupil.set(on ? '#ff3b1f' : '#111');
     for (const t of this.torn) t.visible = on;
     for (const b of this.blasters) b.visible = !on;
   }
@@ -176,7 +173,7 @@ export class GorillaView {
   /** set heat bars, 0..1 */
   setHeat(i: number, h: number) {
     this.heat[i].scale.z = Math.max(0.02, h);
-    (this.heat[i].material as THREE.MeshBasicMaterial).color.set(h >= 0.99 ? '#ff2020' : '#ff7a2a');
+    this.colors[i ? 'heat1' : 'heat0'].set(h >= 0.99 ? '#ff2020' : '#ff7a2a');
   }
 
   showName(name: string, muted = false) {
@@ -236,6 +233,7 @@ export class GorillaView {
   }
 
   dispose() {
+    unregister(this.batch);
     this.group.traverse((o: any) => { if (o.geometry) o.geometry.dispose(); });
     this.group.removeFromParent();
   }

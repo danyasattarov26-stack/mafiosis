@@ -8,6 +8,7 @@ import { VRRig } from './player/vr';
 import { FlatMover, FLAT } from './player/flat';
 import { FlatControls } from './player/flatControls';
 import { Vignette } from './render/vignette';
+import { gorillaRoot } from './render/gorillaBatch';
 
 const SNAP = Math.PI / 6;
 
@@ -48,13 +49,16 @@ export class Game {
     if (!name) { name = 'APE' + Math.floor(100 + Math.random() * 900); try { localStorage.setItem('ape:name', name); } catch {} }
     this.me.name = name;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: mode === 'flat', powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, mode === 'flat' ? 1.5 : 1));
+    // ?res=0.5 renders at half resolution (slow devices, and the multi-page checks)
+    const res = Number(new URLSearchParams(location.search).get('res')) || 0;
+    this.renderer.setPixelRatio(res > 0 ? Math.min(2, res) : Math.min(devicePixelRatio, mode === 'flat' ? 1.5 : 1));
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(mode === 'vr' ? 70 : 75, innerWidth / innerHeight, 0.05, 400);
     this.rig.add(this.camera);
     this.scene.add(this.rig);
     dusk(this.scene);
+    this.scene.add(gorillaRoot());
     this.city = buildCity(1);
     this.world = new BoxWorld(this.city.boxes, 0, this.city.bounds);
     this.cityView = new CityView(this.city);

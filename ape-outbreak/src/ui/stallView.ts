@@ -160,7 +160,7 @@ export class StallView {
   private update(dt: number) {
     for (const [k, v] of this.cool) this.cool.set(k, v - dt);
     // the mirror only renders when you're near it
-    this.mirror.visible = this.game.head.distanceTo(this.group.position) < 9;
+    this.mirror.visible = this.game.head.distanceTo(this.group.position) < 6;
     if (this.game.vr) for (let h = 0; h < 2; h++) {
       this.tip.copy(this.game.aimDir[h]).multiplyScalar(0.06).add(this.game.hands[h]);
       this.group.worldToLocal(this.tip);
