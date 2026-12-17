@@ -2,6 +2,7 @@ import { Game } from './game';
 import { Match } from './match';
 import { Online } from './net/online';
 import { setupVoice } from './net/voiceUi';
+import { setupComputer } from './ui/computerView';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -54,6 +55,7 @@ async function boot() {
     const online = new Online(game, match);
     const voice = setupVoice(game, online);
     (window as any).__voice = voice;
+    setupComputer(game, online, voice);
     if (mode === 'vr') {
       const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await game.renderer.xr.setSession(session);
