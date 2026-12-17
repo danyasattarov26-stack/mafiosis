@@ -61,7 +61,7 @@ async function boot() {
     const voice = setupVoice(game, online);
     (window as any).__voice = voice;
     const computer = setupComputer(game, online, voice);
-    setupMeta(game, match, computer);
+    const meta = setupMeta(game, match, computer);
     setupSound(game, match, voice.listener!);
     sound.unlock();
     addEventListener('pointerdown', () => sound.unlock());
@@ -74,6 +74,7 @@ async function boot() {
     game.start();
     const horror = setupHorror(game, match, online, voice);
     setupHorrorFx(horror);
+    horror.addCleared(meta.wallet.horror);
     const dev = new URLSearchParams(location.search).get('horror');
     if (import.meta.env.DEV && dev !== null) horror.devStart(Number(dev));
     else online.start();

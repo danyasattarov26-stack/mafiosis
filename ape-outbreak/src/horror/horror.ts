@@ -104,6 +104,12 @@ export class HorrorMatch {
     this.online.joinHorror(code).catch(() => { this.cv.term.note = 'COULD NOT CONNECT'; });
   }
 
+  /** levels cleared on another device or the account count here too */
+  addCleared(ns: number[]) {
+    this.cleared = [...new Set([...this.cleared, ...ns.filter(n => [1, 2, 3, 4].includes(n))])].sort();
+    this.cv.term.cleared = this.cleared;
+  }
+
   /** dev and tests: straight into the lobby, or a level, with nothing locked */
   devStart(n: number) {
     this.enterHub();

@@ -4,7 +4,7 @@ import type { Match } from '../match';
 import type { ComputerView } from '../ui/computerView';
 import { StallView } from '../ui/stallView';
 import { DB10 } from './db10';
-import { Wallet, newWallet, parseWallet, award, merge, AWARD } from './wallet';
+import { Wallet, newWallet, parseWallet, award, merge, AWARD, clearLevel, HORROR_COINS } from './wallet';
 
 const KEY = 'ape:wallet';
 
@@ -70,6 +70,14 @@ export function setupMeta(game: Game, match: Match, computer: ComputerView) {
     const r = await db.login(a.name, a.password);
     computer.term.note = r.ok ? 'SIGNED IN AS ' + r.name.toUpperCase() : 'SIGN IN FAILED';
     if (r.ok) await syncAccount();
+  });
+
+  // Lights Out: coins and the level's hat for everyone present, and the clear time on DB10
+  game.on('horrorCleared', (e: { n: number; time: number }) => {
+    clearLevel(wallet, e.n, !!db.signedIn);
+    persist(); stall?.refresh(); showCoins();
+    game.emit('coins', HORROR_COINS[e.n]);
+    db.postHorror(e.n, e.time);
   });
 
   // coins: bursts, surviving a wave, infecting a survivor

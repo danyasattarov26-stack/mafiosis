@@ -74,6 +74,12 @@ export class DB10 {
     }
   }
 
+  /** a Lights Out clear time, on that level's board (lower is better) */
+  postHorror(n: number, seconds: number) {
+    if (!get(TOKEN) || !(seconds > 0) || ![1, 2, 3, 4].includes(n)) return;
+    this.call('POST', { op: 'score', game: GAME, board: 'horror' + n, score: Math.round(seconds) }).catch(() => { /* not on the board yet */ });
+  }
+
   postBest(wave: number) {
     if (!get(TOKEN) || wave < 1) return;
     this.call('POST', { op: 'score', game: GAME, board: 'best', score: wave }).catch(() => { /* next round */ });

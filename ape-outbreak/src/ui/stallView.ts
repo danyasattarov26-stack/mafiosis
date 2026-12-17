@@ -14,8 +14,8 @@ function layout(): Tile[] {
   const hats = COSMETICS.filter(c => c.kind === 'hat'), furs = COSMETICS.filter(c => c.kind === 'fur'), bl = COSMETICS.filter(c => c.kind === 'blaster');
   const row = (items: { id: string; color: number }[], z: number) =>
     items.forEach((it, i) => tiles.push({ id: it.id, x: (i - (items.length - 1) / 2) * 0.22, z, w: 0.19, d: 0.15, color: it.color }));
-  row(hats.slice(0, 6).map(h => ({ id: h.id, color: 0x8a5a2b })), 0.38);
-  row(hats.slice(6).map(h => ({ id: h.id, color: 0x8a5a2b })), 0.2);
+  row(hats.slice(0, 8).map(h => ({ id: h.id, color: h.level ? 0x6a1a1a : 0x8a5a2b })), 0.38);
+  row(hats.slice(8).map(h => ({ id: h.id, color: h.level ? 0x6a1a1a : 0x8a5a2b })), 0.2);
   row(furs.map(f => ({ id: f.id, color: new THREE.Color(FUR_COLORS[f.id.slice(4)]).getHex() })), 0.02);
   row(bl.map(b => ({ id: b.id, color: new THREE.Color(BLASTER_COLORS[b.id.slice(8)].glow).getHex() })), -0.16);
   tiles.push({ id: 'BUY', x: 0.55, z: -0.36, w: 0.5, d: 0.15, color: 0x2f8a3a });
@@ -64,7 +64,8 @@ export class StallView {
       g.font = 'bold 34px system-ui, sans-serif';
       g.fillStyle = '#000a'; g.fillText(label, (t.x + 1) / 2 * 2048 + 2, (t.z + 0.5) * 1024 - 12 + 2);
       g.fillStyle = '#fff'; g.fillText(label, (t.x + 1) / 2 * 2048, (t.z + 0.5) * 1024 - 12);
-      if (c && c.price) { g.font = 'bold 30px system-ui'; g.fillStyle = '#ffd84a'; g.fillText('🪙' + c.price, (t.x + 1) / 2 * 2048, (t.z + 0.5) * 1024 + 26); }
+      if (c && c.level) { g.font = 'bold 26px system-ui'; g.fillStyle = '#ff8a6a'; g.fillText('LEVEL ' + c.level, (t.x + 1) / 2 * 2048, (t.z + 0.5) * 1024 + 26); }
+      else if (c && c.price) { g.font = 'bold 30px system-ui'; g.fillStyle = '#ffd84a'; g.fillText('🪙' + c.price, (t.x + 1) / 2 * 2048, (t.z + 0.5) * 1024 + 26); }
     }
     const labels = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lc), transparent: true, depthWrite: false }));
     labels.rotation.x = -Math.PI / 2;
@@ -152,8 +153,8 @@ export class StallView {
     g.fillText(it ? it.name : 'No hat', 256, 70);
     const owned = w.owned.includes(this.selected) || FREE.includes(this.selected);
     g.font = 'bold 40px system-ui';
-    g.fillStyle = owned ? '#7dff6a' : w.coins >= (it?.price || 0) ? '#ffd84a' : '#ff7a6a';
-    g.fillText(owned ? 'OWNED — touch BUY to wear' : '🪙 ' + it!.price + '  (you have ' + w.coins + ')', 256, 140);
+    g.fillStyle = owned ? '#7dff6a' : it?.level ? '#ff8a6a' : w.coins >= (it?.price || 0) ? '#ffd84a' : '#ff7a6a';
+    g.fillText(owned ? 'OWNED — touch BUY to wear' : it?.level ? 'CLEAR LEVEL ' + it.level + ' OF LIGHTS OUT' : '🪙 ' + it!.price + '  (you have ' + w.coins + ')', 256, 140);
     this.sign.tex.needsUpdate = true;
   }
 

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { newWallet, award, buy, equip, merge, AWARD } from './wallet';
-import { COSMETICS } from './cosmetics';
+import { newWallet, award, buy, equip, merge, AWARD, clearLevel, HORROR_COINS, parseWallet } from './wallet';
+import { COSMETICS, cosmetic } from './cosmetics';
 
 describe('cosmetics', () => {
   it('has 12 hats, 8 furs and 4 blasters at the listed prices', () => {
-    const hats = COSMETICS.filter(c => c.kind === 'hat'), furs = COSMETICS.filter(c => c.kind === 'fur'), bl = COSMETICS.filter(c => c.kind === 'blaster');
+    const hats = COSMETICS.filter(c => c.kind === 'hat' && !c.level), furs = COSMETICS.filter(c => c.kind === 'fur'), bl = COSMETICS.filter(c => c.kind === 'blaster');
     expect(hats.length).toBe(12);
     expect(furs.length).toBe(8);
     expect(bl.length).toBe(4);
@@ -49,5 +49,45 @@ describe('wallet', () => {
     expect(m.owned.sort()).toEqual(['hat:cap', 'hat:crown']);
     expect(m.look.hat).toBe('crown');
     expect(merge(d, null)).toEqual(d);
+  });
+});
+
+describe('Lights Out rewards', () => {
+  it('wallets start with no cleared levels; merging takes the union', () => {
+    const w = newWallet();
+    expect(w.horror).toEqual([]);
+    const a = newWallet(); a.horror = [1, 3];
+    const d = newWallet(); d.horror = [2, 3];
+    expect(merge(d, a).horror).toEqual([1, 2, 3]);
+    expect(parseWallet(JSON.stringify({ coins: 5, owned: [] }))!.horror).toEqual([]);
+    expect(parseWallet(JSON.stringify({ coins: 5, owned: [], horror: [2, 'x', 9] }))!.horror).toEqual([2]);
+  });
+
+  it('clearing a level pays its coins every clear, and grants its hat once', () => {
+    const w = newWallet();
+    clearLevel(w, 1, false);
+    expect(w.coins).toBe(HORROR_COINS[1]);
+    expect(w.guestCoins).toBe(60);
+    expect(w.owned).toContain('hat:miner');
+    expect(w.horror).toEqual([1]);
+    clearLevel(w, 1, false);
+    expect(w.coins).toBe(120);
+    expect(w.owned.filter(x => x === 'hat:miner').length).toBe(1);
+    clearLevel(w, 4, true);
+    expect(w.coins).toBe(270);
+    expect(w.guestCoins).toBe(120);
+    expect(w.owned).toContain('hat:skullcrown');
+    expect(w.horror).toEqual([1, 4]);
+    expect(equip(w, 'hat:skullcrown')).toBe(true);
+    expect([HORROR_COINS[1], HORROR_COINS[2], HORROR_COINS[3], HORROR_COINS[4]]).toEqual([60, 80, 100, 150]);
+  });
+
+  it('the level hats cannot be bought', () => {
+    const w = newWallet(); w.coins = 100000;
+    for (const h of ['hat:miner', 'hat:surgeon', 'hat:diver', 'hat:skullcrown']) {
+      expect(cosmetic(h)!.level).toBeGreaterThan(0);
+      expect(buy(w, h)).toBe(false);
+    }
+    expect(w.coins).toBe(100000);
   });
 });

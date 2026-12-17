@@ -71,10 +71,15 @@ const until = (page, fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { tim
   await until(a, () => !__horror.hs.caught.has(__match.myId), null, 8000).catch(() => {});
   check(await a.evaluate(() => !__horror.hs.caught.has(__match.myId) && !__horror.myCaught), 'B revives A');
 
+  const coins0 = await a.evaluate(() => __meta.wallet.coins);
   // A walks out of the open exit: cleared, then both back in the lobby
   await a.evaluate(() => { const x = __horror.level.exit.clone(); x.x += 1.2; __game.respawn(x); });
   await until(a, () => __horror.hs.phase === 'cleared', null, 8000).catch(() => {});
   check(await a.evaluate(() => __horror.cleared.includes(1)), 'LEVEL 1 CLEARED (and remembered)');
+  const got = await a.evaluate(c0 => ({ hat: __meta.wallet.owned.includes('hat:miner'), coins: __meta.wallet.coins - c0, horror: __meta.wallet.horror }), coins0);
+  check(got.hat && got.coins === 60 && got.horror.includes(1), 'reward: miner hat and 60 coins ' + JSON.stringify(got));
+  await until(b, () => __meta.wallet.owned.includes('hat:miner'), null, 5000).catch(() => {});
+  check(await b.evaluate(() => __meta.wallet.owned.includes('hat:miner')), 'B earns the hat too');
   await until(a, () => __game.area === 'hub', null, 12000).catch(() => {});
   await until(b, () => __game.area === 'hub', null, 12000).catch(() => {});
   check(await a.evaluate(() => __game.area === 'hub') && await b.evaluate(() => __game.area === 'hub'), 'both back in the lobby');

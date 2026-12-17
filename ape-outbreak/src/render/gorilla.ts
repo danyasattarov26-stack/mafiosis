@@ -12,7 +12,7 @@ export const BLASTER_COLORS: Record<string, { body: string; glow: string }> = {
   standard: { body: '#4b5059', glow: '#5fe8ff' }, neon: { body: '#2b1c40', glow: '#ff4fd8' },
   gold: { body: '#b8902c', glow: '#fff1a6' }, plasma: { body: '#1c3a2b', glow: '#7dff6a' },
 };
-export const HATS = ['none', 'cap', 'beanie', 'tophat', 'crown', 'cowboy', 'hardhat', 'party', 'headphones', 'halo', 'viking', 'chef', 'propeller'];
+export const HATS = ['none', 'cap', 'beanie', 'tophat', 'crown', 'cowboy', 'hardhat', 'party', 'headphones', 'halo', 'viking', 'chef', 'propeller', 'miner', 'surgeon', 'diver', 'skullcrown'];
 
 const INFECTED_FUR = '#4f6b3a';
 export const ARM = { upper: 0.55, lower: 0.6 };
@@ -42,6 +42,31 @@ export function buildHat(id: string): THREE.Object3D | null {
     case 'viking': add(new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#8a8f96', -0.04); for (const s of [-1, 1]) { const h = add(new THREE.ConeGeometry(0.04, 0.2, 8), '#efe6cf', 0.05); h.position.x = s * 0.2; h.rotation.z = -s * 0.8; } break;
     case 'chef': add(new THREE.CylinderGeometry(0.15, 0.15, 0.16, 14), '#f4f4f4', 0.06); add(new THREE.SphereGeometry(0.19, 12, 8), '#f4f4f4', 0.2); break;
     case 'propeller': add(new THREE.SphereGeometry(0.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#2a62c9', -0.04); { const p = add(new THREE.BoxGeometry(0.34, 0.01, 0.05), '#e03a3a', 0.2); p.name = 'prop'; } add(new THREE.CylinderGeometry(0.01, 0.01, 0.06, 4), '#ccc', 0.17); break;
+    // Lights Out level hats
+    case 'miner': {
+      add(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#3d3a34', -0.03);
+      add(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 16), '#3d3a34', -0.03);
+      const lamp = add(new THREE.CylinderGeometry(0.045, 0.05, 0.06, 12), '#fff3c0', 0.06, { emissive: '#ffe080' }); lamp.rotation.x = Math.PI / 2; lamp.position.z = 0.19;
+      break;
+    }
+    case 'surgeon': {
+      add(new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), '#4fa88f', -0.05);
+      const mask = add(new THREE.BoxGeometry(0.2, 0.09, 0.02), '#9fd6c8', -0.22); mask.position.z = 0.19;
+      break;
+    }
+    case 'diver': {
+      add(new THREE.SphereGeometry(0.27, 16, 12), '#b0823a', -0.12, { emissive: '#1a1000' });
+      const port = add(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 16), '#20343c', -0.14, { emissive: '#0a2028' }); port.rotation.x = Math.PI / 2; port.position.z = 0.25;
+      const rim = add(new THREE.TorusGeometry(0.115, 0.018, 6, 16), '#d8b060', -0.14); rim.position.z = 0.265;
+      add(new THREE.CylinderGeometry(0.2, 0.24, 0.08, 16), '#8a6228', -0.36);
+      break;
+    }
+    case 'skullcrown': {
+      add(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 10, 1, true), '#3a2e2a', 0.04, { side: THREE.DoubleSide });
+      for (let i = 0; i < 6; i++) { const s = add(new THREE.SphereGeometry(0.035, 8, 6), '#e8e0cc', 0.11); s.position.x = Math.cos(i * 1.047) * 0.16; s.position.z = Math.sin(i * 1.047) * 0.16; }
+      for (let i = 0; i < 6; i++) { const e = add(new THREE.SphereGeometry(0.008, 4, 3), '#ff2a10', 0.115, { emissive: '#ff2a10' }); e.position.x = Math.cos(i * 1.047) * 0.19; e.position.z = Math.sin(i * 1.047) * 0.19; }
+      break;
+    }
     default: return null;
   }
   return g;
