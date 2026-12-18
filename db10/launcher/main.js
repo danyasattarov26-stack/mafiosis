@@ -9,7 +9,7 @@
   - The launcher updates itself with electron-updater from the GitHub releases.
   - Its screens (ui/) also update live from the store (launcher/ui/ui.json), with no reinstall: see checkUi().
 */
-const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen, Tray, nativeImage, Notification } = require('electron');
 // show the PC's real local address to WebRTC, so phones on the same Wi-Fi can reach it (iPhones can't resolve the hidden .local names)
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 // remote play: let the graphics card encode the stream (Chromium leaves basic H.264 to the processor by default,
@@ -538,7 +538,16 @@ function createMain() {
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') },
   });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
-  mainWin.once('ready-to-show', () => mainWin.show());
+  mainWin.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) mainWin.show(); });
+  // closing the window keeps DB10 running in the tray, so your PC can still be played from your phone or a friend's
+  mainWin.on('close', ev => {
+    if (quitting || lib.tray === false) return;
+    ev.preventDefault(); mainWin.hide();
+    if (!lib.trayTold) {
+      lib.trayTold = true; saveLib();
+      try { new Notification({ title: 'DB10 is still running', body: 'Remote play keeps working while the window is closed. Right-click the DB10 icon by the clock to quit.', icon: path.join(__dirname, 'ui', 'icon.png') }).show(); } catch { /* no notifications */ }
+    }
+  });
   mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   mainWin.loadURL('db10://launcher/index.html'); watchUi();
 }
@@ -666,13 +675,43 @@ ipcMain.handle('account', async (_e, op, body) => { try { return await account(o
 ipcMain.handle('hasToken', () => !!readToken());
 ipcMain.handle('version', () => app.getVersion());
 ipcMain.handle('restartToUpdate', () => {
-  if (coreReady && autoUpdater) return autoUpdater.quitAndInstall();
+  if (coreReady && autoUpdater) { quitting = true; return autoUpdater.quitAndInstall(); }
   if (uiNew) { pickUi(); uiNew = null; if (mainWin && !mainWin.isDestroyed()) { mainWin.loadURL('db10://launcher/index.html'); watchUi(); } }
 });
 
+/* ----- the tray icon: DB10 keeps running in the background for remote play ----- */
+let tray = null, quitting = false;
+function showMain() { if (!mainWin || mainWin.isDestroyed()) return createMain(); if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); }
+function quitAll() { quitting = true; app.quit(); }
+function autostart(on) {
+  if (process.platform === 'linux' || !app.isPackaged) return;
+  try { app.setLoginItemSettings({ openAtLogin: !!on, openAsHidden: true, args: ['--hidden'] }); } catch { /* not allowed */ }
+}
+function trayMenu() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open DB10', click: showMain },
+    { type: 'separator' },
+    { label: 'Keep running when I close the window', type: 'checkbox', checked: lib.tray !== false, click: m => { lib.tray = m.checked; saveLib(); } },
+    { label: 'Start DB10 when my PC starts', type: 'checkbox', checked: lib.autostart !== false, click: m => { lib.autostart = m.checked; saveLib(); autostart(m.checked); } },
+    { type: 'separator' },
+    { label: 'Quit DB10 (remote play stops)', click: quitAll },
+  ]));
+}
+function makeTray() {
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.png')).resize({ width: process.platform === 'darwin' ? 18 : 16, height: process.platform === 'darwin' ? 18 : 16 });
+    tray = new Tray(img); tray.setToolTip('DB10: remote play is ready'); tray.on('click', showMain); tray.on('double-click', showMain); trayMenu();
+  } catch { tray = null; }
+  if (lib.autostart !== false) autostart(true);
+}
+ipcMain.handle('quitApp', () => quitAll());
+app.on('before-quit', () => { quitting = true; });
+app.on('activate', showMain);
+
 app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
 app.whenReady().then(async () => {
-  loadLib(); if (!lib.device) { lib.device = require('crypto').randomUUID(); saveLib(); } pickUi(); await loadCatalog(); serve(); createMain();
+  loadLib(); if (!lib.device) { lib.device = require('crypto').randomUUID(); saveLib(); } pickUi(); await loadCatalog(); serve(); createMain(); makeTray();
   setTimeout(checkUi, 8000); setInterval(checkUi, 30 * 60e3);
   if (autoUpdater && app.isPackaged && process.platform !== 'darwin') {
     autoUpdater.autoDownload = true;
@@ -682,4 +721,4 @@ app.whenReady().then(async () => {
     setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3);
   }
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (quitting || lib.tray === false) app.quit(); });

@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('db10', {
   shareTakeBack: () => ipcRenderer.invoke('shareTakeBack'),
   keepAwake: on => ipcRenderer.invoke('keepAwake', on),
   pcInfo: () => ipcRenderer.invoke('pcInfo'),
+  quitApp: () => ipcRenderer.invoke('quitApp'),
   wakeLan: list => ipcRenderer.invoke('wakeLan', list),
   sleepPc: () => ipcRenderer.invoke('sleepPc'),
   getPerm: () => ipcRenderer.invoke('getPerm'),
