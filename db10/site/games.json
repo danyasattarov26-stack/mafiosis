@@ -31,6 +31,42 @@
   },
   "games": [
     {
+      "id": "rasti-dino",
+      "name": "Расти, Дино!",
+      "url": "https://rasti-dino.vercel.app/",
+      "tagline": "Grow from a tiny ant into a giant dinosaur.",
+      "genre": "Kids · Adventure",
+      "color": "#7BC950",
+      "bg": "#14301a",
+      "description": "A gentle dinosaur game for little kids, in Russian. Start as an ant, become a beetle, then pick a vine (flyers, plant-eaters or everything-eaters) and eat your way up to a giant. Every dinosaur is its real size, and you can catch smaller animals. Three levels: on easy nothing hurts, on normal and hard the meat-eaters hunt you. Made for iPad and touch screens.",
+      "features": [
+        "47 animals to grow into, at their real sizes",
+        "Easy, normal and hard levels",
+        "Catch smaller animals; swim, fly and roar",
+        "No reading needed: pictures and a Russian voice",
+        "A picture tree and a dino book to collect",
+        "Progress saves on its own",
+        "Great on iPad"
+      ],
+      "news": [
+        {
+          "date": "2026-12-10",
+          "text": "Version 2: real-size dinosaurs, 47 animals to grow into, eat other animals, three levels, swimming, and a new island with palms, ferns and a lake."
+        },
+        {
+          "date": "2026-12-09",
+          "text": "Расти, Дино! is here: grow from an ant into King T-rex, Sky King or Argentinosaurus."
+        }
+      ],
+      "version": "2.0.0",
+      "zip": "https://db10-games.vercel.app/downloads/rasti-dino-2.0.0.zip",
+      "size": 4138129,
+      "icon": "img/rasti-dino-icon.png",
+      "image": "img/rasti-dino.jpg",
+      "price": "Free",
+      "cover": "img/rasti-dino-cover.jpg"
+    },
+    {
       "id": "longshot",
       "name": "Longshot",
       "url": "",
@@ -805,6 +841,76 @@
       "paid": false,
       "cover": "img/moped-garage-cover.jpg",
       "pts": 4000
+    },
+    {
+      "id": "ape-outbreak",
+      "name": "Ape Outbreak",
+      "url": "https://ape-outbreak.vercel.app/",
+      "tagline": "Swing through a ruined city with your arms and blast the zombie apes.",
+      "genre": "Action · VR · Multiplayer",
+      "color": "#8CFF5A",
+      "bg": "#1a1020",
+      "description": "An online zombie survival game for VR, PC and phones. In VR you move like a gorilla: put your hands on the ground and push. Wrist blasters burst the zombie apes into goo, and the waves never end. If a zombie touches you, you join the infected and hunt your friends, until the last ape standing falls. Up to 10 players in public rooms or your own room code, with proximity voice chat. Lights Out, the horror mode, takes up to 4 friends through four levels of switches, fuses and monsters, including a sea beast and a giant that sweeps the ground.",
+      "features": [
+        "Gorilla arm movement in VR; walk, jump and climb on PC and phones",
+        "Wrist blasters that knock zombies and infected players back",
+        "Endless waves of five kinds of zombie apes",
+        "Get infected and hunt your friends",
+        "Public rooms and private room codes, up to 10 players",
+        "Lights Out horror mode: 4 co-op levels with puzzles, monsters and jumpscares",
+        "Install it on Meta Quest as its own app (sideload APK)",
+        "Proximity voice chat with mute",
+        "Coins, hats, fur colours and blasters saved to your DB10 account"
+      ],
+      "news": [
+        {
+          "date": "2026-12-17",
+          "text": "Lights Out is here: a co-op horror mode with four levels, giant monsters and level-reward hats."
+        },
+        {
+          "date": "2026-12-17",
+          "text": "Ape Outbreak is here: swing, blast and survive with up to 10 friends."
+        }
+      ],
+      "version": "1.0.0",
+      "zip": "https://db10-games.vercel.app/downloads/ape-outbreak-1.0.0.zip",
+      "size": 481917,
+      "icon": "img/ape-outbreak-icon.png",
+      "image": "img/ape-outbreak.jpg",
+      "price": "Free",
+      "cover": "img/ape-outbreak-cover.jpg",
+      "boards": [
+        {
+          "id": "best",
+          "name": "Best wave",
+          "unit": "waves",
+          "order": "desc"
+        },
+        {
+          "id": "horror1",
+          "name": "Lights Out level 1",
+          "unit": "seconds",
+          "order": "asc"
+        },
+        {
+          "id": "horror2",
+          "name": "Lights Out level 2",
+          "unit": "seconds",
+          "order": "asc"
+        },
+        {
+          "id": "horror3",
+          "name": "Lights Out level 3",
+          "unit": "seconds",
+          "order": "asc"
+        },
+        {
+          "id": "horror4",
+          "name": "Lights Out level 4",
+          "unit": "seconds",
+          "order": "asc"
+        }
+      ]
     }
   ],
   "external": [
