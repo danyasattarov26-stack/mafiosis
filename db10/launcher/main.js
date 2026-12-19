@@ -82,7 +82,8 @@ const entry = id => (lib.games[id] = lib.games[id] || { installed: null, playSec
 
 let catalog = null, mainWin = null;
 const gameWins = new Map();
-const push = (ch, data) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send(ch, data); };
+let nowPlaying = null;
+const push = (ch, data) => { if (ch === 'playing') nowPlaying = data; if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send(ch, data); };
 
 /* ----- catalog: from the store, with the copy that ships in the launcher as a fallback ----- */
 async function loadCatalog() {
@@ -171,6 +172,10 @@ function serve() {
       if (!file.startsWith(root) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
       const r = await net.fetch(require('url').pathToFileURL(file).href), h = new Headers(r.headers); h.set('Cache-Control', 'no-cache'); // screens can change live
       return new Response(r.body, { status: r.status, headers: h });
+    }
+    if (u.host === 'clips') { // 🎬 clips saved with F8
+      const f = path.join(CLIPS(), path.basename(decodeURIComponent(u.pathname)));
+      return fs.existsSync(f) ? net.fetch(require('url').pathToFileURL(f).href) : new Response('Not found', { status: 404 });
     }
     if (u.host === 'shots') { // screenshots taken with F12
       const f = path.join(SHOTS(), path.basename(decodeURIComponent(u.pathname)));
@@ -347,8 +352,8 @@ async function account(op, body = {}) {
    with SendInput. Ctrl+Shift+X (or the bar at the top of the screen) takes control back, or stops sharing. ----- */
 let share = null, bar = null;
 const SHARE_KEY = 'CommandOrControl+Shift+X';
-function shareTarget() { // the DB10 game's own window, or the whole main screen for games from other stores
-  const w = share && share.gameId && gameWins.get(share.gameId);
+function shareTarget(gameId = share && share.gameId) { // the DB10 game's own window, or the whole main screen for games from other stores
+  const w = gameId && gameWins.get(gameId);
   if (w && !w.isDestroyed()) { const b = w.getContentBounds(); return { w, b }; }
   return { w: null, b: screen.getPrimaryDisplay().bounds };
 }
@@ -358,9 +363,9 @@ function keepAwake(on) { if (on && awakeId == null) awakeId = powerSaveBlocker.s
 ipcMain.handle('keepAwake', (_e, on) => { keepAwake(!!on); return awakeId != null; });
 function setupShareCapture() {
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
-    if (!share) return cb({});
+    if (!share && !clipOn) return cb({});
     try {
-      const { w } = shareTarget(), list = await desktopCapturer.getSources({ types: ['window', 'screen'] });
+      const { w } = shareTarget(share ? share.gameId : nowPlaying && nowPlaying.id), list = await desktopCapturer.getSources({ types: ['window', 'screen'] });
       const primary = String(screen.getPrimaryDisplay().id);
       const src = (w && list.find(x => x.id === w.getMediaSourceId())) || list.find(x => x.id.startsWith('screen:') && x.display_id === primary) || list.find(x => x.id.startsWith('screen:'));
       cb(src ? { video: src, ...(process.platform === 'win32' ? { audio: 'loopback' } : {}) } : {});
@@ -385,7 +390,8 @@ function takeBack() {
   if (share.control) { share.control = false; push('share-revoked', null); shareBar(); } else push('share-end', null);
 }
 ipcMain.handle('shareStart', (_e, gameId, viewer) => {
-  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 16), control: false }; streamPriority(true);
+  if (share) { share.viewer = String(viewer || share.viewer).slice(0, 40); shareBar(); return { ok: true, win: process.platform === 'win32' }; } // a second person joined: keep control as it is
+  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 40), control: false }; streamPriority(true);
   try { globalShortcut.register(SHARE_KEY, takeBack); } catch { /* taken by another app */ }
   shareBar(); return { ok: true, win: process.platform === 'win32' };
 });
@@ -398,6 +404,20 @@ function streamPriority(up) {
 ipcMain.handle('shareStop', () => { streamPriority(false); share = null; rHeld.clear(); lastOutsider = null; focusLock(); try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
 ipcMain.handle('shareControl', (_e, on) => { if (!share) return false; share.control = !!on && process.platform === 'win32'; if (!share.control) rHeld.clear(); shareBar(); focusLock(); return share.control; });
 ipcMain.handle('shareEnd', () => push('share-end', null));
+/* ----- 🎬 clips: the screens keep the last 30 s of your game (picture + sound); F8 anywhere saves them to Videos › DB10 Clips ----- */
+const CLIP_KEY = 'F8'; let clipOn = false;
+const CLIPS = () => path.join(app.getPath('videos'), 'DB10 Clips');
+ipcMain.handle('clipKey', (_e, on) => {
+  clipOn = !!on;
+  try { if (clipOn) { if (!globalShortcut.isRegistered(CLIP_KEY)) globalShortcut.register(CLIP_KEY, () => push('clip-key', null)); } else globalShortcut.unregister(CLIP_KEY); } catch { /* another app has F8 */ }
+  return clipOn;
+});
+ipcMain.handle('saveClip', async (_e, name, bytes) => {
+  const safe = String(name || 'clip.webm').replace(/[\\/:*?"<>|]/g, '').slice(0, 120); if (!/\.(webm|mp4)$/.test(safe) || !(bytes instanceof Uint8Array) || bytes.length > 400e6) return null;
+  fs.mkdirSync(CLIPS(), { recursive: true }); const f = path.join(CLIPS(), safe); fs.writeFileSync(f, Buffer.from(bytes)); return f;
+});
+ipcMain.handle('showClip', (_e, f) => { const d = CLIPS(); if (typeof f === 'string' && path.resolve(f).startsWith(d)) shell.showItemInFolder(f); else { fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } });
+ipcMain.handle('listClips', () => { try { return fs.readdirSync(CLIPS()).filter(f => /\.(webm|mp4)$/.test(f)).map(f => { const st = fs.statSync(path.join(CLIPS(), f)); return { file: f, path: path.join(CLIPS(), f), at: st.mtimeMs, size: st.size }; }).sort((a, b) => b.at - a.at).slice(0, 200); } catch { return []; } });
 ipcMain.handle('shareTakeBack', () => takeBack());
 ipcMain.on('shareInput', (_e, list) => { if (share && share.control && Array.isArray(list)) for (const ev of list.slice(0, 64)) { try { if (allowed(ev)) inject(ev); } catch { /* bad event */ } } });
 
@@ -538,7 +558,8 @@ function createMain() {
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') },
   });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
-  mainWin.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) mainWin.show(); });
+  const hidden = process.argv.includes('--hidden') || lib.startHidden; if (lib.startHidden) { lib.startHidden = false; saveLib(); }
+  mainWin.once('ready-to-show', () => { if (!hidden) mainWin.show(); });
   // closing the window keeps DB10 running in the tray, so your PC can still be played from your phone or a friend's
   mainWin.on('close', ev => {
     if (quitting || lib.tray === false) return;
@@ -702,6 +723,16 @@ function makeTray() {
   if (lib.autostart !== false) autostart(true);
 }
 ipcMain.handle('quitApp', () => quitAll());
+// a new launcher version installs itself while DB10 sits in the tray: only when its window is closed, nobody is playing
+// your PC and no game is running. It comes back quietly in the tray afterwards. Otherwise it waits (or you press Restart).
+function silentUpdate() {
+  clearTimeout(silentUpdate.t);
+  if (!coreReady || !autoUpdater || quitting) return;
+  const busy = (mainWin && !mainWin.isDestroyed() && mainWin.isVisible()) || share || nowPlaying || gameWins.size;
+  if (busy) { silentUpdate.t = setTimeout(silentUpdate, 10 * 60e3); return; }
+  lib.startHidden = true; saveLib(); quitting = true;
+  try { autoUpdater.quitAndInstall(true, true); } catch { quitting = false; lib.startHidden = false; saveLib(); }
+}
 app.on('before-quit', () => { quitting = true; });
 app.on('activate', showMain);
 
@@ -712,7 +743,7 @@ app.whenReady().then(async () => {
   if (autoUpdater && app.isPackaged && process.platform !== 'darwin') {
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-available', i => push('update', { state: 'downloading', version: i.version }));
-    autoUpdater.on('update-downloaded', i => { coreReady = true; push('update', { state: 'ready', version: i.version }); });
+    autoUpdater.on('update-downloaded', i => { coreReady = true; push('update', { state: 'ready', version: i.version }); silentUpdate(); });
     autoUpdater.checkForUpdates().catch(() => {});
     setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3);
   }

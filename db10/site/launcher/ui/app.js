@@ -1,6 +1,8 @@
 /* DB10 Launcher UI: store, library, friends and downloads. Talks to main.js through window.db10 (preload.js). */
 const $ = id => document.getElementById(id);
 const api = Object.assign({}, window.db10);
+import * as clipMod from './clip.js';
+import { PAD_MAPS, makePad, padName } from './pad.js';
 // analytics: what happens in the launcher goes to the account server in small batches (admins see it)
 let trackQ = []; const devId = (() => { try { let d = localStorage.getItem('db10-dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('db10-dev', d); } return d; } catch { return 'x'; } })();
 function track(t, data = {}) { trackQ.push({ t, ...data, at: Date.now() }); if (trackQ.length >= 30) flushTrack(); }
@@ -279,6 +281,48 @@ if ($('add-game')) {
 }
 
 let subtab = 'news';
+// 📊 play time per day, kept on this PC (the launcher's own total stays the main number)
+const playlog = () => { try { return JSON.parse(localStorage.getItem('db10-playlog') || '{}'); } catch { return {}; } };
+const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+let playStart = null;
+function playLog(was, p) {
+  if (p && (!was || was.id !== p.id)) playStart = { id: p.id, at: Date.now() };
+  if ((!p || (was && p && was.id !== p.id)) && playStart) {
+    const L = playlog(), e = L[playStart.id] || (L[playStart.id] = { days: {}, sessions: 0, first: playStart.at, longest: 0 }), secs = Math.round((Date.now() - playStart.at) / 1000);
+    if (secs > 20) { e.days[dayKey(playStart.at)] = (e.days[dayKey(playStart.at)] || 0) + secs; e.sessions++; e.longest = Math.max(e.longest || 0, secs); for (const k of Object.keys(e.days).sort().slice(0, -60)) delete e.days[k]; }
+    try { localStorage.setItem('db10-playlog', JSON.stringify(L)); } catch { /* full */ }
+    playStart = p && was && p.id !== was.id ? { id: p.id, at: Date.now() } : null;
+  }
+}
+function renderStats(g, pane) {
+  const e = entry(g.id), L = playlog()[g.id] || { days: {}, sessions: 0 }, days = [];
+  for (let i = 13; i >= 0; i--) { const t = Date.now() - i * 864e5; days.push({ k: dayKey(t), d: new Date(t), s: L.days[dayKey(t)] || 0 }); }
+  const max = Math.max(600, ...days.map(x => x.s)), week = days.slice(7).reduce((a, x) => a + x.s, 0), ach = g.achievements ? ((me && me.ach && me.ach[g.id]) || []).length : null;
+  pane.innerHTML = `<div class="stats-grid">
+      <div class="stat-card"><small>Total play time</small><b>${hours(e.playSeconds || 0)}</b></div>
+      <div class="stat-card"><small>This week</small><b>${hours(week)}</b></div>
+      <div class="stat-card"><small>Sessions</small><b>${L.sessions || (e.lastPlayed ? '1+' : 0)}</b></div>
+      <div class="stat-card"><small>Longest session</small><b>${L.longest ? hours(L.longest) : '—'}</b></div>
+      <div class="stat-card"><small>Last played</small><b>${ago(e.lastPlayed)}</b></div>
+      ${ach != null ? `<div class="stat-card"><small>Achievements</small><b>${ach} / ${g.achievements.length}</b></div>` : ''}</div>
+    <h5 style="margin:18px 0 8px">Last 14 days</h5>
+    <div class="bars">${days.map(x => `<div class="bar" title="${x.d.toLocaleDateString()} · ${hours(x.s)}"><i style="height:${Math.round(x.s / max * 100)}%"></i><small>${x.d.toLocaleDateString(undefined, { weekday: 'narrow' })}</small></div>`).join('')}</div>
+    <p class="muted" style="margin-top:10px">Day-by-day time is counted on this PC from now on; the total includes everything before.</p>`;
+}
+async function renderMedia(g, pane) {
+  pane.innerHTML = `${g.trailer ? `<h5>Trailer</h5><video class="trailer" src="${esc(g.trailer)}" controls preload="metadata"></video>` : ''}
+    <div style="display:flex;align-items:center;gap:10px"><h5 style="margin:0">🎬 Your clips</h5><span class="spacer"></span>${api.listClips ? '<button class="btn dark small" id="clips-dir">📁 Clips folder</button>' : ''}<label class="muted" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="clips-on" ${clipsOff() ? '' : 'checked'}> Record clips while I play (F8 saves the last 30 s)</label></div>
+    <div class="media-grid" id="clip-list"><p class="muted">Loading…</p></div>
+    <h5 style="margin-top:18px">📸 Your screenshots <span class="muted" style="font-weight:400">(F12 in a game)</span></h5><div class="media-grid" id="shot-list"></div>`;
+  $('clips-on').onchange = e => { try { localStorage.setItem('db10-clips', e.target.checked ? '1' : '0'); } catch { /* fine */ } if (!e.target.checked && !spHosts.length) stopHostClips(); else if (e.target.checked && playing) startHostClips(); };
+  if ($('clips-dir')) $('clips-dir').onclick = () => api.showClip(null);
+  const want = String(g.name).replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 30).toLowerCase();
+  const clips = api.listClips ? (await api.listClips()).filter(c => c.file.toLowerCase().startsWith(`db10 clip ${want} `)) : [];
+  $('clip-list').innerHTML = clips.length ? clips.map(c => `<div class="media"><video src="db10://clips/${encodeURIComponent(c.file)}" controls preload="metadata"></video><small>${ago(c.at)} · ${mb(c.size)} <a href="#" data-show="${esc(c.path)}">Show</a></small></div>`).join('') : `<p class="muted">${api.listClips ? `No clips of ${esc(g.name)} yet. Press F8 while playing to save the last 30 seconds, picture and sound.` : 'Clips arrive with launcher 1.10. Update from the tray or the top bar.'}</p>`;
+  pane.querySelectorAll('[data-show]').forEach(a => { a.onclick = ev => { ev.preventDefault(); api.showClip(a.dataset.show); }; });
+  const shots = (await api.shots().catch(() => [])).filter(x => x.game === g.id);
+  $('shot-list').innerHTML = shots.length ? shots.map(x => `<div class="media"><img src="db10://shots/${x.file}" alt=""><small>${ago(x.at)}</small></div>`).join('') : '<p class="muted">No screenshots yet.</p>';
+}
 $('lib-home').onclick = () => { selected = null; renderLibrary(); };
 function renderHome() {
   const v = $('game-view'), all = catalog.games.filter(g => !g.comingSoon && (api.web || gotGame(g)));
@@ -294,7 +338,7 @@ function renderGame() {
     <div class="actionbar"><span class="acts" style="display:flex;gap:8px"></span>
       <div class="stat">Last played<b>${ago(e.lastPlayed)}</b></div><div class="stat">Play time<b>${hours(e.playSeconds || 0)}</b></div>
       ${g.mine ? `<div class="stat">From<b>${g.steam ? 'Steam' : 'Your PC'}</b></div>` : `<div class="stat">${e.installed ? 'Installed' : 'Size'}<b>${e.installed ? 'Version ' + esc(e.installed) : mb(g.size)}</b></div>`}</div>
-    <div class="subtabs"><button data-st="news">What's new</button>${g.mods ? `<button data-st="mods">Mods (${g.mods.list.length})</button>` : ''}${g.achievements ? `<button data-st="ach">Achievements (${((me && me.ach && me.ach[g.id]) || []).length}/${g.achievements.length})</button>` : ''}${g.boards ? '<button data-st="board">Leaderboard</button>' : ''}${me ? '<button data-st="quests">Daily quests</button>' : ''}<button data-st="controls">Controls</button><button data-st="manage">Manage</button></div>
+    <div class="subtabs"><button data-st="news">What's new</button>${g.mods ? `<button data-st="mods">Mods (${g.mods.list.length})</button>` : ''}${g.achievements ? `<button data-st="ach">Achievements (${((me && me.ach && me.ach[g.id]) || []).length}/${g.achievements.length})</button>` : ''}${g.boards ? '<button data-st="board">Leaderboard</button>' : ''}${me ? '<button data-st="quests">Daily quests</button>' : ''}<button data-st="stats">📊 Stats</button><button data-st="media">🎬 Clips &amp; shots</button><button data-st="controls">Controls</button><button data-st="manage">Manage</button></div>
     <div class="subpane" id="subpane"></div>`;
   if (g.mine && !g.image) { const h = v.querySelector('.game-hero'); h.style.background = 'linear-gradient(135deg,#2a3a55,#141b26)'; if (g.icon) h.insertAdjacentHTML('afterbegin', `<img src="${esc(g.icon)}" alt="" style="width:64px;height:64px;image-rendering:auto;margin-bottom:8px">`); }
   else bgImg(v.querySelector('.game-hero'), g.image);
@@ -324,6 +368,8 @@ function renderGame() {
     });
   }
   if (subtab === 'quests') { pane.innerHTML = '<p class="muted">Loading…</p>'; loadQuests().then(() => { if (subtab !== 'quests' || selected !== g.id) return; pane.innerHTML = questBlock(g) || `<p class="muted">Get ${esc(g.name)} to get its daily quests.</p>`; wireQuests(pane, renderGame); }); }
+  if (subtab === 'stats') renderStats(g, pane);
+  if (subtab === 'media') renderMedia(g, pane);
   if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>F12</kbd><span>Screenshot (share it in Community)</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
   if (subtab === 'manage') {
     pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="verify">Verify files</button><button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}${g.url ? '<button class="btn dark" data-act="browser">Open in your browser</button>' : ''}</div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
@@ -371,7 +417,7 @@ function renderFriends() {
   v.innerHTML = `<div class="panel"><div style="display:flex;align-items:center;gap:14px">${AV(me.name, '', 'width:56px;height:56px;font-size:26px')}<div style="flex:1"><h3 style="margin:0">${esc(me.name)}</h3><div class="muted">${playing ? 'Playing ' + esc(playing.name) : 'Online'} · ${me.friends.length} friends</div></div><button class="btn dark" id="f-out">Sign out</button></div></div>
     <div class="panel"><h3>Add a friend</h3><div class="addrow"><input id="f-add" maxlength="16" placeholder="Their account name"><button class="btn install" id="f-add-go" style="font-size:15px;padding:9px 20px">Send request</button></div><p class="err" id="f-err"></p></div>
     ${me.incoming.length ? `<div class="panel"><h3>Friend requests</h3>${me.incoming.map(n => friendRow(n, `<button class="btn play" style="font-size:13px;padding:5px 12px" data-acc="${esc(n)}">Accept</button><button class="btn dark" data-dec="${esc(n)}">Ignore</button>`)).join('')}</div>` : ''}
-    <div class="panel"><h3>Friends <span class="muted" style="font-size:14px">${online.length} online</span></h3>${me.friends.length ? me.friends.slice().sort((a, b) => (online.includes(b) ? 1 : 0) - (online.includes(a) ? 1 : 0)).map(n => friendRow(n, `<button class="btn dark chat-btn" data-chat="${esc(n)}">💬${(me.unread || {})[n] ? `<span class="badge">${me.unread[n]}</span>` : ''}</button><button class="btn install" style="font-size:13px;padding:5px 12px" data-inv="${esc(n)}">Invite</button><button class="btn dark" data-rem="${esc(n)}">Remove</button>`)).join('') : '<p class="muted">No friends yet. Add someone by their account name.</p>'}</div>
+    <div class="panel"><h3 style="display:flex;align-items:center;gap:10px">Friends <span class="muted" style="font-size:14px">${online.length} online</span><span class="spacer" style="flex:1"></span><label class="muted" style="font-size:13px;font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="f-notify" ${notifyOn() ? 'checked' : ''}> Tell me when friends start playing</label></h3>${me.friends.length ? me.friends.slice().sort((a, b) => (online.includes(b) ? 1 : 0) - (online.includes(a) ? 1 : 0)).map(n => friendRow(n, `<button class="btn dark chat-btn" data-chat="${esc(n)}">💬${(me.unread || {})[n] ? `<span class="badge">${me.unread[n]}</span>` : ''}</button><button class="btn dark" data-party="${esc(n)}" title="Talk: invite ${esc(n)} to a voice party">🎙</button><button class="btn install" style="font-size:13px;padding:5px 12px" data-inv="${esc(n)}">Invite</button><button class="btn dark" data-rem="${esc(n)}">Remove</button>`)).join('') : '<p class="muted">No friends yet. Add someone by their account name.</p>'}</div>
     ${me.outgoing.length ? `<div class="panel"><h3>Sent requests</h3>${me.outgoing.map(n => friendRow(n, `<button class="btn dark" data-rem="${esc(n)}">Cancel</button>`)).join('')}</div>` : ''}
     <div class="panel"><h3>Activity</h3><div id="activity"><p class="muted">Loading…</p></div></div>`;
   loadActivity();
@@ -385,6 +431,8 @@ function renderFriends() {
   v.querySelectorAll('[data-chat]').forEach(b => { b.onclick = () => openChat(b.dataset.chat); });
   v.querySelectorAll('[data-joinroom]').forEach(b => { b.onclick = () => joinFriend(b.dataset.joinroom); });
   v.querySelectorAll('[data-watch]').forEach(b => { b.onclick = () => watchFriend(b.dataset.watch); });
+  v.querySelectorAll('[data-party]').forEach(b => { b.onclick = () => partyInvite(b.dataset.party); });
+  if ($('f-notify')) $('f-notify').onchange = e => { try { localStorage.setItem('db10-fnotify', e.target.checked ? '1' : '0'); } catch { /* fine */ } };
   v.querySelectorAll('[data-inv]').forEach(b => { b.onclick = () => {
     const sel = document.createElement('select'); sel.innerHTML = catalog.games.filter(g => !g.comingSoon).map(g => `<option value="${g.id}" ${(playing ? playing.id : selected) === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
     const go = document.createElement('button'); go.className = 'btn install'; go.textContent = 'Send invite'; go.onclick = () => { sendInvite(b.dataset.inv, sel.value); $('toast').hidden = true; };
@@ -424,13 +472,33 @@ function subscribeInvites() {
       const wrap = document.createElement('div'); wrap.className = 'invite-toast'; wrap.append(join); toast(`${d.from} invites you to play ${g.name}`, wrap, 30000); } catch { /* bad invite */ } },
   });
 }
+// 🔔 "Alex started playing Moonhop": Watch them (remote play), or start the same game (joining their room when it has one)
+const presStart = Date.now(), toldPlaying = new Map();
+const notifyOn = () => { try { return localStorage.getItem('db10-fnotify') !== '0'; } catch { return true; } };
+function friendStarted(name, gameId, room) {
+  if (!name || !notifyOn() || Date.now() - presStart < 45000) return; // the first minute is everyone already playing, not news
+  const key = name.toLowerCase() + '|' + gameId; if (Date.now() - (toldPlaying.get(key) || 0) < 20 * 60e3) return; toldPlaying.set(key, Date.now());
+  const g = catalog.games.find(x => x.id === gameId), gname = g ? g.name : 'a game';
+  const wrap = document.createElement('div'); wrap.className = 'invite-toast';
+  const w = document.createElement('button'); w.className = 'btn dark small'; w.textContent = '👁 Watch'; w.onclick = () => { $('toast').hidden = true; watchFriend(name); };
+  wrap.append(w);
+  if (g && !g.comingSoon) {
+    const j = document.createElement('button'); j.className = 'btn play small'; j.textContent = room ? '▶ Join them' : '▶ Play too';
+    j.onclick = () => { $('toast').hidden = true; const got = g.external ? entry(g.id).exe : entry(g.id).installed; if (!got) { tab('store'); openStorePage(g.id); return toast(`Get ${g.name} first, then join ${name}.`); } if (room && g.url) api.launch(g.id, 'online', room); else api.launch(g.id, 'offline'); };
+    wrap.prepend(j);
+  }
+  const off = document.createElement('button'); off.className = 'btn dark small'; off.textContent = '🔕'; off.title = 'Stop telling me when friends start playing'; off.onclick = () => { $('toast').hidden = true; try { localStorage.setItem('db10-fnotify', '0'); } catch { /* fine */ } toast('OK, no more "started playing" pop-ups. Turn them back on in FRIENDS.'); };
+  wrap.append(off);
+  toast(`🎮 ${name} started playing ${gname}`, wrap, 15000);
+  if (document.hidden && 'Notification' in window && !playing) { try { new Notification(`${name} started playing ${gname}`, { body: 'Open DB10 to watch or join them.', silent: true }); } catch { /* not allowed */ } }
+}
 function subscribePresence() {
   subscribeInvites();
   if (!pool || !me) return;
   if (sub) try { sub.close(); } catch { /* already closed */ }
   const tags = me.friends.map(f => 'db10p-' + f.toLowerCase()); if (!tags.length) return;
   sub = pool.subscribeMany(RELAYS, { kinds: [KIND], '#t': tags, since: Math.floor(Date.now() / 1000) - 90 }, {
-    onevent(ev) { try { const d = JSON.parse(ev.content), k = String(d.n || '').toLowerCase(); if (!me.friends.some(f => f.toLowerCase() === k)) return; const was = presence.get(k); presence.set(k, { at: Date.now(), game: d.g || null, room: typeof d.r === 'string' ? d.r : null }); if (was && was.room !== (d.r || null) && document.querySelector('#friends.on')) renderFriends(); if (!was || Date.now() - was.at > 75000) { if (document.querySelector('#friends.on')) renderFriends(); } } catch { /* bad event */ } },
+    onevent(ev) { try { const d = JSON.parse(ev.content), k = String(d.n || '').toLowerCase(); if (!me.friends.some(f => f.toLowerCase() === k)) return; const was = presence.get(k); presence.set(k, { at: Date.now(), game: d.g || null, room: typeof d.r === 'string' ? d.r : null }); if (d.g && (!was || was.game !== d.g || Date.now() - was.at > 300000)) friendStarted(me.friends.find(f => f.toLowerCase() === k), d.g, typeof d.r === 'string' ? d.r : null); if (was && was.room !== (d.r || null) && document.querySelector('#friends.on')) renderFriends(); if (!was || Date.now() - was.at > 75000) { if (document.querySelector('#friends.on')) renderFriends(); } } catch { /* bad event */ } },
   });
 }
 setInterval(() => { if (document.querySelector('#friends.on') && me) renderFriends(); }, 30000);
@@ -885,7 +953,7 @@ api.on('shot', s => { const b = document.createElement('button'); b.className = 
 api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); } refresh(); });
 api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
 api.on('external-missing', x => { const g = catalog.games.find(y => y.id === x.id); toast(`Couldn't find ${g ? g.name : 'the game'} where you pointed DB10. Press "Change game file…" on its page.`, null, 7000); });
-api.on('playing', p => { playing = p; if (!p && spHost) stopHost(true); beat(); if (document.querySelector('#library.on')) renderLibrary(); });
+api.on('playing', p => { const was = playing; playing = p; if (!p && spHosts.length) stopAllHosts(true); playLog(was, p); if (p && !was) setTimeout(() => { if (playing) startHostClips(); }, 4000); if (!p && !spHosts.length) stopHostClips(); beat(); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = u.live ? '✨ New update ready: click to refresh' : `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 
 
@@ -893,7 +961,11 @@ api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.stat
    relays (checked against the friend's key on the account server); the picture and input go straight between
    the two launchers over WebRTC. main.js captures the game and types the input (Windows). ----- */
 const SP_ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-let spHost = null, spView = null; const spKeys = new Map();
+let spView = null; const spKeys = new Map();
+// up to two people can be connected at once (you + a friend, or two friends): they share one screen capture,
+// each gets a player number, and controllers on player 2 press the other side of the keyboard
+const spHosts = [], MAX_VIEWERS = 2; let spCap = null;
+const hostBySid = sid => spHosts.find(h => h.sid === sid) || null;
 function spSend(to, obj) { if (!pool || !me) return; const ev = nostr.finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10s-' + to.toLowerCase()]], content: JSON.stringify({ sp: 1, from: me.name, ...obj }) }, sk); Promise.any(pool.publish(RELAYS, ev)).catch(() => {}); }
 async function spKey(name) { const k = name.toLowerCase(), c = spKeys.get(k); if (c && Date.now() - c.at < 20000) return c.pk; const r = await api.apiGet({ op: 'key', name }).catch(() => null); spKeys.set(k, { pk: r && r.pk, at: Date.now() }); return r && r.pk; }
 const spIce = async (pc, q, c) => { try { if (pc.remoteDescription) await pc.addIceCandidate(c); else q.push(c); } catch { /* stale */ } };
@@ -909,17 +981,16 @@ async function spSignal(d, pubkey) {
   const from = String(d.from || '');
   if (d.guest) return guestSignal(d, pubkey);
   if (me && from.toLowerCase() === me.name.toLowerCase()) return remoteSignal(d, pubkey);
+  if (String(d.ty || '').startsWith('pty')) { if (me && pubkey && (await spKey(from)) === pubkey) partySignal(d, from); return; }
   if (!me || !me.friends.some(f => f.toLowerCase() === from.toLowerCase())) return;
   if (!pubkey || (await spKey(from)) !== pubkey) return; // not really your friend
   if (d.ty === 'watch') {
-    if (spHost) return spSend(from, { ty: 'no', sid: d.sid, why: 'busy' });
+    if (spHosts.length >= MAX_VIEWERS) return spSend(from, { ty: 'no', sid: d.sid, why: 'busy' });
     if (!playing) return spSend(from, { ty: 'no', sid: d.sid, why: 'idle' });
-    const g = catalog.games.find(x => x.id === playing.id);
-    askToast(`👁 ${from} wants to watch you play ${playing.name}.${g && g.external ? ' They will see your whole main screen.' : ''}`, () => startHost(from, d.sid), () => spSend(from, { ty: 'no', sid: d.sid, why: 'denied' }));
-  } else if (spHost && d.sid === spHost.sid) {
-    if (d.ty === 'answer') { const pc = spHost.pc; await pc.setRemoteDescription(fastStart(d.sdp)).catch(() => pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(pc, spHost ? spHost.q : []); }
-    else if (d.ty === 'ice') spIce(spHost.pc, spHost.q, d.c);
-    else if (d.ty === 'stop') stopHost(false);
+    const g = catalog.games.find(x => x.id === playing.id), p2 = spHosts.length ? ` as player 2 (${spHosts[0].label} is already on)` : '';
+    askToast(`👁 ${from} wants to watch you play ${playing.name}${p2}.${g && g.external ? ' They will see your whole main screen.' : ''}`, () => startHost(from, d.sid), () => spSend(from, { ty: 'no', sid: d.sid, why: 'denied' }));
+  } else if (hostBySid(d.sid) && hostBySid(d.sid).viewer.toLowerCase() === from.toLowerCase()) {
+    await hostSignal(hostBySid(d.sid), d);
   } else if (spView && d.sid === spView.sid && from.toLowerCase() === spView.name.toLowerCase()) {
     if (d.ty === 'offer') viewOffer(d);
     else if (d.ty === 'ice') { if (spView.pc) spIce(spView.pc, spView.q, d.c); else spView.q.push(d.c); }
@@ -942,16 +1013,11 @@ function makeInvite() {
 }
 async function guestSignal(d, pubkey) {
   if (!me || !pubkey) return;
-  const h = spHost, mine = h && h.guest && h.guest.pk === pubkey;
-  if (mine && d.sid === h.sid) {
-    if (d.ty === 'answer') { await h.pc.setRemoteDescription(fastStart(d.sdp)).catch(() => h.pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(h.pc, h.q); }
-    else if (d.ty === 'ice') spIce(h.pc, h.q, d.c);
-    else if (d.ty === 'stop') { stopHost(false); toast(`${h.guest.name} left.`); }
-    return;
-  }
+  const h = hostBySid(d.sid), mine = h && h.guest && h.guest.pk === pubkey;
+  if (mine) { if (d.ty === 'stop') toast(`${h.guest.name} left.`); await hostSignal(h, d); return; }
   if (d.ty !== 'join' || !invite || d.code !== invite.code || Date.now() > invite.until || !(Date.now() - (d.at || 0) < 30000)) return;
   const name = String(d.name || 'Guest').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 16) || 'Guest';
-  if (spHost) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'busy' });
+  if (spHosts.length >= MAX_VIEWERS) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'busy' });
   if (guestSignal.asking) return; guestSignal.asking = true;
   const wrap = document.createElement('div'); wrap.className = 'invite-toast'; let done = false;
   const go = ctl => { done = true; guestSignal.asking = false; $('toast').hidden = true; if (ctl === null) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'no' }); startHost(me.name, d.sid, true, { name, pk: pubkey, control: ctl }); };
@@ -978,7 +1044,7 @@ async function permPanel() {
 }
 api.on('perm-open', () => permPanel());
 const BLOCK_TXT = { close: 'close the game', switch: 'switch to another app', esc: 'press Esc', key: 'press a blocked key', keyboard: 'use the keyboard', mouse: 'use the mouse', secret: 'use a locked shortcut' };
-api.on('perm-blocked', d => { const why = BLOCK_TXT[d && d.why] || 'do that'; toast(`🔒 Blocked: ${d && d.viewer ? d.viewer : 'they'} tried to ${why}.`); if (spHost) { try { spHost.dc.send(JSON.stringify({ t: 'blocked', why })); } catch { /* closed */ } } });
+api.on('perm-blocked', d => { const why = BLOCK_TXT[d && d.why] || 'do that'; toast(`🔒 Blocked: ${d && d.viewer ? d.viewer : 'they'} tried to ${why}.`); for (const h of spHosts) { try { h.dc.send(JSON.stringify({ t: 'blocked', why })); } catch { /* closed */ } } });
 
 // remote play from your own phone (db10.fun/play): same account, so no prompt; checked against the phone's key
 let devKeys = { at: 0, keys: [] }, myPub = null;
@@ -993,17 +1059,14 @@ async function remoteSignal(d, pubkey) {
     spSend(me1, { ty: 'woke', sid: d.sid, by: myPc ? myPc.name : 'a PC', sent }); return;
   }
   if (d.to && myPc && d.to !== myPc.id) return; // meant for another of your PCs
-  if (d.ty === 'sleep') { if (spHost) stopHost(true); const ok = api.sleepPc ? await api.sleepPc() : false; spSend(me1, { ty: 'sleeping', sid: d.sid, ok, id: myPc && myPc.id }); return; }
+  if (d.ty === 'sleep') { stopAllHosts(true); const ok = api.sleepPc ? await api.sleepPc() : false; spSend(me1, { ty: 'sleeping', sid: d.sid, ok, id: myPc && myPc.id }); return; }
   if (d.ty === 'hello') {
-    const games = catalog.games.filter(g => (g.external ? entry(g.id).exe : entry(g.id).installed)).map(g => ({ id: g.id, name: g.name, icon: /^(https?|data):/.test(g.icon) ? g.icon : STORE + g.icon }));
-    spSend(me1, { ty: 'pc', sid: d.sid, games, playing: playing ? playing.id : null, sharing: !!spHost, id: myPc && myPc.id, name: myPc && myPc.name, canSleep: !!api.sleepPc && navigator.platform.indexOf('Win') === 0 });
+    const abs = u => (!u ? '' : /^(https?|data):/.test(u) ? (u.length > 200000 ? '' : u) : STORE + u);
+    const games = catalog.games.filter(g => (g.external ? entry(g.id).exe : entry(g.id).installed)).map(g => ({ id: g.id, name: g.name, icon: abs(g.icon), cover: abs(g.cover || g.image), genre: g.genre || '', last: entry(g.id).lastPlayed || 0, secs: entry(g.id).playSeconds || 0 }));
+    spSend(me1, { ty: 'pc', sid: d.sid, games, playing: playing ? playing.id : null, sharing: spHosts.length > 0, id: myPc && myPc.id, name: myPc && myPc.name, canSleep: !!api.sleepPc && navigator.platform.indexOf('Win') === 0 });
   } else if (d.ty === 'launch') { const g = catalog.games.find(x => x.id === d.game); if (g && (g.external ? entry(g.id).exe : entry(g.id).installed)) api.launch(g.id, 'offline'); }
-  else if (d.ty === 'watch') { if (spHost) stopHost(true); startHost(me1, d.sid, true); }
-  else if (spHost && d.sid === spHost.sid) {
-    if (d.ty === 'answer') { const pc = spHost.pc; await pc.setRemoteDescription(fastStart(d.sdp)).catch(() => pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(pc, spHost ? spHost.q : []); }
-    else if (d.ty === 'ice') spIce(spHost.pc, spHost.q, d.c);
-    else if (d.ty === 'stop') stopHost(false);
-  }
+  else if (d.ty === 'watch') { for (const h of spHosts.filter(x => x.remote && !x.guest)) stopHost(true, h); if (spHosts.length >= MAX_VIEWERS) stopHost(true, spHosts[spHosts.length - 1]); startHost(me1, d.sid, true); }
+  else if (hostBySid(d.sid) && hostBySid(d.sid).remote && !hostBySid(d.sid).guest) await hostSignal(hostBySid(d.sid), d);
 }
 // H.264 High/Main first: graphics cards encode those (Constrained Baseline often ends up on the processor), then Baseline, then VP8
 // ask the PC which formats its graphics card encodes at 720p60 (Chromium answers "powerEfficient" for hardware)
@@ -1026,46 +1089,59 @@ const codecRank = x => {
 };
 // ---- you share ----
 async function startHost(viewer, sid, remote = false, guest = null) {
-  const label = guest ? guest.name : remote ? 'Your phone' : viewer, info = await api.shareStart(playing ? playing.id : null, label); let stream;
+  const label = guest ? guest.name : remote ? 'Your phone' : viewer, first = !spHosts.length && !spCap;
+  // the second person shares the first one's capture (one capture, two streams), so it costs the game almost nothing extra
+  const info = first ? await api.shareStart(playing ? playing.id : null, label) : { win: navigator.platform.indexOf('Win') === 0 };
+  if (!first && api.multiShare) api.shareStart(playing ? playing.id : null, [...spHosts.map(h => h.label), label].join(' + '));
+  let stream = spCap;
+  if (!stream) { await startHostClips(); if (gameClip && gameClip.cap) { stream = spCap = gameClip.cap.clone(); for (const at of stream.getAudioTracks()) at.contentHint = 'music'; } } // the clip recorder already captures the game: share that
   // 720p by default: full-screen 1440p/4K at 60 fps is too much to encode and too much for most home uploads, which is what causes lag
-  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: remote ? 60 : 30, max: 60 }, width: { max: 1280 }, height: { max: 720 } }, audio: true }); }
-  catch { await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
+  if (!stream) {
+    try { stream = spCap = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: remote ? 60 : 30, max: 60 }, width: { max: 1280 }, height: { max: 720 } }, audio: true }); }
+    catch { if (!spHosts.length) await api.shareStop(); spSend(viewer, { ty: 'no', sid, why: 'capture' }); toast("Couldn't capture your game, so sharing didn't start."); return; }
+    for (const at of stream.getAudioTracks()) at.contentHint = 'music'; // game sound: keep it full and clear rather than tuned for speech
+  }
   const pc = new RTCPeerConnection({ iceServers: SP_ICE }), dc = pc.createDataChannel('ctl');
   // mouse movement on its own channel that never waits for lost packets: an old movement is worth nothing, so it's dropped
   const mv = pc.createDataChannel('mv', { ordered: false, maxRetransmits: 0 });
-  mv.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.t === 'in') hostMsg(m); };
+  mv.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.t === 'in') hostMsg(m, hostBySid(sid)); };
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  for (const sn of pc.getSenders()) if (sn.track && sn.track.kind === 'audio') { const p = sn.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}]; p.encodings[0].maxBitrate = 160000; sn.setParameters(p).catch(() => {}); }
   const rank = await hwRank(); // formats this PC's graphics card can encode go first, so the game keeps the processor
   for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs; t.setCodecPreferences([...c].sort((a, b) => rank(a) - rank(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
-  spHost = { viewer, label, remote, sid, pc, dc, mv, stream, q: [], guest };
+  const slots = spHosts.map(x => x.slot), slot = slots.includes(1) ? 2 : 1;
+  const h = { viewer, label, remote, sid, pc, dc, mv, stream, q: [], guest, slot }; spHosts.push(h);
+  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper) })); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label })); } catch { /* closed */ } } });
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
-  spHost.stats = setInterval(async () => {
+  h.stats = setInterval(async () => {
     if (!dc || dc.readyState !== 'open') return;
     try { const st = await pc.getStats(); let o = null, codec = ''; const cs = {}; st.forEach(r => { if (r.type === 'codec') cs[r.id] = r.mimeType; });
       st.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') { o = r; codec = cs[r.codecId] || ''; } });
-      if (o && pc.connectionState === 'connected') { spHost.still = (o.framesPerSecond || 0) < 1 ? (spHost.still || 0) + 1 : 0; if (spHost.still === 3 && Date.now() - (spHost.recapAt || 0) > 20000) { spHost.recapAt = Date.now(); recapture(spHost); } }
+      if (o && pc.connectionState === 'connected') { h.still = (o.framesPerSecond || 0) < 1 ? (h.still || 0) + 1 : 0; if (h.still === 3 && Date.now() - (recapture.at || 0) > 20000) { recapture.at = Date.now(); recapture(h); } }
       if (o) dc.send(JSON.stringify({ t: 'st', codec: codec.replace('video/', ''), hw: o.powerEfficientEncoder, enc: o.encoderImplementation || '', lim: o.qualityLimitationReason || 'none', fps: Math.round(o.framesPerSecond || 0) }));
     } catch { /* closed */ }
   }, 2000);
-  await setQuality(spHost, remote ? 'balanced' : 'watch');
+  await setQuality(h, remote ? 'balanced' : 'watch');
   pc.onicecandidate = e => { if (e.candidate) spSend(viewer, { ty: 'ice', sid, c: e.candidate.toJSON() }); };
-  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) stopHost(true); };
-  dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hostMsg(m); };
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) stopHost(true, h); };
+  dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hostMsg(m, h); };
   await pc.setLocalDescription(await pc.createOffer());
   spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing ? playing.name : 'your desktop', ...(guest ? { guest: 1 } : {}) });
-  if (guest) toast(guest.control ? `🔗 ${guest.name} is joining and can play. Ctrl+Shift+X takes control back, Ctrl+Alt+Shift+P sets what they can do.` : `🔗 ${guest.name} is joining to watch.`, null, 7000);
-  else if (remote) { await api.shareControl(true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
+  if (spHosts.length > 1) toast(`🎮 ${label} joined as player 2. Their controller uses the arrow keys + Enter side of the keyboard.`, null, 7000);
+  else if (guest) toast(guest.control ? `🔗 ${guest.name} is joining and can play. Ctrl+Shift+X takes control back, Ctrl+Alt+Shift+P sets what they can do.` : `🔗 ${guest.name} is joining to watch.`, null, 7000);
+  else if (remote) { await hostCtl(h, true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
   else toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
 }
 // the picture froze (some games stop the screen capture when they go full screen or the PC is busy): capture again
 async function recapture(h) {
   try {
     const q = QUAL[h.qual] || QUAL.balanced, s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: q.fps, max: 60 }, width: { max: q.w }, height: { max: q.h } }, audio: false });
-    const nt = s.getVideoTracks()[0]; if (!nt || spHost !== h) { s.getTracks().forEach(t => t.stop()); return; }
-    nt.contentHint = 'motion';
-    for (const sn of h.pc.getSenders()) if (sn.track && sn.track.kind === 'video') { const old = sn.track; await sn.replaceTrack(nt); old.stop(); h.stream.removeTrack(old); h.stream.addTrack(nt); }
-    await setQuality(h, h.qual); h.still = 0;
+    const nt = s.getVideoTracks()[0]; if (!nt || !spHosts.includes(h) || !spCap) { s.getTracks().forEach(t => t.stop()); return; }
+    nt.contentHint = 'motion'; const old = spCap.getVideoTracks()[0];
+    for (const x of spHosts) for (const sn of x.pc.getSenders()) if (sn.track && sn.track.kind === 'video') await sn.replaceTrack(nt);
+    if (old) { spCap.removeTrack(old); old.stop(); } spCap.addTrack(nt); restartHostClips();
+    for (const x of spHosts) { await setQuality(x, x.qual); x.still = 0; }
   } catch { /* try again next time it freezes */ }
 }
 // WebRTC starts sending at a few hundred kbps and climbs slowly, so the first seconds look like a blurry 270p.
@@ -1093,28 +1169,69 @@ async function setQuality(h, name) {
     p.degradationPreference = 'maintain-framerate'; await sn.setParameters(p).catch(() => {});
   }
 }
-function hostMsg(m) {
-  const h = spHost; if (!h) return;
-  if (m.t === 'in') api.shareInput(m.l);
+async function hostSignal(h, d) {
+  if (d.ty === 'answer') { await h.pc.setRemoteDescription(fastStart(d.sdp)).catch(() => h.pc.setRemoteDescription(d.sdp)).catch(() => {}); spFlush(h.pc, h.q); }
+  else if (d.ty === 'ice') spIce(h.pc, h.q, d.c);
+  else if (d.ty === 'stop') stopHost(false, h);
+}
+const hostCtl = async (h, on) => { const ok = await api.shareControl(on || spHosts.some(x => x !== h && x.ctl)); h.ctl = on && ok; return ok; };
+function hostMsg(m, h) {
+  if (!h || !spHosts.includes(h)) return;
+  if (m.t === 'in') { if (h.ctl || !spHosts.some(x => x.ctl) || h.remote) api.shareInput(m.l); }
+  else if (m.t === 'clip') saveHostClip(h);
   else if (m.t === 'q' && QUAL[m.v] && m.v !== 'watch') setQuality(h, m.v);
   else if (m.t === 'ctlreq') {
-    if (h.guest) { if (!h.guest.control) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'watch' })); api.shareControl(true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
-    if (h.remote) { api.shareControl(true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
+    if (h.guest) { if (!h.guest.control) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'watch' })); hostCtl(h, true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
+    if (h.remote) { hostCtl(h, true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.asking) return;
     if (!h.dcWin && navigator.platform.indexOf('Win') !== 0) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'os' }));
     h.asking = true;
-    askToast(`🎮 ${h.viewer} wants to play your game with their keyboard and mouse. Ctrl+Shift+X takes control back any time.`, async () => { h.asking = false; if (spHost !== h) return; const ok = await api.shareControl(true); h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' })); }, () => { h.asking = false; if (spHost === h) h.dc.send(JSON.stringify({ t: 'ctlno', why: 'denied' })); });
-  } else if (m.t === 'ctlstop') { api.shareControl(false); }
-  else if (m.t === 'bye') stopHost(false);
+    askToast(`🎮 ${h.viewer} wants to play your game with their keyboard and mouse. Ctrl+Shift+X takes control back any time.`, async () => { h.asking = false; if (!spHosts.includes(h)) return; const ok = await hostCtl(h, true); h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' })); }, () => { h.asking = false; if (spHosts.includes(h)) h.dc.send(JSON.stringify({ t: 'ctlno', why: 'denied' })); });
+  } else if (m.t === 'ctlstop') { hostCtl(h, false); }
+  else if (m.t === 'bye') stopHost(false, h);
 }
-function stopHost(tell) {
-  const h = spHost; if (!h) return; spHost = null; clearInterval(h.stats);
+function stopHost(tell, h = spHosts[0]) {
+  if (!h || !spHosts.includes(h)) return; spHosts.splice(spHosts.indexOf(h), 1); clearInterval(h.stats);
   if (tell) { try { h.dc.send(JSON.stringify({ t: 'bye' })); } catch { /* closed */ } spSend(h.viewer, { ty: 'stop', sid: h.sid }); }
-  h.stream.getTracks().forEach(t => t.stop()); setTimeout(() => { try { h.pc.close(); } catch { /* gone */ } }, 300); api.shareStop();
+  setTimeout(() => { try { h.pc.close(); } catch { /* gone */ } }, 300);
+  if (!spHosts.length) { if (!playing) stopHostClips(); if (spCap) spCap.getTracks().forEach(t => t.stop()); spCap = null; api.shareStop(); }
+  else { if (h.ctl && !spHosts.some(x => x.ctl)) api.shareControl(false); if (api.multiShare) api.shareStart(playing ? playing.id : null, spHosts.map(x => x.label).join(' + ')); for (const o of spHosts) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length })); } catch { /* closed */ } } }
   toast(`Stopped sharing with ${h.label.toLowerCase() === 'your phone' ? 'your phone' : h.label}.`);
 }
-api.on('share-revoked', () => { if (spHost && spHost.remote) { stopHost(true); return; } if (spHost) { try { spHost.dc.send(JSON.stringify({ t: 'ctloff' })); } catch { /* closed */ } toast('You took back control.'); } });
-api.on('share-end', () => stopHost(true));
+function stopAllHosts(tell) { for (const h of [...spHosts]) stopHost(tell, h); }
+api.on('share-revoked', () => { for (const h of [...spHosts]) { if (h.remote && !h.guest) { stopHost(true, h); continue; } h.ctl = false; try { h.dc.send(JSON.stringify({ t: 'ctloff' })); } catch { /* closed */ } } if (spHosts.length) toast('You took back control.'); });
+api.on('share-end', () => stopAllHosts(true));
+
+// 🎬 clips, like Medal: while you play, the launcher keeps the last 30 seconds of your game, picture AND sound, in memory.
+// F8 (anywhere, even inside the game) or Ctrl+Shift+S here saves it to Videos › DB10 Clips. Nothing is saved until you press it.
+let gameClip = null; // { cap, clipper }
+async function startHostClips() {
+  if (gameClip || clipsOff() || !clipMod.clipType() || api.web) return;
+  gameClip = { cap: null, clipper: null };
+  if (api.clipKey) await api.clipKey(true); // lets this capture through (and turns on F8)
+  try {
+    const cap = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, width: { max: 1280 }, height: { max: 720 } }, audio: true });
+    if (!gameClip) { cap.getTracks().forEach(t => t.stop()); return; }
+    const vt = cap.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion';
+    gameClip.cap = cap; gameClip.clipper = clipMod.makeClipper(cap, 30);
+  } catch { gameClip = null; if (api.clipKey && !spHosts.length) api.clipKey(false); }
+}
+function stopHostClips() { const g = gameClip; gameClip = null; if (!g) return; if (g.clipper) g.clipper.stop(); if (g.cap) g.cap.getTracks().forEach(t => t.stop()); if (api.clipKey) api.clipKey(false); }
+function restartHostClips() { /* the clip recorder keeps its own capture */ }
+const clipsOff = () => { try { return localStorage.getItem('db10-clips') === '0'; } catch { return false; } };
+async function saveHostClip(h) {
+  const hostClip = gameClip && gameClip.clipper;
+  if (!hostClip) { if (h) try { h.dc.send(JSON.stringify({ t: 'clip', ok: false })); } catch { /* closed */ } return toast('Clips are off (or this PC can\'t record).'); }
+  const b = await hostClip.save(); if (!b) return toast('🎬 Nothing to save yet: clips need a few seconds of play first.');
+  const name = clipMod.clipName(playing ? playing.name : 'desktop', hostClip.ext);
+  const where = api.saveClip ? await api.saveClip(name, new Uint8Array(await b.arrayBuffer())).catch(() => null) : null;
+  if (!where) clipMod.downloadClip(b, name);
+  if (h) try { h.dc.send(JSON.stringify({ t: 'clip', ok: true, by: h.label })); } catch { /* closed */ }
+  const open = document.createElement('button'); open.className = 'btn dark small'; open.textContent = '📁 Show'; open.onclick = () => api.showClip && api.showClip(where);
+  toast(`🎬 Saved the last ${hostClip.seconds} seconds${h ? ` (${h.label} pressed clip)` : ''}${where ? ' to Videos › DB10 Clips' : ''}.`, where && api.showClip ? open : null, 7000);
+}
+addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyS' && gameClip) { e.preventDefault(); saveHostClip(null); } });
+api.on('clip-key', () => { if (gameClip) saveHostClip(null); else toast('🎬 Clips start recording when you play a game.'); });
 // ---- you watch ----
 function watchFriend(name) {
   if (spView) return toast('You are already watching someone.'); if (!pool) return toast('Sign in first.');
@@ -1125,23 +1242,38 @@ function watchFriend(name) {
 function openViewer() {
   const v = spView, el = document.createElement('div'); el.className = 'sp-wrap'; el.id = 'sp';
   el.innerHTML = `<div class="sp-top"><b>👁 ${esc(v.name)}</b><span class="muted" id="sp-game"></span><span class="spacer"></span><span id="sp-st" class="muted">Asking ${esc(v.name)}…</span>
-    <button class="btn dark small" id="sp-ctl" hidden>🎮 Ask to play</button><button class="btn dark small" id="sp-lock" hidden>🔒 Lock mouse</button><button class="btn dark small" id="sp-fs">⛶</button><button class="btn small danger-btn" id="sp-x">✕ Stop</button></div>
+    <button class="btn dark small" id="sp-ctl" hidden>🎮 Ask to play</button><button class="btn dark small" id="sp-lock" hidden>🔒 Lock mouse</button>
+    <select id="sp-map" title="What your controller presses" hidden>${Object.entries(PAD_MAPS).filter(([k]) => k !== 'p2').map(([k, m]) => `<option value="${k}">🎮 ${m.name}</option>`).join('')}</select>
+    <label class="sp-vol" title="Their game's sound">🔊<input type="range" id="sp-vol" min="0" max="100" value="80"></label><button class="btn dark small" id="sp-clip" title="Save the last 30 seconds as a video">🎬 Clip</button><button class="btn dark small" id="sp-fs">⛶</button><button class="btn small danger-btn" id="sp-x">✕ Stop</button></div>
     <video id="sp-v" autoplay playsinline></video>`;
   document.body.append(el);
   $('sp-x').onclick = () => closeViewer(true); $('sp-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(() => {}); };
   $('sp-ctl').onclick = () => { if (v.control) { v.control = false; releaseKeys(); dcSend({ t: 'ctlstop' }); ctlUi(); } else { dcSend({ t: 'ctlreq' }); $('sp-st').textContent = `Asked ${v.name} if you can play…`; } };
   $('sp-lock').onclick = () => $('sp-v').requestPointerLock();
   const vid = $('sp-v');
+  const vol = () => { try { return +(localStorage.getItem('db10-sp-vol') ?? 80); } catch { return 80; } };
+  $('sp-vol').value = vol(); vid.volume = vol() / 100;
+  $('sp-vol').oninput = e => { vid.volume = e.target.value / 100; vid.muted = false; try { localStorage.setItem('db10-sp-vol', e.target.value); } catch { /* fine */ } };
+  $('sp-clip').onclick = async () => { if (!v.clip) return toast('Nothing to clip yet.'); const b = await v.clip.save(); if (!b) return toast('Nothing to clip yet.'); clipMod.downloadClip(b, clipMod.clipName(v.name, v.clip.ext)); toast(`🎬 Saved the last ${v.clip.seconds} seconds.`); };
+  try { $('sp-map').value = localStorage.getItem('db10-sp-map') || 'general'; } catch { /* fine */ }
+  $('sp-map').onchange = e => { try { localStorage.setItem('db10-sp-map', e.target.value); } catch { /* fine */ } };
+  v.pads = []; v.slot = 1;
+  v.padOn = e => { if (v.control) toast(`🎮 ${padName(e.gamepad.id)} connected: it plays ${v.name}'s game${v.slot === 2 ? ' as player 2' : ''}.`); ctlUi(); };
+  addEventListener('gamepadconnected', v.padOn);
   vid.onmousemove = e => { if (!v.control) return; if (document.pointerLockElement === vid) { v.dx += e.movementX; v.dy += e.movementY; } else { const p = vidPoint(vid, e); if (p) v.abs = p; } };
   vid.onmousedown = e => { if (v.control) { e.preventDefault(); const p = vidPoint(vid, e); if (p && document.pointerLockElement !== vid) v.buf.push({ t: 'ma', ...p }); v.buf.push({ t: 'md', b: e.button }); } };
   vid.onmouseup = e => { if (v.control) v.buf.push({ t: 'mu', b: e.button }); };
   vid.oncontextmenu = e => e.preventDefault();
   vid.onwheel = e => { if (v.control) { e.preventDefault(); v.buf.push({ t: 'mw', y: e.deltaY }); } };
   v.keys = e => { if (!v.control || !document.getElementById('sp')) return; if (e.repeat) { e.preventDefault(); return; } e.preventDefault(); const t = e.type === 'keydown' ? 'kd' : 'ku'; if (t === 'kd') v.held.add(e.code); else v.held.delete(e.code); v.buf.push({ t, c: e.code }); };
-  v.blur = () => releaseKeys();
+  v.blur = () => { releaseKeys(); for (const p of v.pads) if (p) p.release(); };
   addEventListener('keydown', v.keys, true); addEventListener('keyup', v.keys, true); addEventListener('blur', v.blur);
   v.tick = setInterval(() => { // send input in small bundles, about 60 a second
-    if (!v.control) return;
+    if (!v.control) { for (const p of v.pads) if (p) p.release(); if (!v.buf.length) return; }
+    else { // controllers: player 1 uses the picked preset; player 2 (or a second controller here) the other side of the keyboard
+      const gps = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
+      gps.forEach((gp, i) => { if (i > 1) return; const p = v.pads[i] || (v.pads[i] = makePad(x => v.buf.push(x))); p.tick(gp, PAD_MAPS[v.slot === 2 || i === 1 ? 'p2' : ($('sp-map') ? $('sp-map').value : 'general')]); });
+    }
     if (v.dx || v.dy) { v.buf.push({ t: 'mr', x: v.dx, y: v.dy }); v.dx = v.dy = 0; }
     if (v.abs) { v.buf.unshift({ t: 'ma', ...v.abs }); v.abs = null; }
     if (!v.buf.length) return;
@@ -1160,17 +1292,19 @@ function dcSend(m) { try { if (spView && spView.dc && spView.dc.readyState === '
 function ctlUi() {
   const v = spView; if (!v || !$('sp-ctl')) return;
   $('sp-ctl').hidden = !v.dc || v.win === false; $('sp-ctl').textContent = v.control ? '✋ Stop playing' : '🎮 Ask to play'; $('sp-lock').hidden = !v.control;
-  $('sp-st').textContent = v.control ? 'You are playing. Lock the mouse to aim or look around; Esc unlocks it.' : `Watching ${v.name}`;
+  const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(Boolean); $('sp-map').hidden = !v.control || !pad || v.slot === 2;
+  $('sp-st').textContent = (v.of > 1 ? `P${v.slot} · ` : '') + (v.control ? (v.slot === 2 ? 'You are player 2: your controller (or the arrow keys + Enter) is yours.' : 'You are playing. Lock the mouse to aim or look around; Esc unlocks it.') : `Watching ${v.name}`);
 }
 async function viewOffer(d) {
   const v = spView; if (v.pc) return; clearTimeout(v.wait); v.win = d.win;
   const pc = v.pc = new RTCPeerConnection({ iceServers: SP_ICE });
-  pc.ontrack = e => { const vid = $('sp-v'); if (vid && vid.srcObject !== e.streams[0]) vid.srcObject = e.streams[0]; };
+  pc.ontrack = e => { const vid = $('sp-v'); if (vid && vid.srcObject !== e.streams[0]) { vid.srcObject = e.streams[0]; vid.muted = false; } if (!v.clip && e.track.kind === 'video') setTimeout(() => { if (spView === v && !v.clip) v.clip = clipMod.makeClipper(e.streams[0], 30); }, 1500); };
   pc.ondatachannel = e => { if (e.channel.label === 'mv') { v.mv = e.channel; return; } v.dc = e.channel; v.dc.onopen = ctlUi; v.dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; }
     if (m.t === 'ctlok') { v.control = true; toast(`🎮 You're playing ${v.name}'s game!`); }
     else if (m.t === 'ctlno') { v.control = false; toast(m.why === 'os' ? 'Playing someone else\'s game works when they are on Windows.' : `${v.name} said no to playing.`); }
     else if (m.t === 'ctloff') { v.control = false; releaseKeys(); toast(`${v.name} took back control.`); }
     else if (m.t === 'bye') { closeViewer(false); toast(`${v.name} stopped sharing.`); return; }
+    else if (m.t === 'slot') { const was = v.slot; v.slot = m.n || 1; v.of = m.of || 1; if (m.other) toast(`🎮 ${m.other} joined ${v.name}'s game as player 2.`); if (was !== v.slot) for (const p of v.pads) if (p) p.release(); }
     ctlUi(); }; };
   pc.onicecandidate = e => { if (e.candidate) spSend(v.name, { ty: 'ice', sid: v.sid, c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { closeViewer(true); toast(`Couldn't connect to ${v.name}. One of your networks may block direct connections.`); } };
@@ -1182,7 +1316,7 @@ async function viewOffer(d) {
 function closeViewer(tell) {
   const v = spView; if (!v) return; spView = null;
   if (tell) { try { if (v.dc && v.dc.readyState === 'open') v.dc.send(JSON.stringify({ t: 'bye' })); } catch { /* closed */ } spSend(v.name, { ty: 'stop', sid: v.sid }); }
-  clearTimeout(v.wait); clearInterval(v.tick); removeEventListener('keydown', v.keys, true); removeEventListener('keyup', v.keys, true); removeEventListener('blur', v.blur);
+  clearTimeout(v.wait); clearInterval(v.tick); removeEventListener('gamepadconnected', v.padOn); if (v.clip) v.clip.stop(); removeEventListener('keydown', v.keys, true); removeEventListener('keyup', v.keys, true); removeEventListener('blur', v.blur);
   if (document.pointerLockElement) document.exitPointerLock(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setTimeout(() => { try { if (v.pc) v.pc.close(); } catch { /* gone */ } }, 300); const el = $('sp'); if (el) el.remove();
 }
@@ -1217,3 +1351,101 @@ document.getElementById('phone-btn').onclick = () => {
   inv.onclick = () => { if (!me) return toast('Sign in first.'); const url = makeInvite(); navigator.clipboard.writeText(url).catch(() => {}); toast(`🔗 Invite link copied (works for 2 hours): ${url}  You'll be asked before anyone joins. Ctrl+Alt+Shift+P sets what they can do.`, null, 12000); };
   wrap.append(inv, t, x); toast('📱 On your phone, open db10.fun/play and sign in with this account. Keep this launcher open.', wrap, 30000);
 };
+
+/* ----- 🎙 voice party: talk with friends while you play. Peer to peer like remote play, so voices never pass a server.
+   Everyone connects to everyone (fine for a handful of people). Invites come only from friends. ----- */
+let party = null; // { id, members: [names], left: Set, peers: Map(lower name -> { pc, q, audio }), mic, muted }
+const isFriend = n => me && me.friends.some(f => f.toLowerCase() === String(n).toLowerCase());
+const PARTY_MAX = 6;
+async function partyMic() {
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+}
+async function partyInvite(friend) {
+  if (!pool || !me) return toast('Sign in first.');
+  if (!party) {
+    let mic; try { mic = await partyMic(); } catch { return toast("🎙 Couldn't use your microphone. Check one is plugged in and allowed."); }
+    party = { id: Math.random().toString(36).slice(2, 10), members: [me.name], left: new Set(), peers: new Map(), mic, muted: false, invited: new Set() };
+    partyBar();
+  }
+  if (party.members.length >= PARTY_MAX) return toast(`Parties hold up to ${PARTY_MAX} people.`);
+  party.invited.add(friend.toLowerCase());
+  spSend(friend, { ty: 'pty-inv', pid: party.id, members: party.members });
+  toast(`🎙 Invited ${friend} to your voice party.`);
+}
+function partySignal(d, from) {
+  const lf = from.toLowerCase();
+  if (d.ty === 'pty-inv') {
+    if (!isFriend(from)) return;
+    if (party && party.id === d.pid) return;
+    askToast(`🎙 ${from} invites you to a voice party${party ? ' (you will leave your current one)' : ''}.`, async () => {
+      let mic; try { mic = await partyMic(); } catch { return toast("🎙 Couldn't use your microphone. Check one is plugged in and allowed."); }
+      if (party) partyLeave(true);
+      party = { id: d.pid, members: [...new Set([...(d.members || []).map(String), from, me.name])].slice(0, PARTY_MAX), left: new Set(), peers: new Map(), mic, muted: false, invited: new Set() };
+      spSend(from, { ty: 'pty-join', pid: d.pid }); partyBar();
+    }, () => spSend(from, { ty: 'pty-no', pid: d.pid }), 30000);
+    return;
+  }
+  if (!party || d.pid !== party.id) return;
+  const known = party.members.some(m => m.toLowerCase() === lf);
+  if (d.ty === 'pty-no') { if (party.invited.has(lf)) toast(`${from} can't talk right now.`); return; }
+  if (d.ty === 'pty-join') { // someone I invited said yes: tell everyone who's in
+    if (!party.invited.has(lf) || party.members.length >= PARTY_MAX) return;
+    party.invited.delete(lf); party.left.delete(lf); if (!known) party.members.push(from);
+    for (const m of party.members) if (m.toLowerCase() !== me.name.toLowerCase()) spSend(m, { ty: 'pty-mem', pid: party.id, members: party.members });
+    toast(`🎙 ${from} joined the party.`); partyConnect(); partyBar(); return;
+  }
+  // the party id is only ever sent to the people in it, so knowing it means you're in (messages can arrive out of order)
+  if (!known && d.ty !== 'pty-bye') { if (party.left.has(lf) || party.members.length >= PARTY_MAX) return; party.members.push(from); partyBar(); }
+  if (d.ty === 'pty-mem') { for (const m of (d.members || []).map(String).slice(0, PARTY_MAX)) if (!party.left.has(m.toLowerCase()) && !party.members.some(x => x.toLowerCase() === m.toLowerCase())) party.members.push(m); partyConnect(); partyBar(); }
+  else if (d.ty === 'pty-off') partyAnswer(from, d);
+  else if (d.ty === 'pty-ans') { const p = party.peers.get(lf); if (p && p.pc.signalingState === 'have-local-offer') p.pc.setRemoteDescription(d.sdp).then(() => spFlush(p.pc, p.q)).catch(() => {}); }
+  else if (d.ty === 'pty-ice') { const p = party.peers.get(lf); if (p) spIce(p.pc, p.q, d.c); }
+  else if (d.ty === 'pty-bye') { partyDrop(lf); party.left.add(lf); party.members = party.members.filter(m => m.toLowerCase() !== lf); toast(`🎙 ${from} left the party.`); partyBar(); }
+}
+function partyPeer(name) {
+  const lf = name.toLowerCase(); let p = party.peers.get(lf); if (p) return p;
+  const pc = new RTCPeerConnection({ iceServers: SP_ICE }); p = { pc, q: [], name, audio: new Audio() }; party.peers.set(lf, p);
+  p.audio.autoplay = true;
+  for (const t of party.mic.getAudioTracks()) pc.addTrack(t, party.mic);
+  pc.ontrack = e => { p.audio.srcObject = e.streams[0]; p.audio.play().catch(() => {}); talkMeter(p, e.streams[0]); };
+  pc.onicecandidate = e => { if (e.candidate && party) spSend(name, { ty: 'pty-ice', pid: party.id, c: e.candidate.toJSON() }); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && party) { partyDrop(lf); toast(`🎙 Couldn't reach ${name} directly (their network blocks it).`); } partyBar(); };
+  return p;
+}
+async function partyConnect() { // the name that sorts first calls the other, so each pair connects once
+  if (!party) return;
+  for (const m of party.members) {
+    const lf = m.toLowerCase(); if (lf === me.name.toLowerCase() || party.peers.has(lf) || !(me.name.toLowerCase() < lf)) continue;
+    const p = partyPeer(m); await p.pc.setLocalDescription(await p.pc.createOffer());
+    spSend(m, { ty: 'pty-off', pid: party.id, sdp: p.pc.localDescription });
+  }
+}
+async function partyAnswer(from, d) {
+  const old = party.peers.get(from.toLowerCase()); if (old) partyDrop(from.toLowerCase());
+  const p = partyPeer(from); await p.pc.setRemoteDescription(d.sdp).catch(() => {}); await spFlush(p.pc, p.q);
+  await p.pc.setLocalDescription(await p.pc.createAnswer()); spSend(from, { ty: 'pty-ans', pid: party.id, sdp: p.pc.localDescription });
+}
+function partyDrop(lf) { const p = party && party.peers.get(lf); if (!p) return; party.peers.delete(lf); clearInterval(p.meter); try { p.pc.close(); } catch { /* gone */ } p.audio.srcObject = null; }
+function partyLeave(quiet) {
+  if (!party) return; const P = party;
+  for (const m of P.members) if (m.toLowerCase() !== me.name.toLowerCase()) spSend(m, { ty: 'pty-bye', pid: P.id });
+  for (const lf of [...P.peers.keys()]) partyDrop(lf);
+  P.mic.getTracks().forEach(t => t.stop()); party = null; partyBar(); if (!quiet) toast('🎙 You left the party.');
+}
+let talkCtx = null;
+function talkMeter(p, stream) { // who's talking lights up
+  try { talkCtx = talkCtx || new AudioContext(); const an = talkCtx.createAnalyser(); an.fftSize = 512; talkCtx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
+    clearInterval(p.meter); p.meter = setInterval(() => { an.getByteTimeDomainData(buf); let x = 0; for (const v of buf) x = Math.max(x, Math.abs(v - 128)); const t = x > 14; if (t !== p.talk) { p.talk = t; const el = document.querySelector(`#party-bar [data-who="${CSS.escape(p.name.toLowerCase())}"]`); if (el) el.classList.toggle('talk', t); } }, 120);
+  } catch { /* no meter */ }
+}
+function partyBar() {
+  let bar = $('party-bar');
+  if (!party) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'party-bar'; document.body.append(bar); }
+  const others = party.members.filter(m => m.toLowerCase() !== me.name.toLowerCase());
+  bar.innerHTML = `<b>🎙 Party</b><span class="who">${others.length ? others.map(m => { const p = party.peers.get(m.toLowerCase()), ok = p && p.pc.connectionState === 'connected'; return `<span data-who="${esc(m.toLowerCase())}" title="${ok ? 'connected' : 'connecting…'}">${ok ? '' : '⏳ '}${esc(m)}</span>`; }).join('') : '<span class="muted">Invite friends with 🎙 in FRIENDS</span>'}</span>
+    <button class="btn dark small" id="pty-mute">${party.muted ? '🔇 Unmute' : '🎤 Mute'}</button><button class="btn small danger-btn" id="pty-leave">Leave</button>`;
+  $('pty-mute').onclick = () => { party.muted = !party.muted; for (const t of party.mic.getAudioTracks()) t.enabled = !party.muted; partyBar(); };
+  $('pty-leave').onclick = () => partyLeave();
+}
+addEventListener('beforeunload', () => { if (party) partyLeave(true); });

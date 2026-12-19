@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-03",
   "launcher": {
-    "version": "1.9.1",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.9.1.exe",
+    "version": "1.10.0",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.10.0.exe",
     "notes": [
+      "1.10: 🎬 Clips like Medal: while you play, F8 saves the last 30 seconds (picture and game sound) to Videos › DB10 Clips. 🎮 Controllers work in remote play (phone, browser or a friend's launcher), with presets for driving, Minecraft and more. 👥 Two people can play your PC at once (player 2 gets the arrow keys + Enter side), 🔊 a volume slider for your PC's sound, 🎙 voice parties with friends (🎙 in FRIENDS), pop-ups when friends start playing (Watch / Play too), 📊 Stats and 🎬 Clips tabs on each game, a proper game library on your phone, and updates now install themselves quietly while DB10 sits in the tray.",
       "Remote play with the launcher closed: closing the DB10 window now keeps it running as an icon by the clock, so your phone or a friend can still play your PC. It also starts with your PC, quietly. Click the icon to open DB10, right-click it to quit or to turn either of these off.",
       "Wake and sleep your PC from your phone: on db10.fun/play, 😴 puts your PC to sleep and 💤 Wake turns it back on through another PC or laptop at home with DB10 open. Invite links: press 📱, then Copy invite link, and anyone can join your game from a browser with no account. You choose if they just watch or can play. Secret guest controls: press Ctrl+Alt+Shift+P on your PC to choose what guests can do (stop them closing the game, switching apps or pressing certain keys); people playing from afar can never open it. Mouse movement now travels on a faster channel, for less input lag on Wi-Fi.",
       "Smoother remote play in heavy games: the launcher checks which video formats your graphics card can encode and streams in one of those, so the game keeps your processor. The stream also gets priority over the game, and if the picture ever freezes it restarts by itself.",
@@ -28,7 +29,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.9.1-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.10.0-mac-arm64.tar.xz"
   },
   "games": [
     {

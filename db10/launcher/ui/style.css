@@ -455,5 +455,23 @@ details.danger { margin-top: 14px; } details.danger summary { color: #f87171; cu
 /* spectate / remote play */
 .sp-wrap { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; }
 .sp-top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(10,14,24,.95); border-bottom: 1px solid var(--line); color: #fff; }
+.sp-vol { display: flex; align-items: center; gap: 4px; font-size: 14px; } .sp-vol input { width: 90px; accent-color: var(--accent, #66c0f4); }
+.sp-top select { background: #1b2433; color: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
 .sp-wrap video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; outline: none; }
 .danger-btn { background: #e5484d; color: #fff; }
+
+/* 1.10: game page stats + media, party bar */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.stat-card { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.stat-card small { display: block; color: #8f98a0; font-size: 12px; } .stat-card b { font-size: 18px; color: #fff; }
+.bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; height: 120px; align-items: end; }
+.bars .bar { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.bars .bar i { display: block; width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(#66c0f4, #3b7bd4); }
+.bars .bar small { color: #8f98a0; font-size: 11px; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 8px; }
+.media { background: rgba(255,255,255,.04); border-radius: 10px; overflow: hidden; } .media video, .media img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; }
+.media small { display: block; padding: 6px 8px; color: #8f98a0; } .media a { color: #66c0f4; }
+video.trailer { width: 100%; max-width: 760px; border-radius: 10px; background: #000; margin-bottom: 14px; }
+#party-bar { position: fixed; left: 14px; bottom: 14px; z-index: 55; display: flex; align-items: center; gap: 8px; background: rgba(16,22,34,.96); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.4); font-size: 13px; }
+#party-bar .who { display: flex; gap: 4px; flex-wrap: wrap; max-width: 320px; } #party-bar .who span { background: rgba(255,255,255,.08); border-radius: 6px; padding: 2px 7px; }
+#party-bar .who span.talk { background: rgba(61,220,132,.35); }

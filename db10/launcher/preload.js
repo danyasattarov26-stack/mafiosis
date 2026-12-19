@@ -31,6 +31,11 @@ contextBridge.exposeInMainWorld('db10', {
   getPerm: () => ipcRenderer.invoke('getPerm'),
   setPerm: p => ipcRenderer.invoke('setPerm', p),
   shareInput: list => ipcRenderer.send('shareInput', list),
+  multiShare: true,
+  clipKey: on => ipcRenderer.invoke('clipKey', on),
+  saveClip: (name, bytes) => ipcRenderer.invoke('saveClip', name, bytes),
+  showClip: f => ipcRenderer.invoke('showClip', f),
+  listClips: () => ipcRenderer.invoke('listClips'),
   pickExe: id => ipcRenderer.invoke('pickExe', id),
   forgetExe: id => ipcRenderer.invoke('forgetExe', id),
   addGame: () => ipcRenderer.invoke('addGame'),
@@ -46,5 +51,5 @@ contextBridge.exposeInMainWorld('db10', {
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
   uiReady: () => ipcRenderer.send('uiReady'),
-  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar', 'perm-open', 'perm-blocked'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar', 'perm-open', 'perm-blocked', 'clip-key'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });
