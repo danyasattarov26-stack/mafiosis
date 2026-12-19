@@ -9,7 +9,7 @@
   - The launcher updates itself with electron-updater from the GitHub releases.
   - Its screens (ui/) also update live from the store (launcher/ui/ui.json), with no reinstall: see checkUi().
 */
-const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen, Tray, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, shell, safeStorage, Menu, dialog, desktopCapturer, powerSaveBlocker, session, globalShortcut, screen, Tray, nativeImage } = require('electron');
 // show the PC's real local address to WebRTC, so phones on the same Wi-Fi can reach it (iPhones can't resolve the hidden .local names)
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 // remote play: let the graphics card encode the stream (Chromium leaves basic H.264 to the processor by default,
@@ -543,10 +543,6 @@ function createMain() {
   mainWin.on('close', ev => {
     if (quitting || lib.tray === false) return;
     ev.preventDefault(); mainWin.hide();
-    if (!lib.trayTold) {
-      lib.trayTold = true; saveLib();
-      try { new Notification({ title: 'DB10 is still running', body: 'Remote play keeps working while the window is closed. Right-click the DB10 icon by the clock to quit.', icon: path.join(__dirname, 'ui', 'icon.png') }).show(); } catch { /* no notifications */ }
-    }
   });
   mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   mainWin.loadURL('db10://launcher/index.html'); watchUi();
