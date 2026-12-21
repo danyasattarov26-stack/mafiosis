@@ -44,6 +44,7 @@ a { color: inherit; } h1, h2, p { margin: 0; }
 .about { padding: 130px 0 120px; display: grid; grid-template-columns: 1fr 1.35fr; gap: 40px 80px; } h2.big { font: 300 clamp(26px, 3.4vw, 42px)/1.2 var(--display); letter-spacing: -.03em; }
 .about div { display: grid; gap: 20px; font-size: 19px; color: #cfccda; max-width: 60ch; }
 
+.about p a { color: #fff; text-underline-offset: 4px; text-decoration-color: #ffffff66; } .about p a:hover { text-decoration-color: #fff; }
 .all { padding-bottom: 120px; } .list { list-style: none; margin: 34px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 6px 24px; }
 .list a { display: grid; grid-template-columns: 60px 1fr; gap: 16px; align-items: center; padding: 12px; margin-inline: -12px; border-radius: 16px; text-decoration: none; } .list a:hover { background: #ffffff12; }
 .list img { width: 60px; height: 60px; border-radius: 14px; object-fit: cover; } .list b { font-weight: 600; display: block; line-height: 1.3; } .list span { color: var(--soft); font-size: 15px; line-height: 1.4; display: block; }
@@ -76,9 +77,10 @@ footer { border-top: 1px solid var(--edge); color: var(--soft); font-size: 14px;
 <section class="about page" id="about">
   <h2 class="big">About me</h2>
   <div>
-    <p>I make games and put them here so anyone can play. Most of them open right in your browser, with nothing to install.</p>
-    <p>No two are alike. There's a driving game where every panel dents, a quiz where you win with the answer nobody else thought of, an action game where time only moves when you do, and a zombie ape shooter you can play in VR.</p>
-    <p>I also made my own launcher, for playing with friends and keeping all of it in one place.</p>
+    <p>The first game I made was <a href="/skyfarer">Skyfarer</a>. The one I'm proudest of is <a href="/rarefied">Rarefied</a>: I liked making it, and I really like how it turned out.</p>
+    <p>When I'm not making games, I'm mostly playing with my friend over remote play, which I built into <a href="/launcher/">my own launcher</a>. Also Roblox.</p>
+    <p>I have a dog named Dafi. Or Duffy. Either works.</p>
+    <p>What's next? Something big. Really big.</p>
   </div>
 </section>
 
