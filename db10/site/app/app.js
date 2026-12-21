@@ -160,7 +160,7 @@ function actionButtons(g, big = true) {
     : `<button class="btn install" data-act="extbuy">Buy · ${esc(g.external.store)}</button>${api.web ? '<span class="muted" style="align-self:center">Already own it? Add it in the DB10 launcher.</span>' : '<button class="btn dark" data-act="pickexe">I already own the game</button>'}`;
   if (queued.includes(g.id)) return '<button class="btn install" disabled>Queued</button><button class="btn dark" data-act="pause">Cancel</button>';
   if (g.pts && !ownsGame(g)) return `<button class="btn play" data-act="ptsbuy">Buy · 🪙 ${g.pts.toLocaleString()}</button>${me ? `<span class="muted" style="align-self:center">You have 🪙 ${(me.pts || 0).toLocaleString()}</span>` : ''}`;
-  if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
+  if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/launcher/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
   if (!ownsGame(g)) return buying && buying.id === g.id ? '<button class="btn install" disabled>Waiting for payment…</button><button class="btn dark" data-act="buy">Open checkout again</button>' : `<button class="btn install" data-act="buy">Buy · ${esc(g.price)}</button>`;
   if (!gotGame(g)) return `<button class="btn install" data-act="get">＋ Get${g.paid ? '' : ' · Free'}</button>`;
   if (!e.installed) return `<button class="btn install" data-act="install">${paused[g.id] != null ? `▶ Resume download (${paused[g.id]}%)` : '⬇ Install'}</button>`;

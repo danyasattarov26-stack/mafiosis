@@ -9,6 +9,6 @@ html = html.replace('<html lang="en">', '<html lang="en" class="web">')
   .replace('<script type="module" src="app.js"></script>', '<script src="web-bridge.js"></script>\n<script type="module" src="app.js"></script>')
   .replace('<title>DB10</title>', '<title>DB10</title>\n<link rel="icon" href="/img/db10-icon.png">')
   .replace(/src="img\//g, 'src="/img/')
-  .replace('</nav>', '</nav>\n  <a class="get-app" href="/">Get the launcher</a>');
+  .replace('</nav>', '</nav>\n  <a class="get-app" href="/launcher/">Get the launcher</a>');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 console.log('site/app updated');
