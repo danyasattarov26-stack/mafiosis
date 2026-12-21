@@ -1,0 +1,58 @@
+// Player settings: a graphics preset (potato … ultimate), render distance, simulation range, resolution,
+// shadows and a frame-rate cap. Saved in localStorage. Some parts of a preset (how many people and cars
+// exist, buffer sizes, antialiasing) are fixed at boot, so changing the preset reloads the game.
+
+export type Preset = "potato" | "low" | "medium" | "high" | "ultra" | "ultimate";
+export interface PresetDef {
+  label: string; quality: "low" | "medium" | "high";
+  render: number; mid: number; near: number; sim: number;
+  peds: number; traffic: number; maxRes: number; shadows: boolean;
+  /** building buffer sizes: near, mid, far */
+  caps: [number, number, number];
+  /** smallest building height drawn in the distance */
+  farMinH: number;
+}
+export const PRESETS: Record<Preset, PresetDef> = {
+  potato: { label: "Potato", quality: "low", render: 900, mid: 380, near: 200, sim: 110, peds: 10, traffic: 14, maxRes: 0.75, shadows: false, caps: [9000, 24000, 40000], farMinH: 16 },
+  low: { label: "Low", quality: "low", render: 1600, mid: 700, near: 300, sim: 150, peds: 20, traffic: 28, maxRes: 1.5, shadows: false, caps: [16000, 48000, 90000], farMinH: 12 },
+  medium: { label: "Medium", quality: "medium", render: 2400, mid: 800, near: 300, sim: 170, peds: 30, traffic: 40, maxRes: 2, shadows: true, caps: [16000, 48000, 90000], farMinH: 12 },
+  high: { label: "High", quality: "high", render: 3000, mid: 900, near: 300, sim: 200, peds: 40, traffic: 52, maxRes: 2, shadows: true, caps: [16000, 48000, 90000], farMinH: 12 },
+  ultra: { label: "Ultra", quality: "high", render: 7000, mid: 1500, near: 400, sim: 300, peds: 60, traffic: 80, maxRes: 2, shadows: true, caps: [24000, 90000, 220000], farMinH: 8 },
+  ultimate: { label: "Ultimate", quality: "high", render: 60000, mid: 2500, near: 500, sim: 450, peds: 90, traffic: 120, maxRes: 2, shadows: true, caps: [30000, 160000, 600000], farMinH: 0 },
+};
+export const PRESET_ORDER: Preset[] = ["potato", "low", "medium", "high", "ultra", "ultimate"];
+export const FPS_CAPS = [30, 60, 90, 120, 144, 165, 240, 0];
+
+export interface Settings {
+  preset: Preset;
+  /** view distance, m */
+  render: number;
+  /** how far around you people and traffic are simulated, m */
+  sim: number;
+  /** 0 = automatic (holds the frame rate), else a fixed render scale */
+  res: number;
+  shadows: boolean;
+  /** max frames per second, 0 = unlimited */
+  fps: number;
+}
+
+const KEY = "lisbon.settings";
+const IS_TOUCH = typeof window !== "undefined" && (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 1 && !matchMedia("(pointer: fine)").matches));
+
+export function defaults(preset: Preset): Settings {
+  const p = PRESETS[preset];
+  return { preset, render: p.render, sim: p.sim, res: 0, shadows: p.shadows, fps: 60 };
+}
+
+function load(): Settings {
+  const first: Preset = (window as any).patch?.quality === "low" ? "low" : IS_TOUCH ? "medium" : "high";
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s && PRESETS[s.preset as Preset]) return { ...defaults(s.preset), ...s };
+  } catch { /* first visit */ }
+  return defaults(first);
+}
+
+export const SETTINGS: Settings = load();
+export const preset = () => PRESETS[SETTINGS.preset];
+export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(SETTINGS)); } catch { /* private mode */ } }

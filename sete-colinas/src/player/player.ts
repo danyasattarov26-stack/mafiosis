@@ -1,0 +1,246 @@
+import * as THREE from "three";
+import type RAPIER from "@dimforge/rapier3d-compat";
+import { R, world, groups, G_PLAYER, G_STATIC, G_VEHICLE, G_PED } from "../core/physics";
+import { Person, Hold } from "../game/folk";
+import { Input } from "../core/input";
+import { heightAt } from "../world/heightmap";
+import { WATER_LEVEL } from "../config";
+import { damp, wrapAngle } from "../core/math";
+
+const RADIUS = 0.34, HALF = 0.56; // capsule: 1.8 m tall
+
+export type PlayerState = "foot" | "swim" | "climb" | "vehicle" | "down";
+
+export class Player {
+  root = new THREE.Group();
+  person: Person;
+  get model() { return this.person.model; }
+  get pivot() { return this.person.pivot; }
+  /** weapon pose, set by the combat code */
+  hold: Hold = "none"; aiming = false; aimPitch = 0; recoil = 0;
+  /** melee/punch in progress: seconds left of `strikeDur` */
+  strikeT = 0; strikeDur = 0.4; lefty = false;
+  armour = 0;
+  body!: RAPIER.RigidBody;
+  collider!: RAPIER.Collider;
+  ctrl!: RAPIER.KinematicCharacterController;
+  pos = new THREE.Vector3();
+  vel = new THREE.Vector3();
+  facing = 0;
+  state: PlayerState = "foot";
+  grounded = false;
+  health = 100;
+  money = 250;
+  speed = 0;
+  private climbFrom = new THREE.Vector3(); private climbTo = new THREE.Vector3(); private climbT = 0;
+  private downT = 0;
+  punchT = 0;
+  /** set by the game: called when a punch lands, with the point in front of the player */
+  onPunch: ((p: THREE.Vector3, dir: THREE.Vector3) => void) | null = null;
+
+  constructor(private scene: THREE.Scene, x: number, z: number, outfit = "graffitiArtist") {
+    this.person = new Person(outfit);
+    this.root.add(this.person.root);
+    scene.add(this.root);
+    this.spawn(x, z);
+  }
+
+  /** change clothes: swap the character model, keeping what's in hand */
+  setOutfit(key: string) {
+    const held = this.person.held;
+    this.person.hold(null);
+    this.root.remove(this.person.root);
+    this.person = new Person(key);
+    this.root.add(this.person.root);
+    this.person.hold(held);
+  }
+
+  spawn(x: number, z: number, y?: number) {
+    const gy = y ?? heightAt(x, z) + 0.2;
+    if (this.body) world.removeRigidBody(this.body);
+    this.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, gy + RADIUS + HALF, z));
+    this.collider = world.createCollider(
+      R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(groups(G_PLAYER, G_STATIC | G_VEHICLE | G_PED)),
+      this.body,
+    );
+    if (!this.ctrl) {
+      this.ctrl = world.createCharacterController(0.05);
+      this.ctrl.setUp({ x: 0, y: 1, z: 0 });
+      this.ctrl.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+      this.ctrl.setMinSlopeSlideAngle((60 * Math.PI) / 180);
+      this.ctrl.enableAutostep(0.45, 0.25, true);
+      this.ctrl.enableSnapToGround(0.4);
+      this.ctrl.setApplyImpulsesToDynamicBodies(true);
+      this.ctrl.setCharacterMass(80);
+    }
+    this.pos.set(x, gy, z);
+    this.vel.set(0, 0, 0);
+    this.state = "foot";
+    this.root.visible = true;
+  }
+
+  /** in the metro: no terrain clamp, no swimming */
+  underground = false;
+
+  /** kept for older callers: animation comes from the procedural rig */
+  play(_name: string, _fade = 0.2, _timeScale = 1) { /* no clips */ }
+
+  /** Ride visibly on a bike/boat/heli seat: the root follows the seat, seated pose. */
+  ride(dt: number, seat: THREE.Vector3, q: THREE.Quaternion, _grip = 1) {
+    this.root.visible = true;
+    const P = this.person;
+    P.pose.sit = 1; P.pose.aiming = false; P.pose.strike = -1; P.pose.handsUp = 0;
+    P.animate(dt, 0);
+    P.pivot.rotation.set(0, 0, 0); P.pivot.position.set(0, 0, 0);
+    this.root.quaternion.copy(q);
+    this.root.position.copy(seat).add(new THREE.Vector3(0, -0.95 + 0.12, -0.1).applyQuaternion(q));
+  }
+
+  /** Remove from physics while driving. */
+  setInVehicle(inside: boolean) {
+    this.state = inside ? "vehicle" : "foot";
+    this.root.visible = !inside;
+    if (!inside) { this.root.quaternion.identity(); }
+    this.collider.setEnabled(!inside);
+  }
+
+  /** damage: body armour soaks most of it first */
+  hurt(dmg: number) {
+    const a = Math.min(this.armour, dmg * 0.75);
+    this.armour -= a; this.health = Math.max(0, this.health - (dmg - a));
+    this.hurtT = 0.35;
+  }
+  /** seconds of the red hurt flash left */
+  hurtT = 0;
+
+  knockDown(impulse: THREE.Vector3, t = 2.2) {
+    this.state = "down";
+    this.downT = t;
+    this.vel.copy(impulse);
+  }
+
+  update(dt: number, input: Input | null, camYaw: number) {
+    if (this.state === "vehicle") return;
+    this.punchT = Math.max(0, this.punchT - dt);
+    this.strikeT = Math.max(0, this.strikeT - dt);
+    this.recoil = Math.max(0, this.recoil - dt * 8);
+    const t = this.body.translation();
+    const feetY = t.y - RADIUS - HALF;
+
+    if (this.state === "climb") {
+      this.climbT += dt / 0.55;
+      const k = Math.min(1, this.climbT);
+      const p = new THREE.Vector3().lerpVectors(this.climbFrom, this.climbTo, k);
+      p.y = this.climbFrom.y + (this.climbTo.y - this.climbFrom.y) * Math.min(1, k * 1.6);
+      this.body.setNextKinematicTranslation({ x: p.x, y: p.y + RADIUS + HALF, z: p.z });
+      this.pos.copy(p);
+      this.syncModel(dt);
+      this.person.pose.handsUp = 1 - k; this.person.animate(dt, 0);
+      if (k >= 1) { this.state = "foot"; this.vel.set(0, 0, 0); this.person.pose.handsUp = 0; }
+      return;
+    }
+
+    // input → desired horizontal velocity
+    let mx = 0, mz = 0, sprint = false;
+    if (input && this.state !== "down") {
+      const f = input.forward, s = input.steer;
+      const sn = Math.sin(camYaw), cs = Math.cos(camYaw);
+      // camera looks along -z when yaw = 0
+      mx = s * cs - f * sn; mz = -s * sn - f * cs;
+      const m = Math.hypot(mx, mz);
+      if (m > 1) { mx /= m; mz /= m; }
+      sprint = input.sprint;
+    }
+    const water = this.underground ? 0 : WATER_LEVEL - feetY;
+    const swimming = water > 1.35;
+    if (this.state !== "down") this.state = swimming ? "swim" : "foot";
+    const maxSpeed = this.state === "swim" ? (sprint ? 3.6 : 2.2) : sprint ? 7.2 : 3.4;
+    const accel = this.grounded || this.state === "swim" ? 14 : 3;
+    if (this.state === "down") {
+      this.vel.x = damp(this.vel.x, 0, 3, dt); this.vel.z = damp(this.vel.z, 0, 3, dt);
+      this.downT -= dt;
+      if (this.downT <= 0 && this.health > 0) { this.state = "foot"; }
+    } else {
+      this.vel.x = damp(this.vel.x, mx * maxSpeed, accel, dt);
+      this.vel.z = damp(this.vel.z, mz * maxSpeed, accel, dt);
+    }
+
+    if (this.state === "swim") {
+      // float with the head above water
+      const target = WATER_LEVEL - 1.25;
+      this.vel.y = (target - feetY) * 3;
+      if (input?.jumpHit) this.vel.y = 3;
+    } else {
+      this.vel.y -= 20 * dt;
+      if (this.grounded && this.vel.y < 0) this.vel.y = -1;
+      if (input && this.grounded && input.jumpHit && this.state === "foot") { this.vel.y = 6.2; this.grounded = false; }
+    }
+
+    const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
+    this.ctrl.computeColliderMovement(this.collider, desired, undefined, groups(G_PLAYER, G_STATIC | G_VEHICLE));
+    const mv = this.ctrl.computedMovement();
+    this.grounded = this.ctrl.computedGrounded();
+    let nx = t.x + mv.x, ny = t.y + mv.y, nz = t.z + mv.z;
+    // never fall through the terrain
+    const gh = heightAt(nx, nz);
+    if (!this.underground && ny - RADIUS - HALF < gh - 0.6) { ny = gh + RADIUS + HALF; this.vel.y = 0; this.grounded = true; }
+    if (this.grounded && this.vel.y < 0) this.vel.y = 0;
+    if (mv.y > desired.y + 0.001 && this.vel.y > 0 && Math.abs(mv.y) < 1e-4) this.vel.y = 0; // hit a ceiling
+
+    // short ledge climb: blocked while pushing forward
+    const want = Math.hypot(desired.x, desired.z), got = Math.hypot(mv.x, mv.z);
+    if (input && this.state === "foot" && want > 0.02 && got < want * 0.3 && (input.jumpHit || input.forward > 0.5)) this.tryClimb(t.x, feetY, t.z, mx, mz, !!input.jumpHit);
+
+    this.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz });
+    this.pos.set(nx, ny - RADIUS - HALF, nz);
+    this.speed = Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-4);
+    if (this.aiming && this.state === "foot") this.facing = camYaw + Math.PI; // face the crosshair, strafe
+    else if (Math.hypot(mx, mz) > 0.1 && this.state !== "down") this.facing = Math.atan2(mx, mz);
+    this.syncModel(dt);
+    // animation: the procedural rig
+    const P = this.person.pose;
+    P.sit = 0; P.hold = this.hold; P.aiming = this.aiming && this.state === "foot"; P.aimPitch = this.aimPitch; P.recoil = this.recoil;
+    P.strike = this.strikeT > 0 ? 1 - this.strikeT / this.strikeDur : -1; P.lefty = this.lefty;
+    P.handsUp = 0;
+    const sp = this.state === "swim" ? Math.max(4.2, this.speed) : this.state === "down" || !this.grounded ? 0 : this.speed;
+    this.person.animate(dt, sp);
+  }
+
+  /** moved by a script (walking down metro stairs): place, face and animate a walk, no physics */
+  puppet(x: number, y: number, z: number, facing: number, dt: number, speed: number) {
+    this.pos.set(x, y, z); this.facing = facing; this.vel.set(0, 0, 0); this.speed = speed;
+    this.body?.setNextKinematicTranslation({ x, y: y + RADIUS + HALF, z });
+    this.syncModel(dt);
+    const P = this.person.pose; P.sit = 0; P.aiming = false; P.handsUp = 0; P.strike = -1;
+    this.person.animate(dt, speed);
+  }
+
+  private tryClimb(x: number, feetY: number, z: number, mx: number, mz: number, jumped: boolean) {
+    const m = Math.hypot(mx, mz) || 1;
+    const fx = mx / m, fz = mz / m;
+    const probeX = x + fx * 0.75, probeZ = z + fz * 0.75;
+    const top = feetY + (jumped ? 2.1 : 1.35);
+    const ray = new R.Ray({ x: probeX, y: top + 0.2, z: probeZ }, { x: 0, y: -1, z: 0 });
+    const hit = world.castRay(ray, top - feetY, true, undefined, groups(G_PLAYER, G_STATIC), undefined, this.body);
+    if (!hit) return;
+    const ledgeY = top + 0.2 - hit.timeOfImpact;
+    if (ledgeY - feetY < 0.5) return;
+    // headroom check
+    const up = world.castShape({ x: probeX, y: ledgeY + RADIUS + HALF + 0.05, z: probeZ }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: 0, z: 0 }, new R.Capsule(HALF, RADIUS * 0.9), 0, 0, true, undefined, groups(G_PLAYER, G_STATIC), undefined, this.body);
+    if (up) return;
+    this.state = "climb";
+    this.climbT = 0;
+    this.climbFrom.set(x, feetY, z);
+    this.climbTo.set(probeX, ledgeY + 0.02, probeZ);
+
+  }
+
+  private syncModel(dt: number) {
+    this.root.position.copy(this.pos);
+    const cur = this.root.rotation.y;
+    this.root.rotation.y = cur + wrapAngle(this.facing - cur) * Math.min(1, dt * 12);
+    // swimming: lie forward in the water
+    this.pivot.rotation.x = damp(this.pivot.rotation.x, this.state === "swim" ? 1.25 : this.state === "down" ? -1.45 : 0, 6, dt);
+    this.pivot.position.y = damp(this.pivot.position.y, this.state === "swim" ? 0.85 : 0, 6, dt);
+  }
+}

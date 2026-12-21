@@ -1,0 +1,290 @@
+// Arcade vehicles that aren't cars: motorbikes (lean, wheelspin, thrown off in a hard crash), boats
+// (water only, bob and wake, bounce off the shore) and helicopters (rotor spin-up, hover, climb, strafe,
+// land on the ground or on roofs). Kinematic, moved by a Rapier character controller so they slide
+// along walls. The police helicopter flies itself (autopilot).
+import * as THREE from "three";
+import type RAPIER from "@dimforge/rapier3d-compat";
+import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
+import { heightAt } from "../world/heightmap";
+import { groundAt } from "../world/layout";
+import { G } from "../world/data";
+import { WATER_LEVEL } from "../config";
+import { instance, fitObject, ModelKey } from "../core/assets";
+import type { Input } from "../core/input";
+import { clamp, damp } from "../core/math";
+
+export type CraftKind = "bike" | "boat" | "heli";
+export interface CraftSpec { name: string; model: ModelKey; kind: CraftKind; length: number; maxV: number; accel: number; turn: number; box: [number, number, number] }
+export const CRAFTS: Record<string, CraftSpec> = {
+  motorbike: { name: "Mota", model: "motorbike", kind: "bike", length: 2.3, maxV: 55, accel: 13, turn: 2.0, box: [0.4, 0.6, 1.05] },
+  speedboat: { name: "Lancha", model: "speedboat", kind: "boat", length: 6.5, maxV: 32, accel: 7, turn: 0.95, box: [1.5, 0.8, 3.1] },
+  speedboat2: { name: "Semirrígido", model: "speedboat2", kind: "boat", length: 5.5, maxV: 26, accel: 8, turn: 1.1, box: [1.6, 0.7, 2.6] },
+  tug: { name: "Rebocador", model: "tug", kind: "boat", length: 13, maxV: 13, accel: 2.5, turn: 0.45, box: [3.2, 1.5, 6.3] },
+  heli: { name: "Helicóptero", model: "heli", kind: "heli", length: 12, maxV: 62, accel: 1.6, turn: 1.3, box: [1.3, 1.4, 4.5] },
+  heliPolice: { name: "Helicóptero da PSP", model: "heliPolice", kind: "heli", length: 13, maxV: 66, accel: 1.7, turn: 1.3, box: [1.3, 1.4, 4.8] },
+};
+
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");
+const isWater = (x: number, z: number) => groundAt(x, z) === G.Water && heightAt(x, z) < WATER_LEVEL + 0.4;
+
+export class Craft {
+  root = new THREE.Group();
+  private model = new THREE.Group();
+  spec: CraftSpec;
+  pos = new THREE.Vector3();
+  yaw = 0;
+  /** forward speed (bikes, boats); helicopters use vel */
+  speed = 0;
+  vel = new THREE.Vector3();
+  driven = false;
+  grounded = true;
+  health = 100;
+  crashed = 0;
+  /** helicopter rotor speed 0..1 */
+  rpm = 0;
+  private lean = 0; private pitchV = 0; private rollV = 0; private bob = Math.random() * 6;
+  private body: RAPIER.RigidBody;
+  private collider: RAPIER.Collider;
+  private ctrl: RAPIER.KinematicCharacterController;
+  private rotors: { o: THREE.Object3D; axis: "y" | "x" }[] = [];
+  private wheels: THREE.Object3D[] = [];
+  private home: { x: number; z: number; yaw: number };
+  /** set by the game: white spray for wakes */
+  wake: ((x: number, y: number, z: number, vx: number, vz: number) => void) | null = null;
+
+  constructor(scene: THREE.Scene, key: keyof typeof CRAFTS, x: number, z: number, yaw: number) {
+    this.spec = CRAFTS[key];
+    this.home = { x, z, yaw };
+    const m = instance(this.spec.model);
+    if (m) {
+      fitObject(m, this.spec.length, "length");
+      this.model.add(m);
+      m.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; }
+        if (/^rotor-tail$/i.test(o.name)) this.rotors.push({ o, axis: "x" });
+        else if (/^rotor(-main)?$/i.test(o.name)) this.rotors.push({ o, axis: "y" });
+        if (/^wheel-[fr]$/i.test(o.name)) this.wheels.push(o);
+      });
+    }
+    this.root.add(this.model);
+    scene.add(this.root);
+    const [bx, by, bz] = this.spec.box;
+    this.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased());
+    this.collider = world.createCollider(R.ColliderDesc.cuboid(bx, by, bz).setTranslation(0, by + 0.15, 0)
+      .setCollisionGroups(groups(G_VEHICLE, G_PLAYER | G_PED | G_VEHICLE)), this.body);
+    this.ctrl = world.createCharacterController(0.05);
+    this.ctrl.setUp({ x: 0, y: 1, z: 0 });
+    if (this.spec.kind === "bike") { this.ctrl.enableAutostep(0.35, 0.3, true); this.ctrl.enableSnapToGround(0.5); this.ctrl.setMaxSlopeClimbAngle(0.8); }
+    this.reset();
+  }
+  get kind() { return this.spec.kind; }
+  get name() { return this.spec.name; }
+  get heading() { return this.yaw; }
+  get roll() { return this.rollV; }
+  get pitch() { return this.pitchV; }
+  get position() { return this.pos; }
+  get groundSpeed() { return this.kind === "heli" ? Math.hypot(this.vel.x, this.vel.z) : Math.abs(this.speed); }
+  get canExit() {
+    if (this.kind === "heli") return this.grounded && this.groundSpeed < 3;
+    return this.kind === "bike" || Math.abs(this.speed) < 4;
+  }
+  get seat() { return this.spec.box[1] * 2 + 0.2; }
+
+  reset() {
+    const { x, z, yaw } = this.home;
+    this.yaw = yaw; this.speed = 0; this.vel.set(0, 0, 0); this.rpm = 0; this.crashed = 0; this.health = 100;
+    this.pos.set(x, this.kind === "boat" ? WATER_LEVEL : this.groundY(x, z, heightAt(x, z) + 20), z);
+    this.grounded = true;
+    this.root.visible = true; this.collider.setEnabled(true);
+    this.sync();
+  }
+
+  /** highest walkable surface under (x,z) below y: roofs, decks, or the terrain */
+  private groundY(x: number, z: number, from: number) {
+    const ray = new R.Ray({ x, y: from, z }, { x: 0, y: -1, z: 0 });
+    const hit = world.castRay(ray, 400, true, undefined, groups(0x8000, G_STATIC));
+    const t = heightAt(x, z);
+    return hit ? Math.max(t, from - hit.timeOfImpact) : t;
+  }
+
+  stats() {
+    const extra = this.kind === "heli" ? `ALT <b>${Math.max(0, Math.round(this.pos.y - heightAt(this.pos.x, this.pos.z)))}</b> m · ROTOR <b>${Math.round(this.rpm * 100)}%</b>` : undefined;
+    return { name: this.spec.name, kmh: this.groundSpeed * 3.6, max: this.spec.maxV * 3.6, health: this.health, extra };
+  }
+
+  private sync() {
+    this.root.position.copy(this.pos);
+    this.root.rotation.set(0, this.yaw, 0);
+    this.model.rotation.set(this.pitchV, 0, this.rollV, "YXZ");
+    this.body.setNextKinematicTranslation(this.pos);
+    _q.setFromAxisAngle(_v.set(0, 1, 0), this.yaw);
+    this.body.setNextKinematicRotation(_q);
+  }
+
+  /** slide the collider by (dx, dz); returns the fraction of the move it managed */
+  private move(dx: number, dy: number, dz: number) {
+    this.collider.setTranslation({ x: this.pos.x, y: this.pos.y + this.spec.box[1] + 0.15, z: this.pos.z });
+    this.ctrl.computeColliderMovement(this.collider, { x: dx, y: dy, z: dz }, undefined, groups(G_VEHICLE, G_STATIC | G_VEHICLE), (c) => c.handle !== this.collider.handle);
+    const m = this.ctrl.computedMovement();
+    this.pos.x += m.x; this.pos.y += m.y; this.pos.z += m.z;
+    const want = Math.hypot(dx, dz);
+    return want < 1e-5 ? 1 : Math.hypot(m.x, m.z) / want;
+  }
+
+  /** per frame. Returns "crash" (destroyed) or "eject" (rider thrown off) or null */
+  update(dt: number, input: Input | null): "crash" | "eject" | null {
+    if (this.crashed > 0) { this.crashed -= dt; if (this.crashed <= 0) this.reset(); return null; }
+    const c = this.driven ? input : null;
+    if (!c && this.kind !== "heli" && Math.abs(this.speed) < 0.05 && this.kind !== "boat") return null;
+    let r: "crash" | "eject" | null = null;
+    if (this.kind === "bike") r = this.bike(dt, c);
+    else if (this.kind === "boat") this.boat(dt, c);
+    else r = this.heli(dt, c);
+    this.sync();
+    return r;
+  }
+
+  private bike(dt: number, c: Input | null) {
+    const s = this.spec;
+    const thr = c ? c.throttle : 0, brk = c ? c.brake : 0, steer = c ? c.steer : 0;
+    if (thr > 0) this.speed += (this.speed < 0 ? 25 : s.accel * (1 - Math.max(0, this.speed) / s.maxV)) * thr * dt;
+    if (brk > 0) this.speed -= (this.speed > 0.5 ? 26 : 5) * brk * dt;
+    if (c?.handbrake) this.speed = damp(this.speed, 0, 2.5, dt);
+    this.speed = clamp(this.speed - this.speed * 0.15 * dt * (thr > 0 ? 0 : 1), -6, s.maxV);
+    if (!c) this.speed = damp(this.speed, 0, 1.5, dt);
+    const grip = clamp(Math.abs(this.speed) / 6, 0, 1) / (1 + Math.abs(this.speed) / 28);
+    this.yaw -= steer * s.turn * grip * Math.sign(this.speed || 1) * dt;
+    const f = this.speed * dt;
+    const gy = heightAt(this.pos.x, this.pos.z);
+    const fall = this.pos.y > gy + 0.05 ? -Math.min(1, 9.8 * dt) * dt * 40 : -0.05;
+    const got = this.move(Math.sin(this.yaw) * f, fall, Math.cos(this.yaw) * f);
+    this.pos.y = Math.max(this.pos.y, heightAt(this.pos.x, this.pos.z));
+    // hit a wall at speed: off you go
+    if (got < 0.35 && Math.abs(this.speed) > 15) { this.speed = 0; return "eject" as const; }
+    if (got < 0.35) this.speed *= 0.5;
+    this.lean = damp(this.lean, -steer * clamp(Math.abs(this.speed) / 22, 0, 1) * 0.55, 6, dt);
+    this.rollV = this.lean;
+    this.pitchV = damp(this.pitchV, c?.sprint && this.speed > 3 && this.speed < 20 ? -0.35 : 0, 5, dt); // wheelie on Shift
+    for (const w of this.wheels) w.rotation.x += (this.speed / 0.33) * dt;
+    return null;
+  }
+
+  private boat(dt: number, c: Input | null) {
+    const s = this.spec;
+    const thr = c ? c.throttle : 0, brk = c ? c.brake : 0, steer = c ? c.steer : 0;
+    this.speed += (thr * s.accel * (1 - Math.max(0, this.speed) / s.maxV) - brk * s.accel * 0.8) * dt;
+    this.speed = clamp(this.speed - this.speed * 0.35 * dt, -5, s.maxV);
+    const turn = clamp(Math.abs(this.speed) / 4, 0, 1);
+    this.yaw -= steer * s.turn * turn * Math.sign(this.speed || 1) * dt;
+    const dx = Math.sin(this.yaw) * this.speed * dt, dz = Math.cos(this.yaw) * this.speed * dt;
+    const ahead = this.spec.box[2] * Math.sign(this.speed || 1);
+    if (!isWater(this.pos.x + dx + Math.sin(this.yaw) * ahead, this.pos.z + dz + Math.cos(this.yaw) * ahead)) this.speed *= -0.3; // the shore: bounce off
+    else { const got = this.move(dx, 0, dz); if (got < 0.4) this.speed *= -0.3; }
+    this.bob += dt;
+    this.pos.y = WATER_LEVEL + Math.sin(this.bob * 1.7) * 0.08 - 0.15;
+    this.pitchV = damp(this.pitchV, -clamp(this.speed / s.maxV, 0, 1) * 0.12 + Math.sin(this.bob * 1.3) * 0.02, 3, dt);
+    this.rollV = damp(this.rollV, steer * turn * 0.12 + Math.sin(this.bob * 1.1) * 0.025, 3, dt);
+    if (this.wake && Math.abs(this.speed) > 3 && Math.random() < dt * 40) {
+      const bx = this.pos.x - Math.sin(this.yaw) * s.box[2], bz = this.pos.z - Math.cos(this.yaw) * s.box[2];
+      this.wake(bx + (Math.random() - 0.5) * s.box[0] * 1.6, WATER_LEVEL + 0.1, bz, -Math.sin(this.yaw) * this.speed * 0.2, -Math.cos(this.yaw) * this.speed * 0.2);
+    }
+  }
+
+  private heli(dt: number, c: Input | null) {
+    const s = this.spec;
+    this.rpm = damp(this.rpm, this.driven ? 1 : 0, this.driven ? 0.8 : 0.4, dt);
+    for (const r of this.rotors) r.o.rotation[r.axis] += this.rpm * (r.axis === "y" ? 28 : 40) * dt;
+    const lift = c ? c.up - c.down_ : 0, fwd = c ? c.forward : 0, turn = c ? c.steer : 0, strafe = c ? c.yaw : 0;
+    const power = this.rpm > 0.85 ? 1 : 0;
+    this.yaw -= turn * s.turn * (this.grounded ? 0 : 1) * dt;
+    // velocity towards what the stick asks for, in the heli's frame
+    const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
+    const tx = (sn * fwd * s.maxV - cs * strafe * 18) * power * (this.grounded ? 0 : 1);
+    const tz = (cs * fwd * s.maxV + sn * strafe * 18) * power * (this.grounded ? 0 : 1);
+    this.vel.x = damp(this.vel.x, tx, s.accel, dt);
+    this.vel.z = damp(this.vel.z, tz, s.accel, dt);
+    const ty = power ? lift * 14 : -9;
+    this.vel.y = damp(this.vel.y, ty, power ? 2.5 : 1, dt);
+    if (!c && !this.grounded) this.vel.y = Math.min(this.vel.y, -3); // nobody flying it: it settles
+    // a cushion near the ground: a held descent touches down gently; only a dead drop crashes
+    if (power && !this.grounded) {
+      const above = this.pos.y - this.groundY(this.pos.x, this.pos.z, this.pos.y + 2);
+      if (above < 12) this.vel.y = Math.max(this.vel.y, -2.5 - above * 0.5);
+    }
+    // obstacles: fast into a wall is a crash
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp > 1) {
+      _v.set(this.vel.x, 0, this.vel.z).normalize();
+      const hit = world.castRay(new R.Ray({ x: this.pos.x, y: this.pos.y + 1.6, z: this.pos.z }, _v), sp * dt + 4.5, true, undefined, groups(0x8000, G_STATIC));
+      if (hit) { if (sp > 18) return this.crash(); this.vel.x *= -0.3; this.vel.z *= -0.3; }
+    }
+    this.pos.addScaledVector(this.vel, dt);
+    const gy = this.groundY(this.pos.x, this.pos.z, this.pos.y + 2);
+    if (this.pos.y <= gy) {
+      if (this.vel.y < -12) return this.crash();
+      this.pos.y = gy; this.vel.y = Math.max(0, this.vel.y);
+      this.grounded = true;
+      this.vel.x = damp(this.vel.x, 0, 4, dt); this.vel.z = damp(this.vel.z, 0, 4, dt);
+    } else if (this.pos.y > gy + 0.3) this.grounded = false;
+    if (this.pos.y < WATER_LEVEL - 0.5 && isWater(this.pos.x, this.pos.z)) return this.crash();
+    this.pos.y = Math.min(this.pos.y, 1500);
+    // tilt with the motion
+    const lf = this.vel.x * sn + this.vel.z * cs, ls = this.vel.x * cs - this.vel.z * sn;
+    this.pitchV = damp(this.pitchV, clamp(lf / s.maxV, -1, 1) * 0.3, 3, dt);
+    this.rollV = damp(this.rollV, clamp(-ls / 18, -1, 1) * 0.25 + turn * 0.1 * (this.grounded ? 0 : 1), 3, dt);
+    return null;
+  }
+
+  /** the police helicopter: hold a point above and beside the target, nose towards it */
+  autopilot(dt: number, tx: number, ty: number, tz: number, lookX: number, lookZ: number) {
+    this.rpm = damp(this.rpm, 1, 1, dt);
+    for (const r of this.rotors) r.o.rotation[r.axis] += this.rpm * 28 * dt;
+    this.grounded = false;
+    _v.set(tx - this.pos.x, ty - this.pos.y, tz - this.pos.z);
+    const d = _v.length();
+    const want = Math.min(this.spec.maxV, d * 0.6);
+    if (d > 0.1) _v.multiplyScalar(want / d);
+    this.vel.x = damp(this.vel.x, _v.x, 0.9, dt); this.vel.y = damp(this.vel.y, _v.y, 0.9, dt); this.vel.z = damp(this.vel.z, _v.z, 0.9, dt);
+    this.pos.addScaledVector(this.vel, dt);
+    this.pos.y = Math.max(this.pos.y, heightAt(this.pos.x, this.pos.z) + 25);
+    let dy = Math.atan2(lookX - this.pos.x, lookZ - this.pos.z) - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.yaw += dy * Math.min(1, dt * 1.5);
+    const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
+    this.pitchV = damp(this.pitchV, clamp((this.vel.x * sn + this.vel.z * cs) / this.spec.maxV, -1, 1) * 0.3, 2, dt);
+    this.rollV = damp(this.rollV, clamp(-(this.vel.x * cs - this.vel.z * sn) / 25, -1, 1) * 0.3, 2, dt);
+    this.sync();
+  }
+
+  crash(): "crash" {
+    this.crashed = 10; this.speed = 0; this.vel.set(0, 0, 0); this.rpm = 0;
+    this.root.visible = false; this.collider.setEnabled(false);
+    return "crash";
+  }
+
+  /** where the rider gets off (left side), on land for boats if there's any close */
+  exitPoint() {
+    const side = this.spec.box[0] + 1.0;
+    const x = this.pos.x - Math.cos(this.yaw) * side, z = this.pos.z + Math.sin(this.yaw) * side;
+    if (this.kind !== "boat") return new THREE.Vector3(x, this.kind === "heli" ? this.pos.y : heightAt(x, z), z);
+    for (let r = 2; r <= 14; r += 2) for (let a = 0; a < 12; a++) {
+      const px = this.pos.x + Math.cos(a * 0.52) * (side + r), pz = this.pos.z + Math.sin(a * 0.52) * (side + r);
+      if (!isWater(px, pz) && heightAt(px, pz) < 6) return new THREE.Vector3(px, heightAt(px, pz), pz);
+    }
+    return new THREE.Vector3(x, WATER_LEVEL, z);
+  }
+
+  dispose(scene: THREE.Scene) {
+    scene.remove(this.root);
+    world.removeRigidBody(this.body);
+  }
+  void_() { void _e; }
+}
+
+/** a good spot for a boat near (x,z): open water a little off the shore */
+export function waterSpot(x: number, z: number) {
+  for (let r = 4; r <= 60; r += 4) for (let a = 0; a < 16; a++) {
+    const px = x + Math.cos(a * 0.39) * r, pz = z + Math.sin(a * 0.39) * r;
+    if (isWater(px, pz) && isWater(px + 6, pz) && isWater(px - 6, pz) && isWater(px, pz + 6) && isWater(px, pz - 6)) return { x: px, z: pz };
+  }
+  return null;
+}

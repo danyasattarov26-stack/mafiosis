@@ -1,0 +1,10 @@
+node_modules
+dist
+shots
+*.log
+dist-gta7
+map/
+tools/osm/raw/
+tools/osm/raw2/
+tools/osm/out2/
+maps/

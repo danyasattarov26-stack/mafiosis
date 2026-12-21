@@ -1,0 +1,21 @@
+# Sounds (Freesound, all CC0)
+
+- engine.mp3: "Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02.wav" by Nox_Sound (https://freesound.org/people/Nox_Sound/sounds/522225/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- city.mp3: "Ambience_Lisboa_Center_Harbor_Horn_Daytime_4824_01.wav" by pblzr (https://freesound.org/people/pblzr/sounds/558958/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- birds.mp3: "Mockingbird singing @ Alfama.wav" by Refrain (https://freesound.org/people/Refrain/sounds/271358/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- pistol.mp3: "Glock 19X" by areniporgen (https://freesound.org/people/areniporgen/sounds/828786/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- shotgun.mp3: "Shotgun Shot sfx" by lumikon (https://freesound.org/people/lumikon/sounds/564480/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- rifle.mp3: "An automatic rifle being shot once // metallic and punchy sounding" by serøutōnin--deprivəd (https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855655/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- punch.mp3: "Hit 5" by NearTheAtmoshphere (https://freesound.org/people/NearTheAtmoshphere/sounds/676465/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- explosion.mp3: "explosion01.wav" by V-ktor (https://freesound.org/people/V-ktor/sounds/434426/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- crash.mp3: "Car Crash (with Glass)" by magnuswaker (https://freesound.org/people/magnuswaker/sounds/592388/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- horn.mp3: "Car Horn" by yfjesse (https://freesound.org/people/yfjesse/sounds/734253/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- siren.mp3: "European Police siren 1" by chungus43A (https://freesound.org/people/chungus43A/sounds/819894/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- tram.mp3: "11-2 Tram bell" by 16HPanskaWillheimova_Sara (https://freesound.org/people/16HPanskaWillheimova_Sara/sounds/497557/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- thud.mp3: "Body fall_02.wav" by deleted_user_2104797 (https://freesound.org/people/deleted_user_2104797/sounds/346694/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- screech.mp3: "Tire.ogg" by egomassive (https://freesound.org/people/egomassive/sounds/536769/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- heli.mp3: "Helicopter Rotor Loop.flac" by qubodup (https://freesound.org/people/qubodup/sounds/187681/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- scream.mp3: "scream ride start.aif" by martian (https://freesound.org/people/martian/sounds/19346/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- chain.mp3: "Rollercoaster ratchet.wav" by esperar (https://freesound.org/people/esperar/sounds/171510/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- reload.mp3: "SIG Sauer P226 slide release" by areniporgen (https://freesound.org/people/areniporgen/sounds/711555/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- cash.mp3: "cash register chching" by disman (https://freesound.org/people/disman/sounds/728224/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
