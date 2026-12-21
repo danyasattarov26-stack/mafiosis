@@ -1,6 +1,7 @@
 // The real city: every building footprint from OpenStreetMap (via Overture) as boxes with real heights,
 // coloured by the style of its part of town; trees in parks, forests and along avenues; street lamps.
 // Everything is bucketed into streaming chunks.
+import { isWing, notAHouse } from "./praca";
 import { CHUNKS_X, CHUNKS_Z, CHUNK_COUNT, CHUNK_SIZE, WORLD_D, WORLD_W, WORLD_X0, WORLD_Z0 } from "../config";
 import { mulberry32, hash2 } from "../core/math";
 import { heightAt } from "./heightmap";
@@ -155,7 +156,7 @@ export function generateCity() {
   const B = data.bBoxes;
   for (let k = 0; k < data.bCount; k++) {
     const x = B[k * 6], z = B[k * 6 + 1], w = B[k * 6 + 2], d = B[k * 6 + 3], rot = B[k * 6 + 4], h = B[k * 6 + 5];
-    if (w < 1 || d < 1) continue;
+    if (w < 1 || d < 1 || notAHouse(x, z, w, d)) continue;
     const cls = BCLS[data.bCls[k]] ?? "";
     // ground under the footprint: corners and centre
     const c = Math.cos(rot), s = Math.sin(rot);
@@ -167,7 +168,7 @@ export function generateCity() {
     if (maxH < -0.5 && h < 12) continue; // under the river
     const dist = districtAt(x, z);
     const st = STYLES[dist];
-    const seed = hash2(x * 0.37, z * 0.71);
+    const wing = isWing(x, z, w, d), seed = wing ? 0.021 : hash2(x * 0.37, z * 0.71);
     const r1 = hash2(z * 1.3, x * 0.9), r2 = hash2(x * 2.1 + 5, z * 1.7);
     let style = Style.Plain, color = st.colors[Math.floor(seed * st.colors.length)];
     let roof = 0;
@@ -179,6 +180,7 @@ export function generateCity() {
     else if ((h > 38 && r1 < 0.75) || (GLASSY.has(cls) && r1 < st.glass * 2) || r1 < st.glass * (h > 18 ? 1 : 0.2)) { style = Style.Glass; color = 0x8fb8cc; }
     else if (r1 < st.azulejo) style = r2 < 0.7 ? Style.AzulejoBlue : Style.AzulejoGreen;
     if (style !== Style.Glass && style !== Style.Hangar && small && h < 26 && (HOUSE.has(cls) || r2 < st.roof)) roof = 1;
+    if (wing) { style = Style.Plain; color = 0xe3b23c; roof = 1; }
     const name = data.bName[k] === 0xffff ? -1 : data.bName[k];
     allBuildings.push(new Building({
       x, z, w, d, rot, y0: minH - 1.5, h: maxH - minH + 1.5 + h, color, style, roof,

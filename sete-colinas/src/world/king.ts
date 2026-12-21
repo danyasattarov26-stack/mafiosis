@@ -5,7 +5,7 @@ import { gltf } from "../core/gltf";
 import { Person } from "../game/folk";
 
 /** freeze a skinned figure in its current pose as plain geometry, in `root`'s space */
-function freeze(root: THREE.Object3D) {
+export function freeze(root: THREE.Object3D) {
   root.updateMatrixWorld(true);
   const out: THREE.BufferGeometry[] = [], v = new THREE.Vector3();
   root.traverse((o) => {

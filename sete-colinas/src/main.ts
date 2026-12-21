@@ -19,6 +19,7 @@ import { loadRdCars } from "./world/rdCars";
 import * as kits from "./world/kits";
 import { placeLandmarks } from "./world/places";
 import { buildWonderland } from "./world/wonderland";
+import { buildPraca } from "./world/praca";
 import { makeKing } from "./world/king";
 import { buildMonuments, KING } from "./world/monuments";
 import { buildTerminal, TERMINAL } from "./world/terminal";
@@ -106,6 +107,7 @@ async function boot() {
   progress(0.85, "Lighting the city…"); await nextFrame();
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const game = new Game(canvas, initialQuality(), monuments);
+  buildPraca(game.scene, preset().quality !== "low");
   if (KING.y) void makeKing().then((k) => { k.position.copy(KING); k.updateMatrixWorld(true); k.traverse((o) => { o.matrixAutoUpdate = false; }); game.scene.add(k); }).catch((e) => console.warn("king", e));
   buildAltaSigns(game.scene);
   (window as any).game = game;

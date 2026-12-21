@@ -165,7 +165,7 @@ export function buildMonuments() {
   // ---- Praça do Comércio: the king on horseback on a stepped stone pedestal, facing the river ----
   const pc = data.world.landmarks.comercio;
   if (pc) {
-    const x = pc.x - 10, z = pc.z + 200, g = heightAt(x, z), ST = 0xc9bea2;
+    const x = 2045.5, z = 3050, g = heightAt(x, z), ST = 0xc9bea2;
     B.box(x, g + 0.4, z, 8.5, 0.4, 11, 0, 0, ST);
     B.box(x, g + 1.1, z, 7, 0.3, 9.5, 0, 0, ST);
     B.box(x, g + 4.9, z, 4, 3.5, 6, 0, 0, ST, 0.92);
