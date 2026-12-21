@@ -7,6 +7,7 @@ import { edges, nodes, PONTE, ponteDeck, ponteX } from "./roads";
 import { addStaticBox } from "./chunks";
 import { allBuildings } from "./cityGen";
 import { data } from "./data";
+import { stone } from "./materials";
 
 const _e = new THREE.Euler(0, 0, 0, "YXZ"), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const UNIT = [
@@ -15,6 +16,9 @@ const UNIT = [
   [[0, 1, 0], [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]], [[0, -1, 0], [[-1, -1, 1], [-1, -1, -1], [1, -1, -1], [1, -1, 1]]],
   [[0, 0, 1], [[1, -1, 1], [1, 1, 1], [-1, 1, 1], [-1, -1, 1]]], [[0, 0, -1], [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]]],
 ] as const;
+
+/** where the king's statue stands */
+export const KING = new THREE.Vector3();
 
 export class Builder {
   pos: number[] = []; nor: number[] = []; col: number[] = [];
@@ -44,7 +48,7 @@ export class Builder {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }));
+    const m = new THREE.Mesh(g, stone(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 0.3, true));
     m.castShadow = true; m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     return m;
@@ -161,29 +165,16 @@ export function buildMonuments() {
   // ---- Praça do Comércio: the king on horseback on a stepped stone pedestal, facing the river ----
   const pc = data.world.landmarks.comercio;
   if (pc) {
-    const x = pc.x - 10, z = pc.z + 200, g = heightAt(x, z), ST = 0xe4ddcc, BR = 0x4d6a5c, BRD = 0x3d5649;
+    const x = pc.x - 10, z = pc.z + 200, g = heightAt(x, z), ST = 0xc9bea2;
     B.box(x, g + 0.4, z, 8.5, 0.4, 11, 0, 0, ST);
     B.box(x, g + 1.1, z, 7, 0.3, 9.5, 0, 0, ST);
     B.box(x, g + 4.9, z, 4, 3.5, 6, 0, 0, ST, 0.92);
     B.box(x, g + 8.7, z, 4.4, 0.35, 6.4, 0, 0, ST);
-    for (const sx of [-1, 1]) { B.box(x + sx * 5.2, g + 3.2, z + 1, 1.2, 1.8, 3, 0, 0, BR, 0.8); B.box(x + sx * 5.2, g + 5.4, z + 1.4, 0.6, 0.6, 0.6, 0, 0, BR); }
+B.box(x, g + 1.9, z, 5.2, 0.5, 7.4, 0, 0, ST, 0.94); B.box(x, g + 8.15, z, 4.05, 0.2, 6.05, 0, 0, 0xb5a888);
+    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) B.box(x + sx * 3.88, g + 5.2, z + sz * 3.6, 0.12, 2.2, 1.4, 0, 0, 0xb5a888, 0.96); // sunk panels
     addStaticBox({ x, y: g + 4.5, z, hx: 4.5, hy: 4.5, hz: 6.5, rot: 0 });
-    const s0 = g + 9.05;
-    // horse, nose to +z (south, the river); one foreleg raised
-    B.beam(x - 0.7, s0, z - 1.9, x - 0.6, s0 + 3, z - 1.7, 0.28, BR);
-    B.beam(x + 0.7, s0, z - 1.9, x + 0.6, s0 + 3, z - 1.7, 0.28, BR);
-    B.beam(x - 0.7, s0, z + 2.0, x - 0.6, s0 + 3, z + 1.8, 0.28, BR);
-    B.beam(x + 0.7, s0 + 1.8, z + 2.9, x + 0.6, s0 + 3, z + 1.8, 0.28, BR);
-    B.box(x, s0 + 3.9, z, 1.1, 1.15, 2.7, 0, 0, BR);
-    B.box(x, s0 + 5.2, z + 2.5, 0.6, 1.4, 0.75, 0, -0.55, BR);
-    B.box(x, s0 + 6.2, z + 3.4, 0.45, 0.45, 1.0, 0, 0.45, BRD);
-    B.beam(x, s0 + 4.4, z - 2.6, x, s0 + 2.3, z - 3.4, 0.3, BRD);
-    // the rider, cloak, plumed hat
-    B.box(x, s0 + 6.1, z + 0.3, 0.75, 1.2, 0.55, 0, 0, BR, 0.8);
-    B.box(x, s0 + 5.2, z + 0.1, 1.25, 0.5, 0.9, 0, 0, BRD);
-    B.box(x, s0 + 7.65, z + 0.35, 0.38, 0.42, 0.42, 0, 0, BR);
-    B.box(x, s0 + 8.2, z + 0.35, 0.85, 0.16, 0.85, 0, 0, BRD);
-    B.beam(x + 0.7, s0 + 6.6, z + 0.4, x + 1.0, s0 + 7.5, z + 2.0, 0.12, BR); // sceptre arm
+    // the king himself is a sculpture (king.ts), put here once the people have loaded
+    KING.set(x, g + 9.0, z);
   }
   return B.mesh();
 }

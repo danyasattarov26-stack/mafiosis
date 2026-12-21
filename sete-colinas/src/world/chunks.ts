@@ -31,7 +31,7 @@ interface Chunk {
 
 export class ChunkManager {
   chunks: Chunk[] = [];
-  far: THREE.Mesh;
+  private far: { mesh: THREE.Mesh; i: number; j: number; nx: number; nz: number; x0: number; z0: number; x1: number; z1: number; coarse: THREE.BufferGeometry; fine: THREE.BufferGeometry | null }[] = [];
   private nearMask: THREE.DataTexture;
   private maskData = new Uint8Array(CHUNK_COUNT);
   private dirtyTiers = true;
@@ -48,13 +48,6 @@ export class ChunkManager {
     // far terrain: one mesh for the whole map at 40 m resolution; hides itself under detailed chunks
     this.nearMask = new THREE.DataTexture(this.maskData, CHUNKS_X, CHUNKS_Z, THREE.RedFormat, THREE.UnsignedByteType);
     this.nearMask.magFilter = THREE.NearestFilter; this.nearMask.minFilter = THREE.NearestFilter;
-    const farGeos: THREE.BufferGeometry[] = [];
-    for (const c of this.chunks) {
-      const g = buildTerrainGeometry(c.i, c.j, IS_TOUCH ? 8 : 4);
-      g.translate(WORLD_X0 + c.i * CHUNK_SIZE, -0.05, WORLD_Z0 + c.j * CHUNK_SIZE);
-      farGeos.push(g);
-    }
-    const farGeo = mergeAll(farGeos);
     const farMat = makeTerrainMaterial();
     const baseCompile = farMat.onBeforeCompile;
     farMat.onBeforeCompile = (sh, r) => {
@@ -65,10 +58,14 @@ export class ChunkManager {
           if (texture2D(uChunks, (vWPos.xz - vec2(${WORLD_X0.toFixed(1)}, ${WORLD_Z0.toFixed(1)})) / vec2(${WORLD_W.toFixed(1)}, ${WORLD_D.toFixed(1)})).r > 0.5) discard;`);
     };
     farMat.customProgramCacheKey = () => "farTerrain";
-    this.far = new THREE.Mesh(farGeo, farMat);
-    this.far.receiveShadow = false;
-    this.far.frustumCulled = false;
-    scene.add(this.far);
+    // the whole map in 4.5 km tiles: only those in view are drawn, and distant ones far more coarsely
+    const T = 14;
+    for (let j = 0; j < CHUNKS_Z; j += T) for (let i = 0; i < CHUNKS_X; i += T) {
+      const nx = Math.min(T, CHUNKS_X - i), nz = Math.min(T, CHUNKS_Z - j), x0 = WORLD_X0 + i * CHUNK_SIZE, z0 = WORLD_Z0 + j * CHUNK_SIZE;
+      const mesh = new THREE.Mesh(buildTerrainGeometry(i, j, 16, nx, nz), farMat);
+      mesh.position.set(x0, -0.05, z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); scene.add(mesh);
+      this.far.push({ mesh, i, j, nx, nz, x0, z0, x1: x0 + nx * CHUNK_SIZE, z1: z0 + nz * CHUNK_SIZE, coarse: mesh.geometry, fine: null });
+    }
     scene.add(buildOuterLand());
   }
 
@@ -84,6 +81,12 @@ export class ChunkManager {
 
   update(cam: THREE.Vector3, player: THREE.Vector3, budgetMs = 4) {
     const t0 = performance.now();
+    const fineR = Math.max(this.viewDist * 1.25, 2500);
+    for (const f of this.far) {
+      const d = Math.hypot(Math.max(f.x0 - cam.x, cam.x - f.x1, 0), Math.max(f.z0 - cam.z, cam.z - f.z1, 0));
+      if (d < fineR) { f.fine ??= buildTerrainGeometry(f.i, f.j, IS_TOUCH ? 8 : 4, f.nx, f.nz); f.mesh.geometry = f.fine; }
+      else if (d > fineR + 800 && f.fine) { f.mesh.geometry = f.coarse; f.fine.dispose(); f.fine = null; }
+    }
     // decide LODs
     const work: { d: number; f: () => void }[] = [];
     let tierKey = "";
@@ -178,28 +181,3 @@ export class ChunkManager {
 
   get loadedPhysicsChunks() { return this.chunks.filter((c) => c.physics).length; }
 }
-
-function mergeAll(geos: THREE.BufferGeometry[]) {
-  let vCount = 0, iCount = 0;
-  for (const g of geos) { vCount += g.attributes.position.count; iCount += g.index!.count; }
-  const pos = new Float32Array(vCount * 3), nor = new Float32Array(vCount * 3), col = new Float32Array(vCount * 3);
-  const idx = new Uint32Array(iCount);
-  let vo = 0, io = 0;
-  for (const g of geos) {
-    pos.set(g.attributes.position.array as Float32Array, vo * 3);
-    nor.set(g.attributes.normal.array as Float32Array, vo * 3);
-    col.set(g.attributes.color.array as Float32Array, vo * 3);
-    const gi = g.index!.array;
-    for (let k = 0; k < gi.length; k++) idx[io + k] = gi[k] + vo;
-    vo += g.attributes.position.count; io += gi.length;
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  out.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-  out.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  out.setIndex(new THREE.BufferAttribute(idx, 1));
-  out.computeBoundingSphere();
-  return out;
-}
-export { HEIGHT_RES };

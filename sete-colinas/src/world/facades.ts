@@ -6,13 +6,14 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Building, ChunkData } from "./cityGen";
 import { SETTINGS } from "../core/settings";
 import { heightAt } from "./heightmap";
+import { stone } from "./materials";
 
 // [box instances, railing instances, radius m] per graphics preset
 const BUDGET: Record<string, [number, number, number]> = {
-  potato: [0, 0, 0], low: [6000, 900, 45], medium: [16000, 2500, 65], high: [28000, 4500, 85],
-  ultra: [42000, 7000, 115], ultimate: [56000, 9000, 140],
+  potato: [0, 0, 0], low: [6000, 900, 45], medium: [18000, 2500, 65], high: [36000, 4500, 85],
+  ultra: [56000, 7000, 115], ultimate: [80000, 9000, 150],
 };
-const TRIM = new THREE.Color(0xeae3d3), IRON = new THREE.Color(0x1e2225);
+const TRIM = new THREE.Color(0xcfc6b2), IRON = new THREE.Color(0x1e2225);
 // Lisbon shutter and door colours: bottle green, oxblood, brown, faded blue, white
 const SHUTTER = [0x2f5a3a, 0x6b2a22, 0x5a3b26, 0x4d6c86, 0xe8e4da].map((c) => new THREE.Color(c));
 const DOOR = [0x3b2618, 0x5a3b26, 0x22402c, 0x2a2f38, 0x6b2a22].map((c) => new THREE.Color(c));
@@ -30,6 +31,20 @@ function trimBox() {
   g.setIndex(keep);
   return g;
 }
+/** a casement window in face space (unit size): two leaves, each with glazing bars, and a fanlight above */
+function sashGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  const bar = (x: number, y: number, sx: number, sy: number, z = 1) => { const b = trimBox(); b.scale(sx, sy, z); b.translate(x, y, z / 2); parts.push(b); };
+  for (const x of [-0.465, 0.465]) bar(x, 0, 0.07, 1);
+  bar(0, 0.475, 0.9, 0.05); bar(0, -0.465, 0.9, 0.07); bar(0, 0.25, 0.9, 0.05); // head, foot, transom
+  bar(0, -0.11, 0.1, 0.72, 1.25); // where the leaves meet
+  for (const x of [-0.24, 0.24]) { bar(x, 0.36, 0.022, 0.2, 0.6); for (const y of [0.02, -0.21]) bar(x, y, 0.4, 0.018, 0.6); }
+  return mergeGeometries(parts)!;
+}
+const LAUNDRY = [0xe8e6e0, 0xd9dde4, 0x5f7fa8, 0xb2453c, 0xe3c65a, 0x3c4a63, 0x9fc0b0, 0xd98f9c, 0x2b2b30].map((c) => new THREE.Color(c));
+const PIPE = [0x6f7478, 0x4a4037, 0x8b8f86].map((c) => new THREE.Color(c)), AC = new THREE.Color(0xd9dbd8), DARK = new THREE.Color(0x24272a), CLAY = new THREE.Color(0x9a4f33);
+const WINDOW = [0xf0eee6, 0xf0eee6, 0x2f4f3a, 0x5a3b26, 0xe4e0d2].map((c) => new THREE.Color(c));
+
 /** railing in face space: x across (-0.5..0.5), y up (0..1), z out from the wall (0..1) */
 function railGeometry() {
   const parts: THREE.BufferGeometry[] = [];
@@ -45,16 +60,19 @@ function railGeometry() {
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 
 export class Facades {
-  trim: THREE.InstancedMesh; rail: THREE.InstancedMesh;
-  private nt = 0; private nr = 0; private last = { x: 1e9, z: 1e9 };
+  trim: THREE.InstancedMesh; rail: THREE.InstancedMesh; sash: THREE.InstancedMesh;
+  private ns = 0; private nt = 0; private nr = 0; private last = { x: 1e9, z: 1e9 };
   private chunks: ChunkData[] = [];
   private budget: [number, number, number];
   constructor(scene: THREE.Scene, shadows: boolean) {
     this.budget = BUDGET[SETTINGS.preset] ?? BUDGET.high;
     const [nt, nr] = this.budget;
-    this.trim = new THREE.InstancedMesh(trimBox(), new THREE.MeshStandardMaterial({ roughness: 0.8 }), Math.max(1, nt));
+    this.trim = new THREE.InstancedMesh(trimBox(), stone(new THREE.MeshStandardMaterial({ roughness: 0.8 }), 0.6), Math.max(1, nt));
     this.rail = new THREE.InstancedMesh(railGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.5, color: IRON }), Math.max(1, nr));
-    for (const m of [this.trim, this.rail]) { m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); }
+    this.sash = new THREE.InstancedMesh(sashGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.55 }), Math.max(1, nt / 14 | 0));
+    this.sash.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nt / 14 | 0) * 3), 3);
+    for (const m of [this.trim, this.rail, this.sash]) { m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); }
+    this.sash.castShadow = false;
     this.trim.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nt) * 3), 3);
   }
 
@@ -72,9 +90,9 @@ export class Facades {
       if (d < R) list.push([b, d]);
     }
     list.sort((a, b) => a[1] - b[1]);
-    this.nt = 0; this.nr = 0;
+    this.nt = 0; this.nr = 0; this.ns = 0;
     for (const [b] of list) { if (!this.building(b)) break; }
-    this.trim.count = this.nt; this.rail.count = this.nr;
+    this.trim.count = this.nt; this.rail.count = this.nr; this.sash.count = this.ns; this.sash.instanceMatrix.needsUpdate = true; this.sash.instanceColor!.needsUpdate = true;
     this.trim.instanceMatrix.needsUpdate = true; this.trim.instanceColor!.needsUpdate = true; this.rail.instanceMatrix.needsUpdate = true;
   }
 
@@ -97,6 +115,32 @@ export class Facades {
     Q.setFromAxisAngle(Y, t); S.set(w, 1.0, depth);
     M.compose(P, Q, S);
     this.rail.setMatrixAt(this.nr++, M);
+  }
+
+  private window(b: Building, a: number, D: number, u: number, y: number, w: number, h: number, col: THREE.Color) {
+    if (this.ns >= this.sash.instanceMatrix.count) return;
+    const t = b.rot + a, c = Math.cos(t), s = Math.sin(t), lz = D + 0.005;
+    P.set(b.x + u * c + lz * s, b.y0 + y, b.z - u * s + lz * c);
+    Q.setFromAxisAngle(Y, t); S.set(w, h, 0.055); M.compose(P, Q, S);
+    this.sash.setMatrixAt(this.ns, M); this.sash.setColorAt(this.ns++, col);
+  }
+
+  /** what gathers on a house over the years: rain pipes, air-conditioning, washing, chimneys, a parapet */
+  private lived(b: Building, a: number, D: number, half: number, f: number) {
+    const col = PIPE[Math.floor(hash(b.seed, 21) * PIPE.length)], h = b.h - 0.5;
+    if (hash(b.seed, f + 31) < 0.75) {
+      const u = (hash(b.seed, f) < 0.5 ? -1 : 1) * (half - 0.16);
+      this.box(b, a, D, u, h / 2, 0.1, h, 0.1, 0.04, col);
+      for (let y = 2; y < h; y += 3) this.box(b, a, D, u, y, 0.16, 0.06, 0.15, 0, col);
+      this.box(b, a, D, u, h - 0.1, 0.26, 0.26, 0.2, 0.02, col);
+    }
+    if (!b.roof) { this.box(b, a, D, 0, b.h + 0.42, half * 2, 0.84, 0.16, -0.16); this.box(b, a, D, 0, b.h + 0.88, half * 2 + 0.1, 0.1, 0.28, -0.2); }
+    if (f < 2) for (let k = 0; k < 2; k++) if (hash(b.seed * 5 + f, k + 41) < 0.6) {
+      const u = (hash(b.seed + k, f + 51) - 0.5) * half * 1.3, top = b.roof ? b.h + b.roof * 0.55 : b.h, out = -D * (0.55 + 0.3 * hash(k, b.seed));
+      this.box(b, a, D, u, top + 0.8, 0.95, 1.9, 0.5, out); this.box(b, a, D, u, top + 1.8, 1.15, 0.14, 0.7, out - 0.1, CLAY);
+      for (const s of [-0.25, 0.25]) this.box(b, a, D, u + s, top + 2.05, 0.22, 0.4, 0.22, out + 0.14, CLAY);
+      if (k) { this.box(b, a, D, u + 1.2, top + 1.6, 0.04, 3.2, 0.04, out, DARK); for (const y of [2.5, 2.8, 3.1]) this.box(b, a, D, u + 1.2, top + y, 0.9 - (y - 2.5), 0.025, 0.025, out, DARK); }
+    }
   }
 
   /** street level: front doors with deep stone frames, and shop fronts with awnings */
@@ -146,6 +190,7 @@ export class Facades {
       // cornice under the roof line
       if (oldTown) this.box(b, a, D, 0, b.h - 0.28, half * 2 + 0.3, 0.32, 0.3);
       if (b.h > 7 && half > 2.4) this.groundFloor(b, a, D, half, f);
+      this.lived(b, a, D, half, f);
       for (let r = 0; ; r++) {
         const yTop = b.h - (0.5 + (r + wr[2]) * fh), yBot = b.h - (0.5 + (r + wr[3]) * fh);
         if (yBot < 4.2) break;
@@ -169,8 +214,17 @@ export class Facades {
           const sh = hash(b.seed * 13 + f * 3 + r, u), col = SHUTTER[Math.floor(hash(b.seed, 5) * SHUTTER.length)];
           if (oldTown && sh < 0.22) this.box(b, a, D, u, yc, ww, wh, 0.12, 0, col);
           else if (oldTown && sh < 0.5) { this.box(b, a, D, u - ww * 0.75 - 0.16, yc, ww / 2, wh, 0.05, 0, col); this.box(b, a, D, u + ww * 0.75 + 0.16, yc, ww / 2, wh, 0.05, 0, col); }
-          else if (sh < 0.82) { const bh = wh * (0.15 + hash(u, b.seed + r) * 0.85); this.box(b, a, D, u, yTop - bh / 2, ww - 0.02, bh, 0.1, 0, BLIND); } // a roller blind part way down
-          else if (sh > 0.9) this.box(b, a, D, u, yc - wh * 0.15, ww - 0.05, wh * 0.7, 0.06, -0.0, IRON); // a dark open window
+          if (!(oldTown && sh < 0.22)) this.window(b, a, D, u, yc, ww, wh, WINDOW[Math.floor(hash(b.seed, 15) * WINDOW.length)]);
+          if (oldTown && sh < 0.5) { /* shutters did it */ }
+          else if (sh < 0.7) { const bh = wh * (0.15 + hash(u, b.seed + r) * 0.6); this.box(b, a, D, u, yTop - bh / 2, ww - 0.02, bh, 0.09, 0, BLIND); } // a roller blind part way down
+          const pr = hash(b.seed * 3 + r * 1.7 + f, u * 1.3);
+          if (pr < 0.09) { // an air conditioner bolted under the window
+            this.box(b, a, D, u + ww * 0.5 + 0.5, yBot - 0.45, 0.8, 0.56, 0.3, 0.08, AC); this.box(b, a, D, u + ww * 0.5 + 0.4, yBot - 0.45, 0.44, 0.44, 0.02, 0.38, DARK);
+          } else if (oldTown && pr > 0.88 && !rowBalcony) { // washing on the line
+            this.box(b, a, D, u, yBot - 0.2, ww + 0.5, 0.02, 0.02, 0.42, DARK);
+            for (const e of [-1, 1]) this.box(b, a, D, u + e * (ww / 2 + 0.24), yBot - 0.2, 0.03, 0.03, 0.44, 0, DARK);
+            let x = u - ww / 2 - 0.1; for (let q = 0; x < u + ww / 2; q++) { const w = 0.22 + hash(q, u + r) * 0.34, l = 0.35 + hash(u, q + r) * 0.55; this.box(b, a, D, x + w / 2, yBot - 0.2 - l / 2, w, l, 0.02, 0.42, LAUNDRY[Math.floor(hash(q + r, u + b.seed) * LAUNDRY.length)]); x += w + 0.06; }
+          }
           if (rowBalcony) this.balcony(b, a, D, u, yBot, ww + (lay === 1 ? 0.5 : 0.7), lay === 1 ? 0.45 : 0.75);
           else this.box(b, a, D, u, yBot - 0.04, ww + 0.3, 0.08, 0.2);       // sill
         }

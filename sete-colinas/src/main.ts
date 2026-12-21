@@ -1,3 +1,4 @@
+import { loadMaterials } from "./world/materials";
 import * as THREE from "three";
 import { GAME_TITLE, initialQuality, IS_TOUCH, WORLD_X0 } from "./config";
 import { TouchControls } from "./ui/touch";
@@ -18,7 +19,8 @@ import { loadRdCars } from "./world/rdCars";
 import * as kits from "./world/kits";
 import { placeLandmarks } from "./world/places";
 import { buildWonderland } from "./world/wonderland";
-import { buildMonuments } from "./world/monuments";
+import { makeKing } from "./world/king";
+import { buildMonuments, KING } from "./world/monuments";
 import { buildTerminal, TERMINAL } from "./world/terminal";
 import { Islands } from "./world/islands";
 import { Flights } from "./world/flights";
@@ -70,6 +72,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 async function boot() {
   const t0 = performance.now();
   const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
+  const matP = loadMaterials().catch((e) => console.warn("materials", e));
   const folkP = loadFolkAll([...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
   const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "motorbike", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
   const modelsP = loadAll(models);
@@ -98,11 +101,12 @@ async function boot() {
   populateAndBucket();
   progress(0.7, "Loading vehicles…"); await nextFrame();
   await modelsP;
-  await Promise.all([folkP, carsP]);
+  await Promise.all([folkP, carsP, matP]);
   await loadWeapons();
   progress(0.85, "Lighting the city…"); await nextFrame();
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const game = new Game(canvas, initialQuality(), monuments);
+  if (KING.y) void makeKing().then((k) => { k.position.copy(KING); k.updateMatrixWorld(true); k.traverse((o) => { o.matrixAutoUpdate = false; }); game.scene.add(k); }).catch((e) => console.warn("king", e));
   buildAltaSigns(game.scene);
   (window as any).game = game;
   game.scene.add(terminal.group, wonder.group);

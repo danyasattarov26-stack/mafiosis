@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CHUNK_SIZE, HEIGHT_RES, WORLD_D, WORLD_W, WORLD_X0, WORLD_X1, WORLD_Z0, WORLD_Z1 } from "../config";
 import { gridH, heights, HNX } from "./heightmap";
 import { groundAt, districtAt, type DistrictId } from "./layout";
+import { matTex, MAT_GLSL } from "./materials";
 import { landTexture, LAND_COLORS } from "./raster";
 
 export const CELLS = CHUNK_SIZE / HEIGHT_RES; // 32
@@ -15,58 +16,68 @@ uniform sampler2D uLand;
 #ifdef NEAR
 uniform sampler2D uNear; uniform vec2 uNearO; uniform vec4 uPave;
 #endif
+${MAT_GLSL}
+vec3 gBump = vec3(0.0); float gRough = 0.95;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 #ifdef NEAR
 // grout mask of a grid cell (1 inside, 0 on the joint)
 float joint(vec2 f, float w){ return smoothstep(0.0,w,f.x)*smoothstep(0.0,w,f.y)*smoothstep(1.0,1.0-w,f.x)*smoothstep(1.0,1.0-w,f.y); }
-const vec3 LIME = vec3(0.93,0.91,0.86), BASALT = vec3(0.16,0.16,0.17);
+const vec3 LIME = vec3(0.50,0.475,0.42), BASALT = vec3(0.075,0.076,0.082);
 vec3 paveStyle(float st, vec2 cp, float n){
   if (st < 0.5) { // plain calçada: small white limestone setts in staggered rows
     vec2 q = cp*vec2(4.5,4.5); q.x += step(1.0, mod(floor(q.y),2.0))*0.5;
-    return LIME*(0.84+0.16*h21(floor(q)))*(0.74+0.26*joint(fract(q),0.14));
+    return LIME;
   }
   if (st < 1.5) { // Rossio waves: black basalt bands through the white
     vec2 q = cp*4.0; float w = sin(cp.x*0.7 + sin(cp.y*0.5)*2.4);
     float b = step(0.55,w)*(1.0-step(0.85,w));
-    return mix(LIME, BASALT, b)*(0.86+0.14*h21(floor(q)))*(0.72+0.28*joint(fract(q),0.12));
+    return mix(LIME, BASALT, b);
   }
   if (st < 2.5) { // leque: setts laid in fans
     vec2 c = cp*0.8; vec2 cell = floor(c); vec2 l = fract(c) - vec2(0.5,0.0); l.x += step(1.0,mod(cell.y,2.0))*0.5 - 0.25;
     float r = length(l)*9.0, a = atan(l.x,l.y)*r*0.9;
     vec2 q = vec2(a, r);
-    return LIME*(0.84+0.16*h21(floor(q)+cell))*(0.74+0.26*joint(fract(q),0.16));
+    return LIME*(0.93+0.07*sin(r*3.1));
   }
   if (st < 3.5) { // diamonds: black and white geometric pattern
     vec2 g = fract(cp*0.42)-0.5; float d = abs(g.x)+abs(g.y);
     float b = step(0.36,d)*(1.0-step(0.46,d)) + step(d,0.08);
     vec2 q = cp*4.0;
-    return mix(LIME, BASALT, clamp(b,0.0,1.0))*(0.86+0.14*h21(floor(q)))*(0.74+0.26*joint(fract(q),0.12));
+    return mix(LIME, BASALT, clamp(b,0.0,1.0));
   }
   if (st < 4.5) { // concrete slabs, 60 cm
     vec2 q = cp/0.6;
-    return vec3(0.66,0.65,0.63)*(0.9+0.1*h21(floor(q))+0.06*n)*(0.8+0.2*joint(fract(q),0.035));
+    return vec3(0.40,0.39,0.37)*(0.9+0.1*h21(floor(q))+0.06*n)*(0.8+0.2*joint(fract(q),0.035));
   }
   if (st < 5.5) { // red brick pavers, stretcher bond (Cascais, the suburbs)
     vec2 q = cp*vec2(5.0,10.0); q.x += step(1.0,mod(floor(q.y),2.0))*0.5;
-    vec3 brick = mix(vec3(0.62,0.27,0.19), vec3(0.72,0.38,0.26), h21(floor(q)));
+    vec3 brick = mix(vec3(0.34,0.13,0.085), vec3(0.42,0.19,0.12), h21(floor(q)));
     return brick*(0.9+0.08*n)*(0.72+0.28*joint(fract(q),0.08));
   }
   if (st < 6.5) { // grey granite setts in segmental arcs
     vec2 c = cp*0.55; vec2 l = fract(c)-0.5; float r = length(l + vec2(0.0,0.9))*7.0;
     vec2 q = vec2(atan(l.x, l.y+0.9)*r*1.1, r) + floor(c)*3.1;
-    return vec3(0.46,0.46,0.47)*(0.8+0.2*h21(floor(q)))*(0.7+0.3*joint(fract(q),0.14));
+    return vec3(0.21,0.205,0.2);
   }
   // asphalt pavement with a concrete kerb line
-  return vec3(0.29,0.29,0.3)*(0.88+0.2*n);
+  return vec3(0.12,0.12,0.124)*(0.88+0.2*n);
 }
 vec3 pave(vec2 cp, float n){
   // blocks ~60 m across, wobbly edges, each with one of the area's four styles (first is most common)
   vec2 b = floor((cp + vec2(vnoise(cp*0.05), vnoise(cp*0.05+7.0))*14.0)/60.0);
   float r = h21(b*0.137 + 3.1);
   float st = r < 0.45 ? uPave.x : r < 0.7 ? uPave.y : r < 0.88 ? uPave.z : uPave.w;
-  return paveStyle(st, cp, n);
+  // the pattern snaps to whole stones, so black setts have stone edges, not drawn ones
+  vec2 sp = st < 3.5 ? (floor(cp*9.0)+0.5)/9.0 : cp;
+  vec3 col = paveStyle(st, sp, n);
+  if (st < 3.5) { vec3 m = matS(0.0, cp*0.6); gBump = vec3(m.xy, 0.9); gRough = 0.78; col *= 0.35 + 0.65*m.z; }
+  else if (st < 4.5) { vec3 m = matS(3.0, cp*0.5); gBump = vec3(m.xy, 0.6); gRough = 0.85; col *= 0.3 + 0.7*m.z; }
+  else if (st < 5.5) { vec3 m = matS(3.0, cp*0.9); gBump = vec3(m.xy, 0.5); col *= 0.4+0.6*m.z; }
+  else if (st < 6.5) { vec3 m = matS(1.0, cp*0.46); gBump = vec3(m.xy, 1.0); gRough = 0.8; col *= m.z; }
+  else { vec3 m = matS(2.0, cp*0.4); gBump = vec3(m.xy, 0.8); col *= m.z; }
+  return col;
 }
 #endif`;
 
@@ -75,17 +86,28 @@ const SHADER_COLOR = `#include <color_fragment>
   vec4 land = texture2D(uLand, (vWPos.xz - vec2(${WORLD_X0.toFixed(1)}, ${WORLD_Z0.toFixed(1)})) / vec2(${WORLD_W.toFixed(1)}, ${WORLD_D.toFixed(1)}));
   float n = vnoise(vWPos.xz*0.35)*0.5 + vnoise(vWPos.xz*2.1)*0.3;
   vec3 base = land.rgb * diffuseColor.rgb * (0.88 + 0.24*vnoise(vWPos.xz*0.05) + 0.08*n);
-  vec3 asph = vec3(0.21,0.21,0.22) * (0.85 + 0.25*n);
+  vec3 asph = vec3(0.115,0.115,0.12) * (0.85 + 0.25*n);
 #ifdef NEAR
   vec3 m = texture2D(uNear, (vWPos.xz - uNearO) / ${CHUNK_SIZE.toFixed(1)}).rgb;
-  vec3 dirt = vec3(0.55,0.45,0.32) * (0.85 + 0.3*n);
+  // grass and earth
+  vec3 gr = matS(5.0, vWPos.xz*0.38), gr2 = matS(5.0, vWPos.zx*0.071);
+  base *= (0.25 + 0.75*gr.z) * (0.6 + 0.4*gr2.z); gBump = vec3(gr.xy, 0.9);
+  vec3 dirt = vec3(0.36,0.28,0.185) * (0.85 + 0.3*n) * (0.3 + 0.7*gr.z);
   base = mix(base, dirt, smoothstep(0.25,0.6,m.b));
   // pavements: which kind depends on the area (uPave: four styles) and changes block by block
-  vec3 calc = pave(vWPos.xz, n);
-  base = mix(base, calc, smoothstep(0.3,0.65,m.g));
-  base = mix(base, asph, smoothstep(0.3,0.65,m.r));
+  float kg = smoothstep(0.3,0.65,m.g), kr = smoothstep(0.3,0.65,m.r);
+  if (kg > 0.0 && kr < 1.0) { vec3 b0 = gBump; vec3 calc = pave(vWPos.xz, n); base = mix(base, calc * (0.86 + 0.22*vnoise(vWPos.xz*0.23)), kg); gBump = mix(b0, gBump, kg); gRough = mix(0.95, gRough, kg); }
+  if (kr > 0.0) {
+    // tarmac: worn pale where the wheels run, dark patches and repairs, oil down the middle
+    vec3 a1 = matS(2.0, vWPos.xz*0.33), a2 = matS(2.0, vWPos.zx*0.047);
+    asph *= (0.45 + 0.55*a1.z) * (0.62 + 0.38*a2.z);
+    float patchy = smoothstep(0.62, 0.66, vnoise(vWPos.xz*0.11 + 40.0)); asph *= 1.0 - 0.22*patchy;
+    base = mix(base, asph, kr); gBump = mix(gBump, vec3(a1.xy, 0.85), kr); gRough = mix(gRough, 0.82 - 0.1*patchy, kr);
+  }
+  // a shadow line and grime where the kerb meets the road
+  base *= 1.0 - 0.35*kr*smoothstep(0.02, 0.3, m.g)*(1.0-smoothstep(0.75,1.0,m.r));
 #else
-  base = mix(base, mix(asph, vec3(0.6,0.58,0.55), 0.25), smoothstep(0.15, 0.7, land.a) * 0.85);
+  base = mix(base, mix(asph, vec3(0.42,0.40,0.36), 0.35), smoothstep(0.15, 0.7, land.a) * 0.85);
 #endif
   diffuseColor.rgb = base;
 }`;
@@ -111,12 +133,17 @@ export function makeTerrainMaterial(near?: { tex: THREE.Texture; ox: number; oz:
   // the ground is not drawn where a hole mask marked the stencil (the metro stairwells)
   m.stencilWrite = true; m.stencilFunc = THREE.NotEqualStencilFunc; m.stencilRef = 1; m.stencilWriteMask = 0;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uLand = { value: landTexture };
+    sh.uniforms.uLand = { value: landTexture }; sh.uniforms.uMat = matTex;
     if (near) { sh.uniforms.uNear = { value: near.tex }; sh.uniforms.uNearO = { value: new THREE.Vector2(near.ox, near.oz) }; sh.uniforms.uPave = { value: paveSet(near.ox + CHUNK_SIZE / 2, near.oz + CHUNK_SIZE / 2) }; }
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", SHADER_COMMON).replace("#include <color_fragment>", SHADER_COLOR);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", SHADER_COMMON).replace("#include <color_fragment>", SHADER_COLOR)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = gRough;")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        { // the ground lies in the world's x–z plane, so its bumps do too; they fade out before they shimmer
+          float fd = gBump.z * (1.0 - smoothstep(25.0, 90.0, length(vViewPosition)));
+          if (fd > 0.01) normal = normalize(normal + (viewMatrix * vec4(gBump.x, 0.0, -gBump.y, 0.0)).xyz * fd); }`);
     m.userData.shader = sh;
   };
   m.customProgramCacheKey = () => (near ? "terrain-near" : "terrain");
@@ -130,10 +157,11 @@ export function vertexColor(_x: number, _z: number, h: number, slope: number, ou
 }
 
 /** Build the terrain mesh of chunk (ci, cj) with the given grid step (1, 2, 4… cells). */
-export function buildTerrainGeometry(ci: number, cj: number, step: number) {
-  const n = CELLS / step;
-  const verts = (n + 1) * (n + 1);
-  const skirt = 4 * (n + 1);
+/** `span`: how many chunks wide and deep the piece is (more than one for far land) */
+export function buildTerrainGeometry(ci: number, cj: number, step: number, sx = 1, sz = 1) {
+  const n = CELLS / step * sx, m = CELLS / step * sz;
+  const verts = (n + 1) * (m + 1);
+  const skirt = 2 * (n + 1) + 2 * (m + 1), deep = sx > 1 ? 10 + step * 2 : 6;
   const pos = new Float32Array((verts + skirt) * 3);
   const nor = new Float32Array((verts + skirt) * 3);
   const col = new Float32Array((verts + skirt) * 3);
@@ -141,7 +169,7 @@ export function buildTerrainGeometry(ci: number, cj: number, step: number) {
   const ox = WORLD_X0 + ci * CHUNK_SIZE, oz = WORLD_Z0 + cj * CHUNK_SIZE;
   const c = new THREE.Color();
   let k = 0;
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++, k++) {
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++, k++) {
     const gi = gi0 + i * step, gj = gj0 + j * step;
     const h = gridH(gi, gj);
     const x = i * step * HEIGHT_RES, z = j * step * HEIGHT_RES;
@@ -153,21 +181,21 @@ export function buildTerrainGeometry(ci: number, cj: number, step: number) {
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
   }
   const idx: number[] = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
     const a = j * (n + 1) + i, b = a + 1, cc = a + n + 1, d = cc + 1;
     idx.push(a, d, b, a, cc, d);
   }
   // skirts hide cracks between LODs
   const edge: number[] = [];
   for (let i = 0; i <= n; i++) edge.push(i);
-  for (let j = 0; j <= n; j++) edge.push(j * (n + 1) + n);
-  for (let i = n; i >= 0; i--) edge.push(n * (n + 1) + i);
-  for (let j = n; j >= 0; j--) edge.push(j * (n + 1));
+  for (let j = 0; j <= m; j++) edge.push(j * (n + 1) + n);
+  for (let i = n; i >= 0; i--) edge.push(m * (n + 1) + i);
+  for (let j = m; j >= 0; j--) edge.push(j * (n + 1));
   let s = verts;
   const ring: number[] = [];
   for (const e of edge) {
     if (s >= verts + skirt) break;
-    pos[s * 3] = pos[e * 3]; pos[s * 3 + 1] = pos[e * 3 + 1] - 6; pos[s * 3 + 2] = pos[e * 3 + 2];
+    pos[s * 3] = pos[e * 3]; pos[s * 3 + 1] = pos[e * 3 + 1] - deep; pos[s * 3 + 2] = pos[e * 3 + 2];
     nor.copyWithin(s * 3, e * 3, e * 3 + 3); col.copyWithin(s * 3, e * 3, e * 3 + 3);
     ring.push(s); s++;
   }

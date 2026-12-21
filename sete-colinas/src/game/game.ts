@@ -79,7 +79,7 @@ export class Game {
     this.renderer.setPixelRatio(this.pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 0.8;
     this.renderer.shadowMap.enabled = quality !== "low" || SETTINGS.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;

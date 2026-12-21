@@ -4,26 +4,36 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Building, ChunkData, Lamp, Style, Tree } from "./cityGen";
 import { Facades } from "./facades";
+import { matTex, MAT_GLSL } from "./materials";
 
 export const nightUniform = { value: 0 };
 
 function buildingMaterial(detail: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = nightUniform;
+    sh.uniforms.uNight = nightUniform; sh.uniforms.uMat = matTex;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec2 aStyle;\nvarying vec2 vFac; varying vec3 vObjN; varying vec2 vSt; varying float vH;")
+      .replace("#include <common>", "#include <common>\nattribute vec2 aStyle;\nvarying vec2 vFac; varying vec3 vObjN; flat varying vec2 vSt; flat varying float vH; varying vec3 vTan;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
         vObjN = normal; vSt = aStyle; vH = sc.y;
         if (abs(normal.x) > 0.5) vFac = vec2(position.z * sc.z * sign(normal.x), position.y * sc.y);
         else if (abs(normal.z) > 0.5) vFac = vec2(-position.x * sc.x * sign(normal.z), position.y * sc.y);
-        else vFac = vec2(position.x * sc.x, position.z * sc.z);`);
+        else vFac = vec2(position.x * sc.x, position.z * sc.z);
+        vTan = normalize((viewMatrix * instanceMatrix * vec4(abs(normal.x) > 0.5 ? vec3(0.0, 0.0, sign(normal.x)) : vec3(abs(normal.z) > 0.5 ? -sign(normal.z) : 1.0, 0.0, 0.0), 0.0)).xyz);`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform float uNight;
-        varying vec2 vFac; varying vec3 vObjN; varying vec2 vSt; varying float vH;
-        float gLit = 0.0; float gGlass = 0.0;
+        varying vec2 vFac; varying vec3 vObjN; flat varying vec2 vSt; flat varying float vH; varying vec3 vTan; // flat: hashes of the seed must not flicker across a wall
+        float gLit = 0.0; float gGlass = 0.0; vec3 gB = vec3(0.0); float gR = 0.88;
+        ${MAT_GLSL}
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)), dot(i+vec2(1,0),vec2(127.1,311.7)), dot(i+vec2(0,1),vec2(127.1,311.7)), dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453); return mix(mix(h.x,h.y,f.x), mix(h.z,h.w,f.x), f.y); }
+        // one painted tile, mirrored four ways like the real ones: 0 glaze, 1 pigment
+        float azul(vec2 t, float kind){ t = abs(t - 0.5) * 2.0; float r = length(t), d = t.x + t.y, a = 0.0;
+          if (kind < 0.33) a = max(smoothstep(0.1,0.05,abs(r-0.55)), max(smoothstep(0.08,0.03,abs(d-1.55)), smoothstep(0.3,0.24,max(t.x,t.y)*0.6+r*0.5)));
+          else if (kind < 0.66) a = max(smoothstep(0.06,0.0,abs(t.x*t.y-0.12)), smoothstep(0.1,0.04,abs(length(t-1.0)-0.5)));
+          else a = max(smoothstep(0.62,0.56,d)*smoothstep(0.24,0.3,d), smoothstep(0.42,0.36,length(t-1.0)));
+          return a; }
         float bh(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       if (abs(vObjN.y) < 0.5) {
@@ -52,29 +62,40 @@ function buildingMaterial(detail: boolean) {
         ${detail ? `
         // azulejo tiles: small blue/green patterned squares between windows
         if (style > 0.5 && style < 2.5) {
-          vec2 t = fract(vFac * 5.0);
-          vec2 tc = floor(vFac * 5.0);
-          float motif = step(0.35, abs(t.x - 0.5) + abs(t.y - 0.5)) * 0.5 + 0.5 * step(0.8, bh(tc));
-          vec3 tileCol = style < 1.5 ? vec3(0.22, 0.38, 0.72) : vec3(0.25, 0.55, 0.45);
-          float grout = step(0.06, t.x) * step(0.06, t.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.93,0.93,0.95), tileCol, motif) * (0.8 + 0.2*grout), 0.85);
+          vec2 tp = vFac * 5.6, t = fract(tp), tc = floor(tp), w2 = fwidth(tp); // 18 cm tiles
+          float far = smoothstep(0.25, 0.9, max(w2.x, w2.y)), kind = fract(seed * 11.7);
+          float motif = mix(azul(t, kind), 0.42, far), one = bh(tc);
+          vec3 tileCol = style < 1.5 ? mix(vec3(0.035, 0.09, 0.30), vec3(0.07, 0.19, 0.42), fract(seed*5.1)) : mix(vec3(0.04, 0.19, 0.12), vec3(0.42, 0.25, 0.05), step(0.6, fract(seed*5.1)));
+          vec2 ed = min(t, 1.0 - t); float grout = mix(smoothstep(0.0, 0.035, min(ed.x, ed.y)), 0.95, far);
+          diffuseColor.rgb = mix(vec3(0.60,0.60,0.57), tileCol, motif) * (0.93 + 0.1*one*(1.0-far)) * mix(0.55, 1.0, grout);
+          gR = mix(0.7, 0.16, grout); gB = vec3((vec2(one, bh(tc + 9.0)) - 0.5) * 0.05 * (1.0-far), 1.0); // glazed, each set at its own slight tilt
+        }
+        else {
+          // plaster: trowel marks, sun-faded and patched, streaked by rain
+          vec3 pl = matS(3.0, vFac * 0.31 + seed * 7.0);
+          float old = 0.35 + 0.65 * fract(seed * 17.3), big = vn(vFac * 0.35 + seed * 40.0), streak = vn(vec2(vFac.x * 3.1 + seed * 9.0, vFac.y * 0.12));
+          diffuseColor.rgb *= (0.45 + 0.55 * pl.z) * (1.0 - old * 0.22 * big) * (1.0 - old * 0.28 * smoothstep(0.45, 0.9, streak) * smoothstep(9.0, 0.0, fromTop));
+          float bare = smoothstep(0.80, 0.84, vn(vFac * 0.55 + seed * 80.0) + 0.12 * pl.z * old - 0.12); // plaster fallen off
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.33, 0.26) * pl.z, bare * step(0.7, old));
+          gB = vec3(pl.xy, 0.8);
         }
         // cornice band under the roof line
         diffuseColor.rgb *= 1.0 - 0.25 * step(fromTop, 0.45);
         // stone base on the ground floor
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78,0.74,0.66), isGround * step(style, 2.5) * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46,0.42,0.34) * (0.6 + 0.4*matS(3.0, vFac*0.8).z) * (0.88 + 0.12*step(0.03, fract(vFac.y*1.6))), isGround * step(style, 2.5) * 0.8);
         ` : ""}
         if (style > 2.5 && style < 3.5) {
           // curtain-wall glass with mullions
           float mull = step(0.06, fr.x) * step(0.08, fr.y);
-          diffuseColor.rgb = mix(vec3(0.75,0.78,0.8), vec3(0.32,0.45,0.55) + 0.12*rnd, mull);
+          diffuseColor.rgb = mix(vec3(0.42,0.44,0.46), vec3(0.035,0.055,0.07) + 0.03*rnd, mull);
           gGlass = mull; gLit = step(0.6, rnd) * mull;
         } else if (style > 3.5 && style < 4.5) {
-          diffuseColor.rgb = vec3(0.8,0.76,0.68) * (0.9 + 0.1*step(0.5, fract(vFac.y * 1.5 + step(0.5, fract(vFac.x*0.5))*0.5)));
+          vec3 sm = matS(3.0, vFac*0.45); gB = vec3(sm.xy, 0.8);
+          diffuseColor.rgb = vec3(0.50,0.455,0.37) * (0.4 + 0.6*sm.z) * (0.86 + 0.14*vn(vFac*0.4)) * (0.9 + 0.1*step(0.5, fract(vFac.y * 1.5 + step(0.5, fract(vFac.x*0.5))*0.5)));
           // tall windows in a dressed-stone surround, not a blank wall
           if (win > 0.5) {
             float sw = step(wr.x + 0.06, px) * step(px, wr.y - 0.06) * step(wr.z + 0.05, fr.y) * step(fr.y, wr.w - 0.05);
-            diffuseColor.rgb = mix(diffuseColor.rgb * 0.82, vec3(0.1, 0.12, 0.15) + 0.06*rnd, sw);
+            diffuseColor.rgb = mix(diffuseColor.rgb * 0.82, vec3(0.02, 0.026, 0.032) + 0.02*rnd, sw);
             gGlass = sw; gLit = step(0.65, rnd) * sw;
           }
         } else if (style > 4.5 && style < 5.5) {
@@ -82,36 +103,44 @@ function buildingMaterial(detail: boolean) {
         } else if (win > 0.5) {
           float frame = step(wr.x + 0.04, px) * step(px, wr.y - 0.04) * step(wr.z + 0.04, fr.y) * step(fr.y, wr.w - 0.04);
           if (lay > 1.5 && lay < 2.5) frame *= step(0.03, fract(px * 3.0)); // ribbon mullions
-          vec3 glass = vec3(0.10, 0.13, 0.17) + 0.06*rnd;
+          float shut = 0.0;
+          vec3 glass = vec3(0.018, 0.024, 0.03) + 0.015*rnd;
+          // net curtains, drawn to one side or the other
+          float cx = (px - wr.x) / (wr.y - wr.x), cur = fract(rnd * 7.7);
+          if (cur > 0.45 && isGround < 0.5) glass = mix(glass, vec3(0.36, 0.34, 0.3) * (0.72 + 0.28 * sin(cx * 60.0) * (1.0 - smoothstep(0.02, 0.06, fwidth(cx)))), step(abs(cx - (cur > 0.72 ? 0.0 : 1.0)), 0.25 + 0.6 * fract(rnd * 3.3)) * 0.75);
           ${detail ? `
           // shutters: Lisbon green or brown on some windows
-          if (rnd > 0.72 && isGround < 0.5) glass = rnd > 0.86 ? vec3(0.18, 0.34, 0.2) : vec3(0.36, 0.22, 0.14);
-          if (isGround > 0.5) glass = vec3(0.08,0.07,0.06) + 0.25*vec3(rnd, rnd*0.6, 0.2);
+          if (rnd > 0.72 && isGround < 0.5) { glass = (rnd > 0.86 ? vec3(0.035, 0.12, 0.06) : vec3(0.15, 0.07, 0.035)) * mix(0.6 + 0.4 * step(0.35, fract(vFac.y * 14.0)), 0.86, smoothstep(0.02, 0.05, fwidth(vFac.y))); shut = 1.0; }
+          if (isGround > 0.5) glass = vec3(0.03,0.027,0.022) + 0.07*vec3(rnd, rnd*0.7, 0.3);
           ` : ""}
           // depth: the lintel and left reveal cast shadow into the recess
           float ry = (fr.y - wr.z) / (wr.w - wr.z), rx = (px - wr.x) / (wr.y - wr.x);
           glass *= 1.0 - 0.55 * smoothstep(0.78, 1.0, ry) - 0.25 * (1.0 - smoothstep(0.0, 0.12, rx));
-          diffuseColor.rgb = mix(vec3(0.95,0.94,0.9), glass, frame);
+          diffuseColor.rgb = mix(vec3(0.62,0.60,0.55), glass, frame);
           // wrought-iron balcony over the lower part of French windows
           if (lay > 0.5 && lay < 1.5 && isGround < 0.5 && fr.y < 0.32) {
             float rail = max(step(0.55, fract(px * 16.0)), step(0.28, fr.y) * step(fr.y, 0.31));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.09, 0.1), rail);
           }
-          gGlass = frame;
+          gGlass = frame * (1.0 - shut);
           gLit = step(isGround > 0.5 ? 0.3 : 0.58, rnd) * frame;
         }
         if (style < 2.5 || style > 5.5) {
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.86), sill);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.52, 0.45), sill);
           diffuseColor.rgb *= 1.0 - 0.35 * sillSh - 0.3 * ledge;
         }
         // contact shadow at the foot of the wall
-        diffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.0, 1.6, vFac.y);
+        diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.0, 1.9, vFac.y + 0.5 * vn(vFac * vec2(1.3, 0.0) + seed * 5.0));
+        if (gGlass > 0.5) { float pane = bh(cell + seed * 31.0); gB = vec3((pane - 0.5) * 0.05, (fract(pane * 7.0) - 0.5) * 0.04, 1.0); } else if (win > 0.5) gB.z = 0.0;
         // school: a coloured band under each row of windows; hospital: a teal band
         if (style > 5.5) diffuseColor.rgb = mix(diffuseColor.rgb, style > 6.5 ? vec3(0.2, 0.55, 0.6) : vec3(0.85, 0.45 + 0.3 * seed, 0.2), step(fr.y, 0.12) * step(0.0, q.y) * (1.0 - isGround) * (1.0 - win));
       } else {
-        diffuseColor.rgb = vec3(0.48, 0.46, 0.43);
+        diffuseColor.rgb = vec3(0.30, 0.28, 0.25) * matS(3.0, vFac*0.4).z * (0.8 + 0.3*vn(vFac*0.5));
       }`)
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.25, gGlass);")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(gR, 0.05, gGlass);")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        { float fd = gB.z * (1.0 - smoothstep(20.0, 70.0, length(vViewPosition)) * (1.0 - gGlass));
+          if (abs(vObjN.y) < 0.5 && fd > 0.01) normal = normalize(normal + (vTan * gB.x + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * gB.y) * fd); }`)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.78, 0.45) * gLit * uNight * 1.6;");
   };
   return m;
@@ -376,10 +405,24 @@ export class CityRenderer {
     this.far = new Tier(box, buildingMaterial(false), caps[2], scene, true);
     this.near.mesh.castShadow = shadows; this.near.mesh.receiveShadow = true;
     this.mid.mesh.receiveShadow = true;
-    const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+    const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.82 });
     roofMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vRY;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRY = (modelMatrix * instanceMatrix * vec4(transformed,1.0)).y;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRY;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= 0.82 + 0.18*smoothstep(0.0,0.25,fract(vRY*3.2));");
+      sh.uniforms.uMat = matTex;
+      // clay tiles laid down the slope: u runs along the eaves, v up the roof
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRf; varying vec3 vRT; varying vec3 vRB; varying float vSeed;").replace("#include <begin_vertex>", `#include <begin_vertex>
+        { vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vec3 n = normalize(normal);
+          bool end = abs(n.x) > abs(n.z); float run = end ? 0.28 * sc.x : 0.5 * sc.z, k = length(vec2(run, sc.y));
+          vRf = vec2(end ? position.z * sc.z : position.x * sc.x, position.y * k); vSeed = fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.071);
+          vec3 T = end ? vec3(0.0, 0.0, -sign(n.x)) : vec3(sign(n.z), 0.0, 0.0), B = end ? vec3(-sign(n.x) * run / sc.x, sc.y / sc.y, 0.0) : vec3(0.0, 1.0, -sign(n.z) * run / sc.z);
+          vRT = normalize((viewMatrix * instanceMatrix * vec4(T, 0.0)).xyz); vRB = normalize((viewMatrix * instanceMatrix * vec4(B, 0.0)).xyz); }`);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vRf; varying vec3 vRT; varying vec3 vRB; varying float vSeed; vec3 gB;\n${MAT_GLSL}
+        float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)), dot(i+vec2(1,0),vec2(127.1,311.7)), dot(i+vec2(0,1),vec2(127.1,311.7)), dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453); return mix(mix(h.x,h.y,f.x), mix(h.z,h.w,f.x), f.y); }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          gB = matS(4.0, vRf * 0.5); float age = rn(vRf * 0.6 + vSeed * 50.0), one = rn(vRf * vec2(4.5, 3.0) + vSeed * 9.0);
+          diffuseColor.rgb = mix(vec3(0.40, 0.15, 0.075), vec3(0.47, 0.22, 0.12), one) * mix(1.0, 0.72, vSeed) * (0.15 + 0.85 * gB.z);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.085) * gB.z, smoothstep(0.45, 0.95, age) * (0.3 + 0.5 * vSeed)); // lichen and soot`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          { float fd = 1.0 - smoothstep(40.0, 130.0, length(vViewPosition)); normal = normalize(normal + (vRT * gB.x + vRB * gB.y) * fd); }`);
     };
     this.roofs = new Tier(hipRoof(), roofMat, 50000, scene, false);
     this.roofs.mesh.castShadow = shadows; this.roofs.mesh.receiveShadow = true;
