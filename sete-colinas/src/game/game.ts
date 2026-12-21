@@ -159,6 +159,7 @@ export class Game {
       const sub = dt > 1 / 45 ? 2 : 1;
       for (let s = 0; s < sub; s++) physicsStep(dt / sub);
       this.sky.update(dt, this.focus);
+      this.sky.updateEnv(this.renderer, this.scene);
       nightUniform.value = this.sky.night;
       const fog = this.scene.fog as THREE.FogExp2;
       fog.color.copy(this.sky.fogColor);

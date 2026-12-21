@@ -108,6 +108,8 @@ export const sfx = {
   thud(x?: number, z?: number) { play("thud", 0.8, x, z) || this.punch(x, z); },
   screech(x?: number, z?: number) { play("screech", 0.5, x, z, 1, 1.2); },
   horn(x?: number, z?: number) { play("horn", 0.55, x, z, 1, 0.9); },
+  /** a driver's horn: how long they lean on it and its pitch */
+  honk(x: number, z: number, dur: number, pitch = 1) { play("horn", 0.6, x, z, pitch, dur); },
   bell(x?: number, z?: number) { play("tram", 0.6, x, z); },
   scream(x?: number, z?: number) { play("scream", 0.6, x, z, 1, 3); },
   star() { tone(520, 780, 0.2, 0.22, "sawtooth"); },

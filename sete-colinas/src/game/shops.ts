@@ -40,8 +40,7 @@ const INFO: Record<ShopKind, { sign: string; color: string; label: string; shop:
 interface Item { name: string; price: number; buy: () => string | void; note?: string }
 
 const OUTFIT_NAMES: Record<string, string> = {
-  graffitiArtist: "Street", playerInFlannel: "Flanela", backpacker: "Mochileiro", salarymanCommuter: "Fato de trabalho",
-  streetSkater: "Skater", hikerVisitor: "Caminhada", deliveryCourier: "Estafeta", studentInAHoodie: "Capuz",
+  m13: "Camisola aos losangos", m05: "Casual", m02: "Dia a dia", m06: "Fim de semana", m10: "Passeio", bm2: "Fato", entregas: "Estafeta", obras: "Obras",
 };
 
 // interiors sit far below the street, like the metro halls
@@ -286,7 +285,7 @@ export class Shops {
     }
     // the shopkeeper
     let keeper: Person | null = null;
-    const kk = s.kind === "farmacia" ? "frontDeskClerk" : "shopkeeper";
+    const kk = s.kind === "farmacia" ? "medico" : "bm7";
     if (folkLoaded(kk)) {
       keeper = new Person(kk, 1);
       keeper.root.position.set(s.kind === "roupa" ? 3.5 : 0, 0, counterZ - 1.0);

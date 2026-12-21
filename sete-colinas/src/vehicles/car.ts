@@ -7,52 +7,69 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_VEHICLE, G_STATIC, G_PLAYER, G_PED, impactHandlers } from "../core/physics";
 import { instance, fitObject, ModelKey } from "../core/assets";
 import type { Input } from "../core/input";
+import { heightAt } from "../world/heightmap";
 import { clamp, damp } from "../core/math";
 import { CAR_SCALE } from "../world/kits";
+import { makeCarro, WHEEL_NODES, LOOSE, type CarroModel, type Livery } from "./carros";
 
 export interface CarSpec {
   name: string; model: ModelKey; mass: number; power: number; maxV: number; grip: number; steer: number;
   stiffness: number; damping: number; rearDrive: number; paint?: [number, number]; siren?: boolean; scale?: number;
   /** a Road Dodger 3D body instead of a model file, with its paint */
   rd?: RdName; rdPaint?: number;
+  /** a realistic body (vehicles/carros.ts), its livery and factory colour */
+  carro?: string; livery?: Livery; colour?: number;
   /** models without wheel nodes: turn by yaw, scale to this length (m); wheels at ±track/2, front z, rear z, radius */
   fit?: { len: number; yaw: number; track: number; front: number; rear: number; r: number };
 }
 export const CAR_SPECS: Record<string, CarSpec> = {
-  compact: { name: "Compact", model: "sedan", mass: 1150, power: 7560, maxV: 44, grip: 2.2, steer: 0.6, stiffness: 28, damping: 3.2, rearDrive: 0 },
-  sports: { name: "Sports", model: "sports", mass: 1200, power: 14760, maxV: 68, grip: 3.0, steer: 0.5, stiffness: 42, damping: 4.4, rearDrive: 1 },
-  taxi: { name: "Táxi", model: "taxi", mass: 1300, power: 8640, maxV: 48, grip: 2.3, steer: 0.58, stiffness: 30, damping: 3.4, rearDrive: 0.5, paint: [0x15171a, 0x2f8f4e] },
-  police: { name: "Polícia", model: "police", mass: 1400, power: 12600, maxV: 62, grip: 2.7, steer: 0.55, stiffness: 36, damping: 4, rearDrive: 1, siren: true },
-  van: { name: "Van", model: "van", mass: 2100, power: 9360, maxV: 36, grip: 1.9, steer: 0.55, stiffness: 24, damping: 3, rearDrive: 1 },
-  coupe: { name: "Faísca GT", model: "coupe", mass: 1150, power: 13000, maxV: 78, grip: 3.3, steer: 0.5, stiffness: 46, damping: 4.6, rearDrive: 1,
+  compact: { name: "Compact", carro: "urban", colour: 0x8d1f1f, model: "sedan", mass: 1150, power: 7560, maxV: 44, grip: 2.2, steer: 0.6, stiffness: 28, damping: 3.2, rearDrive: 0 },
+  sports: { name: "Sports", carro: "trinity", colour: 0x1f4f9a, model: "sports", mass: 1200, power: 14760, maxV: 68, grip: 3.0, steer: 0.5, stiffness: 42, damping: 4.4, rearDrive: 1 },
+  taxi: { name: "Táxi", carro: "kiri94", livery: "taxi", model: "taxi", mass: 1300, power: 8640, maxV: 48, grip: 2.3, steer: 0.58, stiffness: 30, damping: 3.4, rearDrive: 0.5, paint: [0x15171a, 0x2f8f4e] },
+  police: { name: "Polícia", carro: "cophatch", livery: "police", model: "police", mass: 1400, power: 12600, maxV: 62, grip: 2.7, steer: 0.55, stiffness: 36, damping: 4, rearDrive: 1, siren: true },
+  van: { name: "Van", carro: "shvan", colour: 0xe8e8e8, model: "van", mass: 2100, power: 9360, maxV: 36, grip: 1.9, steer: 0.55, stiffness: 24, damping: 3, rearDrive: 1 },
+  coupe: { name: "Faísca GT", carro: "stinger", colour: 0xc9a227, model: "coupe", mass: 1150, power: 13000, maxV: 78, grip: 3.3, steer: 0.5, stiffness: 46, damping: 4.6, rearDrive: 1,
     fit: { len: 4.3, yaw: Math.PI / 2, track: 1.5, front: 1.33, rear: -1.16, r: 0.33 } },
   truck: { name: "Camião", model: "truck", mass: 5200, power: 16000, maxV: 30, grip: 1.8, steer: 0.45, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.45 },
-  delivery: { name: "Carrinha de entregas", model: "delivery", mass: 3800, power: 12500, maxV: 33, grip: 1.9, steer: 0.5, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.3 },
+  delivery: { name: "Carrinha de entregas", carro: "lct", colour: 0xe8e8ea, model: "delivery", mass: 3800, power: 12500, maxV: 33, grip: 1.9, steer: 0.5, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.3 },
   garbage: { name: "Camião do lixo", model: "garbage", mass: 7000, power: 18000, maxV: 26, grip: 1.8, steer: 0.42, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.5 },
-  ambulance: { name: "Ambulância", model: "ambulance", mass: 3200, power: 13000, maxV: 45, grip: 2.1, steer: 0.52, stiffness: 26, damping: 3.2, rearDrive: 1, scale: 1.2, siren: true },
-  apex: { name: "Apex GT", model: "sedan", rd: "super", rdPaint: 0xd63a34, mass: 1250, power: 15500, maxV: 74, grip: 3.2, steer: 0.5, stiffness: 44, damping: 4.4, rearDrive: 1 },
-  wedge: { name: "Wedge V12", model: "sedan", rd: "wedge", rdPaint: 0xf0be28, mass: 1350, power: 16500, maxV: 76, grip: 3.1, steer: 0.48, stiffness: 44, damping: 4.4, rearDrive: 1 },
-  brute: { name: "Brute 70", model: "sedan", rd: "muscle", rdPaint: 0x2f8a5e, mass: 1500, power: 15000, maxV: 66, grip: 2.6, steer: 0.5, stiffness: 36, damping: 3.8, rearDrive: 1 },
-  kestrel: { name: "Kestrel R", model: "sedan", rd: "hatch", rdPaint: 0xe8e8ec, mass: 1050, power: 10500, maxV: 58, grip: 3.0, steer: 0.62, stiffness: 40, damping: 4.2, rearDrive: 0.5 },
-  volt: { name: "Volt EV", model: "sedan", rd: "volt", rdPaint: 0x965cde, mass: 1700, power: 15000, maxV: 64, grip: 2.9, steer: 0.55, stiffness: 38, damping: 4, rearDrive: 0.5 },
-  ranger: { name: "Ranger 4x4", model: "sedan", rd: "pickup", rdPaint: 0x3a5a8a, mass: 2100, power: 12000, maxV: 50, grip: 2.4, steer: 0.55, stiffness: 26, damping: 3.2, rearDrive: 0.5 },
-  race: { name: "Bólide", model: "race", mass: 950, power: 19000, maxV: 88, grip: 3.9, steer: 0.46, stiffness: 56, damping: 5, rearDrive: 1, scale: 1.15 },
-  raceFuture: { name: "Protótipo LMP", model: "raceFuture", mass: 900, power: 21000, maxV: 96, grip: 4.1, steer: 0.44, stiffness: 58, damping: 5.2, rearDrive: 1, scale: 1.15 },
-  sedan70: { name: "Clássico 70", model: "sedan70", mass: 1250, power: 8200, maxV: 46, grip: 2.0, steer: 0.56, stiffness: 24, damping: 2.8, rearDrive: 1, scale: 0.8 },
+  ambulance: { name: "Ambulância", carro: "ambulance", livery: "ambulance", model: "ambulance", mass: 3200, power: 13000, maxV: 45, grip: 2.1, steer: 0.52, stiffness: 26, damping: 3.2, rearDrive: 1, scale: 1.2, siren: true },
+  apex: { name: "Apex GT", carro: "cheetah", colour: 0xb01212, model: "sedan", rd: "super", rdPaint: 0xd63a34, mass: 1250, power: 15500, maxV: 74, grip: 3.2, steer: 0.5, stiffness: 44, damping: 4.4, rearDrive: 1 },
+  wedge: { name: "Wedge V12", carro: "saba", colour: 0xe07b10, model: "sedan", rd: "wedge", rdPaint: 0xf0be28, mass: 1350, power: 16500, maxV: 76, grip: 3.1, steer: 0.48, stiffness: 44, damping: 4.4, rearDrive: 1 },
+  brute: { name: "Brute 70", carro: "mv6", colour: 0x2f5a3e, model: "sedan", rd: "muscle", rdPaint: 0x2f8a5e, mass: 1500, power: 15000, maxV: 66, grip: 2.6, steer: 0.5, stiffness: 36, damping: 3.8, rearDrive: 1 },
+  kestrel: { name: "Kestrel R", carro: "asti", colour: 0xe8e8ec, model: "sedan", rd: "hatch", rdPaint: 0xe8e8ec, mass: 1050, power: 10500, maxV: 58, grip: 3.0, steer: 0.62, stiffness: 40, damping: 4.2, rearDrive: 0.5 },
+  volt: { name: "Volt EV", carro: "kiri10", colour: 0x3f5f7a, model: "sedan", rd: "volt", rdPaint: 0x965cde, mass: 1700, power: 15000, maxV: 64, grip: 2.9, steer: 0.55, stiffness: 38, damping: 4, rearDrive: 0.5 },
+  ranger: { name: "Ranger 4x4", carro: "copsuv", colour: 0x3a4a5a, model: "sedan", rd: "pickup", rdPaint: 0x3a5a8a, mass: 2100, power: 12000, maxV: 50, grip: 2.4, steer: 0.55, stiffness: 26, damping: 3.2, rearDrive: 0.5 },
+  race: { name: "Bólide", carro: "roadster", colour: 0x173a8a, model: "race", mass: 950, power: 19000, maxV: 88, grip: 3.9, steer: 0.46, stiffness: 56, damping: 5, rearDrive: 1, scale: 1.15 },
+  raceFuture: { name: "Protótipo LMP", carro: "jdm", colour: 0x5a6a7a, model: "raceFuture", mass: 900, power: 21000, maxV: 96, grip: 4.1, steer: 0.44, stiffness: 58, damping: 5.2, rearDrive: 1, scale: 1.15 },
+  sedan70: { name: "Clássico 70", carro: "sanremo", colour: 0x6b1f1f, model: "sedan70", mass: 1250, power: 8200, maxV: 46, grip: 2.0, steer: 0.56, stiffness: 24, damping: 2.8, rearDrive: 1, scale: 0.8 },
   bus: { name: "Autocarro articulado", model: "bus", mass: 16000, power: 42000, maxV: 24, grip: 1.7, steer: 0.36, stiffness: 20, damping: 3, rearDrive: 1, scale: 0.8 },
-  boxvan: { name: "Furgão", model: "boxvan", mass: 3000, power: 11000, maxV: 34, grip: 1.9, steer: 0.5, stiffness: 22, damping: 3, rearDrive: 1, scale: 0.8 },
-  suv: { name: "SUV", model: "suv", mass: 1900, power: 11160, maxV: 46, grip: 2.4, steer: 0.55, stiffness: 26, damping: 3.2, rearDrive: 0.5 },
+  boxvan: { name: "Furgão", carro: "armored", colour: 0x2c3a34, model: "boxvan", mass: 3000, power: 11000, maxV: 34, grip: 1.9, steer: 0.5, stiffness: 22, damping: 3, rearDrive: 1, scale: 0.8 },
+  suv: { name: "SUV", carro: "copsuv", colour: 0x22252a, model: "suv", mass: 1900, power: 11160, maxV: 46, grip: 2.4, steer: 0.55, stiffness: 26, damping: 3.2, rearDrive: 0.5 },
+  milano: { name: "Milano", carro: "milano", colour: 0xe6e6e6, model: "sedan", mass: 1000, power: 7000, maxV: 45, grip: 2.2, steer: 0.62, stiffness: 28, damping: 3.2, rearDrive: 0 },
+  mini: { name: "Lasley", carro: "lasley", colour: 0x24502f, model: "sedan", mass: 720, power: 5200, maxV: 40, grip: 2.3, steer: 0.66, stiffness: 30, damping: 3.4, rearDrive: 0 },
+  micro: { name: "Compact 2", carro: "compact", colour: 0xd8d8d8, model: "sedan", mass: 800, power: 5200, maxV: 38, grip: 2.1, steer: 0.7, stiffness: 30, damping: 3.4, rearDrive: 1 },
+  ace: { name: "Ace", carro: "ace", colour: 0x9a1f1f, model: "sedan", mass: 1150, power: 7600, maxV: 46, grip: 2.3, steer: 0.6, stiffness: 28, damping: 3.2, rearDrive: 0 },
+  tozzo: { name: "Tozzo", carro: "tozzo", colour: 0x5a6068, model: "sedan", mass: 1450, power: 12000, maxV: 62, grip: 2.7, steer: 0.55, stiffness: 34, damping: 3.8, rearDrive: 1 },
+  sigil: { name: "Sigil", carro: "sigil", colour: 0x17181b, model: "sedan", mass: 1500, power: 11500, maxV: 60, grip: 2.6, steer: 0.55, stiffness: 32, damping: 3.6, rearDrive: 1 },
+  kiri: { name: "Kiri 94", carro: "kiri94", colour: 0xd0d0d0, model: "sedan", mass: 1200, power: 8200, maxV: 50, grip: 2.3, steer: 0.58, stiffness: 28, damping: 3.2, rearDrive: 0 },
+  libeccio: { name: "Libeccio", carro: "libeccio", colour: 0x1f3d2a, model: "sedan", mass: 1150, power: 9500, maxV: 56, grip: 2.6, steer: 0.56, stiffness: 32, damping: 3.6, rearDrive: 1 },
+  miner: { name: "Miner", carro: "miner", colour: 0xe0d9c4, model: "sedan", mass: 1000, power: 5600, maxV: 36, grip: 2.0, steer: 0.6, stiffness: 24, damping: 3, rearDrive: 1 },
+  jipe: { name: "Polícia 4x4", carro: "copsuv", livery: "police", model: "police", mass: 2000, power: 14000, maxV: 55, grip: 2.6, steer: 0.55, stiffness: 28, damping: 3.4, rearDrive: 0.5, siren: true },
 };
 /** traffic model key → spec */
 export const SPEC_FOR_TRAFFIC: Record<string, string> = { car_sedan: "compact", "car_hatchback-sports": "sports", car_taxi: "taxi", car_police: "police", car_van: "van", car_suv: "suv", car_truck: "truck", car_delivery: "delivery", "car_garbage-truck": "garbage", car_ambulance: "ambulance", rd_super: "apex", rd_wedge: "wedge", rd_muscle: "brute", rd_hatch: "kestrel", rd_volt: "volt", rd_pickup: "ranger", coupe: "coupe", car_race: "race", "car_race-future": "raceFuture", sedan70: "sedan70", boxvan: "boxvan", race: "race", raceFuture: "raceFuture", bus: "bus" };
 
-const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _ax = new THREE.Vector3();
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _ax = new THREE.Vector3();
 const REST = 0.32;
 const WHEELS = ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"];
 
 /** Lisbon taxi: the Kenney yellow becomes black, with the green roof light left as is. */
 /** the car's visual model, scaled to size (shared by drivable cars and traffic) */
-export function buildCarModel(spec: CarSpec): THREE.Object3D {
+export function buildCarModel(spec: CarSpec, colour?: number, out?: { carro: CarroModel | null }): THREE.Object3D {
+  const real = spec.carro ? makeCarro(spec.carro, colour ?? spec.colour ?? 0x888888, spec.livery) : null;
+  if (out) out.carro = real;
+  if (real) return real.root;
   const m = (spec.rd ? rdObject(spec.rd, spec.rdPaint ?? 0xd63a34) : instance(spec.model)) ?? new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 4.2).translate(0, 0.9, 0), new THREE.MeshStandardMaterial({ color: 0x888888 }));
   const fit = spec.fit;
   if (fit) {
@@ -104,26 +121,36 @@ export class Car {
   driven = false;
   speed = 0;
   private steerAng = 0;
+  /** the realistic body, if it has one */
+  carro: CarroModel | null = null;
+  /** panels knocked off, still tumbling */
+  private debris: { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = [];
+  private loose = new Set<string>(LOOSE);
+  private localHit = new THREE.Vector3();
+  private vPrev = new THREE.Vector3();
+  private dents = 0;
+  braking = false; lightsOn = false;
   private smoke: THREE.Mesh;
   private siren: THREE.PointLight | null = null;
   sirenOn = false;
   onCrash: ((force: number) => void) | null = null;
-  private lastHit = 0;
 
-  constructor(private scene: THREE.Scene, specKey: string, x: number, y: number, z: number, yaw: number) {
+  constructor(private scene: THREE.Scene, specKey: string, x: number, y: number, z: number, yaw: number, colour?: number) {
     this.spec = CAR_SPECS[specKey] ?? CAR_SPECS.compact;
-    const m = buildCarModel(this.spec);
+    const made: { carro: CarroModel | null } = { carro: null };
+    const m = buildCarModel(this.spec, colour, made);
+    this.carro = made.carro;
     const fit = this.spec.fit;
     m.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(m);
     box.getSize(this.size);
-    repaint(m, this.spec);
-    m.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (!this.carro) repaint(m, this.spec);
+    m.traverse((o) => { if ((o as THREE.Mesh).isMesh && !((o as THREE.Mesh).material as THREE.Material).transparent) { o.castShadow = true; o.receiveShadow = true; } });
     this.root.add(m);
     for (const n of WHEELS) {
-      const w = m.getObjectByName(n) ?? null;
+      const w = m.getObjectByName(this.carro ? WHEEL_NODES[WHEELS.indexOf(n)] : n) ?? null;
       // Kenney wheel meshes sit off their node's origin: re-centre so they spin about the hub
-      const wm = w as THREE.Mesh | null;
+      const wm = this.carro ? null : (w as THREE.Mesh | null);
       if (wm?.isMesh) {
         wm.geometry.computeBoundingBox();
         const c = wm.geometry.boundingBox!.getCenter(new THREE.Vector3());
@@ -175,24 +202,101 @@ export class Car {
     });
   }
 
-  private impact(force: number) {
-    const now = performance.now();
-    if (now - this.lastHit < 150) return;
-    this.lastHit = now;
-    // tougher than real cars: a big hit costs a chunk, scrapes and bumps cost almost nothing
-    const dmg = (force / (this.spec.mass * 40) - 1) * 2.2;
-    if (dmg > 0.5) { this.health = Math.max(0, this.health - Math.min(14, dmg)); this.onCrash?.(dmg); const p = this.body.translation(); sfx.crash(dmg, p.x, p.z); }
-    if (this.health <= 0 && !this.wrecked) this.wreck();
+  /** something hit us: the next few steps show how much speed it cost, which is how hard the crash was */
+  private impact(_force: number) {
+    if (this.hitT > 0) return;
+    this.hitT = 0.07; this.hitV.copy(this.vPrev); this.hitDv = 0;
+  }
+  private hitT = 0; private hitDv = 0; private hitV = new THREE.Vector3(); private hitDir = new THREE.Vector3();
+  private crashStep(dt: number) {
+    const v = this.body.linvel(), dx = v.x - this.hitV.x, dy = v.y - this.hitV.y, dz = v.z - this.hitV.z, dv = Math.hypot(dx, dy * 0.5, dz);
+    if (dv > this.hitDv) { this.hitDv = dv; this.hitDir.set(dx, 0, dz); }
+    if ((this.hitT -= dt) > 0 || this.hitDv < 1.4) return;
+    const hit = this.hitDv, p = this.body.translation();
+    this.hurt(Math.max(0, hit - 2.5) * 1.5);
+    this.damage(hit);
+    this.onCrash?.(hit); sfx.crash(hit * 0.9, p.x, p.z);
+  }
+  /** worn down by crashes a car stalls and smokes; it only burns if it's shot or blown up */
+  private hurt(dmg: number, burns = false) {
+    this.health = Math.max(0, this.health - dmg);
+    if (this.health > 0) return;
+    if (burns && !this.wrecked) this.wreck(); else this.stalled = true;
+  }
+  /** the engine is dead */
+  stalled = false;
+  /** lean of each wheel after knocks, radians, and how much the steering pulls to one side */
+  private camber = [0, 0, 0, 0]; private pull = 0;
+
+  /** crush the bodywork where it was hit; hard hits crack the glass, bend wheels and knock panels off */
+  private damage(dv: number) {
+    if (!this.carro || dv < 2) return;
+    this.localHit.copy(this.hitDir).applyQuaternion(this.quat.invert()); this.localHit.y = 0; // which way the car was thrown tells where it was hit
+    if (this.localHit.lengthSq() < 0.05) this.localHit.set(0, 0, -1);
+    this.localHit.normalize().negate();
+    const front = this.localHit.z, side = this.localHit.x;
+    if (this.dents < 24) { this.dents++; this.dent(Math.min(0.42, 0.03 + dv * 0.02), 0.6 + Math.min(0.7, dv * 0.045)); }
+    if (dv > 6.5) this.drop(front > 0.5 ? "bumperF" : front < -0.5 ? "bumperR" : "");
+    if (dv > 12 && front > 0.4) this.drop("hood");
+    if (dv > 13) { const g = this.carro.root.getObjectByName("glass"); if (g) g.visible = false; }
+    if (dv > 7) { // the nearest wheel is knocked out of line
+      const i = (front > 0 ? 0 : 2) + (side > 0 ? 0 : 1), k = Math.min(0.16, dv * 0.007);
+      this.camber[i] = Math.max(-0.22, Math.min(0.22, this.camber[i] + (i % 2 ? k : -k)));
+      if (i < 2) this.pull = Math.max(-0.06, Math.min(0.06, this.pull + (i % 2 ? -k : k) * 0.25));
+    }
+  }
+  /** push the panels near the hit inwards (each damaged car gets its own copy of the shape) */
+  private dent(depth: number, radius = 0.85) {
+    const at = new THREE.Vector3(this.localHit.x * this.size.x * 0.5, this.radius + 0.3 + Math.random() * 0.25, this.localHit.z * this.size.z * 0.5);
+    at.x += (Math.random() - 0.5) * this.size.x * 0.5 * Math.abs(this.localHit.z);
+    const R2 = radius * radius, inX = -this.localHit.x, inZ = -this.localHit.z;
+    for (const c of this.carro!.root.children) {
+      if (/^wheel/.test(c.name)) continue;
+      c.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh) return;
+        const u = m.userData as { own?: boolean; p0?: Float32Array }; let P = m.geometry.attributes.position as THREE.BufferAttribute, hit = false;
+        for (let i = 0; i < P.count; i++) {
+          const dx = P.getX(i) - at.x, dy = P.getY(i) - at.y, dz = P.getZ(i) - at.z, d = dx * dx + dy * dy + dz * dz;
+          if (d > R2) continue;
+          if (!u.own) { m.geometry = m.geometry.clone(); u.own = true; u.p0 = Float32Array.from({ length: P.count * 3 }, (_, j) => P.getComponent(Math.floor(j / 3), j % 3)); P = m.geometry.attributes.position as THREE.BufferAttribute; }
+          const f = (1 - d / R2) ** 2 * depth * (0.75 + 0.5 * Math.abs(Math.sin(P.getX(i) * 23 + P.getY(i) * 31 + P.getZ(i) * 17)));
+          let x = P.getX(i) + inX * f - u.p0![i * 3], y = P.getY(i) - f * 0.15 - u.p0![i * 3 + 1], z = P.getZ(i) + inZ * f - u.p0![i * 3 + 2];
+          const l = Math.hypot(x, y, z), c = l > 0.55 ? 0.55 / l : 1; // sheet metal only folds so far
+          P.setXYZ(i, u.p0![i * 3] + x * c, u.p0![i * 3 + 1] + y * c, u.p0![i * 3 + 2] + z * c); hit = true;
+        }
+        if (hit) { P.needsUpdate = true; m.geometry.computeVertexNormals(); }
+      });
+    }
+  }
+  /** a panel comes off and tumbles down the road */
+  private drop(part: string) {
+    if (!this.loose.delete(part)) return;
+    const o = this.carro!.root.getObjectByName(part); if (!o) return;
+    const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), v = this.body.linvel(), g = new THREE.Group();
+    g.position.copy(c); this.scene.add(g); g.attach(o);
+    const out = c.clone().sub(this.root.position).setY(0).normalize();
+    this.debris.push({ o: g, v: new THREE.Vector3(v.x * 0.8 + out.x * 2, 2.5 + Math.random() * 2, v.z * 0.8 + out.z * 2), w: new THREE.Vector3(Math.random() * 8 - 4, Math.random() * 6 - 3, Math.random() * 8 - 4), t: 0 });
+  }
+  private updateDebris(dt: number) {
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i]; d.t += dt;
+      if (d.t > 30) { this.scene.remove(d.o); this.debris.splice(i, 1); continue; }
+      if (d.v.lengthSq() === 0) continue;
+      d.v.y -= 9.8 * dt; d.o.position.addScaledVector(d.v, dt); d.o.rotateX(d.w.x * dt); d.o.rotateY(d.w.y * dt); d.o.rotateZ(d.w.z * dt);
+      const g = heightAt(d.o.position.x, d.o.position.z) + 0.12;
+      if (d.o.position.y < g) { d.o.position.y = g; d.v.y = Math.abs(d.v.y) > 1 ? -d.v.y * 0.3 : 0; const k = Math.exp(-dt * 7); d.v.x *= k; d.v.z *= k; d.w.multiplyScalar(k); if (Math.hypot(d.v.x, d.v.z) < 0.15 && d.v.y === 0) d.v.set(0, 0, 0); }
+    }
   }
 
   /** damage from something the physics engine doesn't report (traffic rammed out of the pool) */
-  impactExternal(dmg: number) { this.health = Math.max(0, this.health - Math.min(12, dmg * 0.4)); if (this.health <= 0 && !this.wrecked) this.wreck(); }
+  impactExternal(dmg: number, burns = true) { if (!burns) this.damage(dmg); this.hurt(Math.min(12, dmg * 0.4), burns); }
 
   wreck() {
     this.wrecked = true;
+    if (this.carro) { this.localHit.set(0, 0, 1); this.drop("hood"); this.dent(0.3, 1.2); }
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m !== this.smoke) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color = new THREE.Color(0x2a2a2a); m.material = mat; }
+      if (m.isMesh && m !== this.smoke && !(m.material as THREE.Material).transparent) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color = new THREE.Color(0x2a2a2a); m.material = mat; }
     });
   }
 
@@ -207,6 +311,7 @@ export class Car {
 
   update(dt: number, input: Input | null) {
     const c = this.driven && !this.wrecked ? input : null;
+    const fit = this.stalled ? 0 : 0.6 + 0.4 * Math.min(1, this.health / 60); // a battered engine pulls less
     const v = this.ctrl.currentVehicleSpeed();
     this.speed = Math.abs(v);
     let throttle = c ? c.throttle : 0, brake = c ? c.brake : 0;
@@ -216,24 +321,33 @@ export class Car {
     if (brake > 0 && v < 1.5) { reverse = brake; brake = 0; }
     if (throttle > 0 && v < -1.5) { brake = throttle; throttle = 0; }
     const over = this.speed > this.spec.maxV ? 0 : 1;
-    const force = (throttle - reverse * 0.5) * this.spec.power * over;
+    const force = (throttle - reverse * 0.5) * this.spec.power * over * fit;
     const steerIn = c ? -c.steer : 0;
+    this.body.enableCcd(this.speed > 8);
     const maxSteer = this.spec.steer / (1 + this.speed / 16);
     this.steerAng = damp(this.steerAng, steerIn * maxSteer, 8, dt);
     const rd = this.spec.rearDrive;
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
-      this.ctrl.setWheelSteering(i, front ? this.steerAng : 0);
+      this.ctrl.setWheelSteering(i, front ? this.steerAng + this.pull : 0);
       this.ctrl.setWheelEngineForce(i, (force * (front ? 1 - rd : rd)) / 2);
       const b = brake * this.spec.mass * 9 + (hb && !front ? this.spec.mass * 7 : 0) + (!c && this.speed < 3 ? this.spec.mass * 3 : 0);
       this.ctrl.setWheelBrake(i, b / 400);
       // handbrake: the rear lets go and the car slides
       this.ctrl.setWheelFrictionSlip(i, !front && hb && c ? this.spec.grip * 0.5 : this.spec.grip);
     }
-    this.ctrl.updateVehicle(dt, undefined, groups(0x8000, G_STATIC | G_VEHICLE), (col) => col.handle !== this.collider.handle);
+    this.ctrl.updateVehicle(dt, undefined, groups(0x8000, G_STATIC), (col) => col.handle !== this.collider.handle);
     // keep it from flipping too easily (arcade): a little roll stabiliser
     const av = this.body.angvel();
     if (this.ctrl.wheelIsInContact(0) || this.ctrl.wheelIsInContact(2)) this.body.setAngvel({ x: av.x * 0.985, y: av.y, z: av.z * 0.985 }, true);
+    if (this.hitT > 0) this.crashStep(dt);
+    const lv = this.body.linvel(); this.vPrev.set(lv.x, lv.y, lv.z);
+    if (this.debris.length) this.updateDebris(dt);
+    this.braking = brake > 0 || reverse > 0;
+    if (this.carro) {
+      if (this.carro.brake) this.carro.brake.emissiveIntensity = this.wrecked ? 0 : this.braking ? 4 : this.lightsOn ? 0.9 : 0;
+      if (this.carro.head) this.carro.head.emissiveIntensity = this.lightsOn && !this.wrecked ? 3 : 0;
+    }
     // visuals
     const t = this.body.translation(), r = this.body.rotation();
     this.root.position.set(t.x, t.y, t.z);
@@ -246,7 +360,7 @@ export class Car {
       w.position.y = u.y0! + (REST * 0.6 - susp) / Math.max(1e-3, u.sy!);
       _qs.setFromAxisAngle(_ax.set(0, 1, 0), i < 2 ? this.steerAng : 0);
       _qr.setFromAxisAngle(_ax.set(1, 0, 0), this.ctrl.wheelRotation(i) ?? 0);
-      w.quaternion.copy(_qs).multiply(_qr).multiply(u.q0!);
+      w.quaternion.copy(_qs); if (this.camber[i]) w.quaternion.multiply(_qc.setFromAxisAngle(_ax.set(0, 0, 1), this.camber[i])); w.quaternion.multiply(_qr).multiply(u.q0!);
     });
     const sm = this.smoke.material as THREE.MeshBasicMaterial;
     sm.opacity = this.health < 40 ? (1 - this.health / 40) * 0.6 * (0.6 + 0.4 * Math.sin(performance.now() * 0.01)) : 0;
@@ -255,7 +369,7 @@ export class Car {
     if (this.siren && this.sirenOn) this.siren.color.setHex(Math.sin(performance.now() * 0.01) > 0 ? 0x3060ff : 0xff2020);
   }
 
-  stats() { return { name: this.spec.name + (this.wrecked ? " · wrecked" : ""), kmh: this.speed * 3.6, max: this.spec.maxV * 3.6, health: this.health }; }
+  stats() { return { name: this.spec.name + (this.wrecked ? " · wrecked" : this.stalled ? " · engine dead" : ""), kmh: this.speed * 3.6, max: this.spec.maxV * 3.6, health: this.health }; }
 
   hud() {
     return `${this.spec.name} · <b>${Math.round(this.speed * 3.6)}</b> km/h · <span style="color:${this.health > 50 ? "#9be37a" : this.health > 20 ? "#f5c04a" : "#ff6b5b"}">${Math.round(this.health)}%</span>${this.wrecked ? " · WRECKED" : ""}`;
@@ -274,6 +388,7 @@ export class Car {
     world.removeVehicleController(this.ctrl);
     world.removeRigidBody(this.body);
     this.scene.remove(this.root);
+    for (const d of this.debris) this.scene.remove(d.o);
   }
 }
 
@@ -281,7 +396,7 @@ export class Car {
 export function carVisual(specKey: string): THREE.Object3D {
   const spec = CAR_SPECS[specKey] ?? CAR_SPECS.compact;
   const m = buildCarModel(spec);
-  repaint(m, spec);
+  if (!spec.carro) repaint(m, spec);
   const g = new THREE.Group(); g.add(m);
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;

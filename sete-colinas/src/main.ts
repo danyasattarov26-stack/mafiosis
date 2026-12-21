@@ -32,6 +32,8 @@ import { Missiles, Target } from "./game/missiles";
 import { Signals } from "./game/signals";
 import { Traffic } from "./game/traffic";
 import { Peds } from "./game/peds";
+import { loadCarros } from "./vehicles/carros";
+import { TRAFFIC_CARS } from "./game/traffic";
 import { loadFolkAll, OUTFITS, CIVILIANS, COPS, STAFF } from "./game/folk";
 import { Fx } from "./game/fx";
 import { Combat, loadWeapons, Shootable } from "./game/weapons";
@@ -67,6 +69,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 
 async function boot() {
   const t0 = performance.now();
+  const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
   const folkP = loadFolkAll([...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
   const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "motorbike", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
   const modelsP = loadAll(models);
@@ -95,7 +98,7 @@ async function boot() {
   populateAndBucket();
   progress(0.7, "Loading vehicles…"); await nextFrame();
   await modelsP;
-  await folkP;
+  await Promise.all([folkP, carsP]);
   await loadWeapons();
   progress(0.85, "Lighting the city…"); await nextFrame();
   const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -153,8 +156,6 @@ async function boot() {
   const signals = new Signals(game.scene);
   game.onFrame.push((dt) => signals.update(dt, traffic.time, game.focus.x, game.focus.z));
   // some locals drive the cars you can spawn
-  load("coupe").then(() => traffic.addShowroom("coupe", low ? 1 : 2)).catch(() => null);
-  for (const k of ["apex", "volt", "sedan70", ...(low ? [] : ["sedan70", "boxvan"])]) traffic.addShowroom(k, 1);
   const peds = new Peds(game.scene, preset().peds);
   const applyRanges = () => { peds.range = SETTINGS.sim; traffic.range = SETTINGS.sim + 70; };
   applyRanges();
@@ -243,7 +244,7 @@ async function boot() {
     },
     noise: (kind, x, z, dir) => {
       if (kind === "shot") {
-        peds.panic(x, z, 70);
+        peds.panic(x, z, 70); traffic.scare(x, z, 60);
         const witnessed = peds.peds.some((p) => p.alive && !p.dead && Math.hypot(p.x - x, p.z - z) < 50);
         police.crime("shot", x, z, witnessed);
       } else if (kind === "aim" && dir) {
@@ -277,6 +278,7 @@ async function boot() {
   };
   const explode = (c: Car) => {
     const p = c.position;
+    traffic.scare(p.x, p.z, 110);
     fx.explosion(p); sfx.explosion(p.x, p.z); rig.shake = Math.max(rig.shake, 1.2 - Math.min(1, p.distanceTo(game.focus) / 60));
     c.body.applyImpulse({ x: 0, y: c.spec.mass * 6, z: 0 }, true);
     c.body.applyTorqueImpulse({ x: (Math.random() - 0.5) * c.spec.mass * 3, y: 0, z: (Math.random() - 0.5) * c.spec.mass * 3 }, true);
@@ -405,9 +407,9 @@ async function boot() {
   { const p = helipad(1557, 643); if (p) addCraft("heli", p.x, p.z, 0); }
   Object.assign(window as any, { crafts }); console.info('[boot] +', Math.round(performance.now() - t0), 'crafts }');
   /** turn a traffic car into a real, physical one */
-  const spawnCar = (t: { key: string; x: number; y: number; z: number; yaw: number; v: number }, vel?: THREE.Vector3) => {
+  const spawnCar = (t: { key: string; x: number; y: number; z: number; yaw: number; v: number; colour?: number }, vel?: THREE.Vector3) => {
     ensure(t.x, t.z);
-    const c = new Car(game.scene, SPEC_FOR_TRAFFIC[t.key] ?? "compact", t.x, t.y + 0.5, t.z, t.yaw);
+    const c = new Car(game.scene, SPEC_FOR_TRAFFIC[t.key] ?? (CAR_SPECS[t.key] ? t.key : "compact"), t.x, t.y + 0.5, t.z, t.yaw, t.colour);
     const v = vel ?? new THREE.Vector3(Math.sin(t.yaw) * t.v, 0, Math.cos(t.yaw) * t.v);
     c.body.setLinvel(v, true);
     cars.push(c);
@@ -419,7 +421,25 @@ async function boot() {
     }
     return c;
   };
-  Object.assign(window as any, { spawnCar, __mode: () => mode, wonder, toFoot }); console.info('[boot] +', Math.round(performance.now() - t0), 'spawnCar');
+  /** cars you've run into: their drivers take a moment, then get out to shout at you, or run */
+  const bumped = new Map<Car, { t: number; worst: number; horn?: number }>();
+  const updateDrivers = (dt: number) => {
+    for (const [c, b] of bumped) {
+      if (c === car || !cars.includes(c) || c.wrecked) { bumped.delete(c); continue; }
+      b.worst = Math.max(b.worst, 100 - c.health);
+      if (b.horn !== undefined) { // knocked out, slumped on the horn
+        if ((b.horn -= dt) <= 0) { sfx.honk(c.position.x, c.position.z, 3.4, 0.95); b.horn = 3; }
+        if ((b.t -= dt) < -25) bumped.delete(c);
+        continue;
+      }
+      if (c.speed > 0.8 || (b.t -= dt) > 0) continue;
+      if (b.worst > 24 && Math.random() < 0.4) { b.horn = 0; continue; }
+      const e = c.exitPoint(), armed = police.stars >= 2;
+      peds.emerge(e.x, e.z, c.heading, armed || b.worst > 30 || Math.random() < 0.2 ? "run" : "angry", game.focus);
+      bumped.delete(c);
+    }
+  };
+  Object.assign(window as any, { bumped, spawnCar, __mode: () => mode, wonder, toFoot }); console.info('[boot] +', Math.round(performance.now() - t0), 'spawnCar');
   // ?spawn=airport|metro|tram for quick testing
   const sp = new URLSearchParams(location.search).get("spawn");
   const SPAWNS: Record<string, string> = { castle: "castelo", belem: "belem_tower", valsassina: "valsassina", lumiar: "lumiar", cristo: "cristo_rei", oriente: "oriente", rossio: "rossio", marques: "marques" };
@@ -565,7 +585,14 @@ async function boot() {
       }
     }
     traffic.blockers.length = 0;
-    traffic.blockers.push(tram.pos);
+    { const h = tram.heading ?? 0; traffic.blockers.push({ x: tram.pos.x, z: tram.pos.z, vx: 0, vz: 0, yaw: h, hw: 1.2, hl: 4.5, kind: "tram" }); }
+    for (const c of [...cars, ...police.vehicles]) {
+      if (Math.abs(c.position.x - game.focus.x) > 330 || Math.abs(c.position.z - game.focus.z) > 330) continue;
+      const v = c.body.linvel();
+      traffic.blockers.push({ x: c.position.x, z: c.position.z, vx: v.x, vz: v.z, yaw: c.heading, hw: c.size.x / 2, hl: c.size.z / 2, kind: c === car && mode === "car" ? "you" : "car", siren: c.sirenOn });
+    }
+    if (mode === "foot" && !player.underground) traffic.blockers.push({ x: player.pos.x, z: player.pos.z, vx: player.vel?.x ?? 0, vz: player.vel?.z ?? 0, yaw: 0, hw: 0.35, hl: 0.35, kind: "foot" });
+    updateDrivers(dt);
 
     if (mode === "jet" && jet) {
       metro.update(dt, input, player, rig, ensure, false);
@@ -617,19 +644,19 @@ async function boot() {
         flipT = car.upsideDown && car.speed < 2 ? flipT + dt : 0;
         if (flipT > 2.5) { car.rightUp(); flipT = 0; }
         // ramming traffic knocks those cars loose as real physics bodies
-        if (car.speed > 5) {
+        {
           const lv = car.body.linvel();
-          const hitCar = traffic.take(cp.x, cp.z, 3.6);
-          if (hitCar) { sfx.crash(car.speed * 1.5, cp.x, cp.z); rig.shake = Math.min(1, car.speed / 25); spawnCar(hitCar, new THREE.Vector3(lv.x * 0.7, 0.5, lv.z * 0.7)); car.body.setLinvel({ x: lv.x * 0.55, y: lv.y, z: lv.z * 0.55 }, true); car.impactExternal(car.speed * 2); }
+          const hitCar = traffic.touching(cp.x, cp.z, car.heading, car.size.x / 2, car.size.z / 2, lv.x, lv.z, dt * 2);
+          // it becomes a real car with the speed it had, and the physics settles the crash between the two
+          if (hitCar) { const other = spawnCar(hitCar); bumped.set(other, { t: 1.6 + Math.random() * 1.8, worst: 0 }); rig.shake = Math.min(1, car.speed / 30); }
           // only people the car's body actually touches: its footprint, not a circle around it
           const hd = car.heading, fx = Math.sin(hd), fz = Math.cos(hd), hl = car.size.z / 2 + 0.3, hwd = car.size.x / 2 + 0.15;
           const touch = (x: number, z: number) => { const dx = x - cp.x, dz = z - cp.z; return Math.abs(dx * fx + dz * fz) < hl && Math.abs(dx * fz - dz * fx) < hwd; };
-          if (peds.points.some((p) => touch(p.x, p.z))) peds.hit(cp, 8, 0, true, lv, touch);
+          if (car.speed > 3 && peds.points.some((p) => touch(p.x, p.z))) peds.hit(cp, 8, 0, true, lv, touch);
         }
         metro.setPrompt([car.speed < 7 ? "<kbd>F</kbd> Exit" : "", car.spec.siren ? "<kbd>H</kbd> Siren" : "<kbd>H</kbd> Horn"].filter(Boolean).join(" · "));
         if (car.spec.siren && input.hit("KeyH")) car.sirenOn = !car.sirenOn;
         else if (!car.spec.siren && input.hit("KeyH")) sfx.horn();
-        traffic.blockers.push(cp);
       }
     } else if (mode === "craft" && craft) {
       metro.update(dt, input, player, rig, ensure, false);
@@ -721,7 +748,7 @@ async function boot() {
         metro.setPrompt("<kbd>F</kbd> Steal this car");
         if (canEnter) {
           const t = traffic.take(pp.x, pp.z, 4.2);
-          if (t) { car = spawnCar({ ...t, v: 0 }); car.driven = true; player.setInVehicle(true); rig.setProfile(CAM.car); mode = "car"; peds.hit(pp, 0.1); hud.notify(`Stole a <b>${car.spec.name}</b>`); police.crime("carjack", pp.x, pp.z); }
+          if (t) { car = spawnCar({ ...t, v: 0 }); car.driven = true; player.setInVehicle(true); rig.setProfile(CAM.car); mode = "car"; { const e = car.exitPoint(); peds.emerge(e.x, e.z, car.heading, "thrown", car.position); } peds.hit(pp, 0.1); hud.notify(`Stole a <b>${car.spec.name}</b>`); police.crime("carjack", pp.x, pp.z); }
         }
       } else if (coasterNear) {
         metro.setPrompt(co.boarding() ? "<kbd>F</kbd> Ride the roller coaster" : "The train is out: wait for it to come back");
@@ -824,7 +851,7 @@ async function boot() {
     if (player.health <= 0 && !failKind) fail("dead");
     updateFail(dt);
     const avoid = mode === "jet" && jet ? jet.pos : mode === "car" && car ? car.position : player.pos;
-    traffic.update(dt, game.focus, avoid, peds.points);
+    traffic.update(dt, game.focus, peds.points);
     if (!player.underground || mode !== "foot") peds.update(dt, game.focus, mode === "foot" ? player.pos : avoid);
     // forget wrecks and loose cars far away
     for (let i = cars.length - 1; i >= 0; i--) if (cars[i] !== car && cars[i].position.distanceTo(game.focus) > 350) { cars[i].dispose(); cars.splice(i, 1); }

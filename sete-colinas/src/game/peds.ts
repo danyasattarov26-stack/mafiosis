@@ -24,8 +24,13 @@ export interface Ped {
   wander: boolean; tx: number; tz: number;
   /** a limp body: thrown, falling, lying, or getting back up */
   rag: Ragdoll | null;
+  /** got out of a car after a crash: glaring at (x,z) for a while, then off to the nearest pavement */
+  angry?: { x: number; z: number; t: number } | null; join?: RoadEdge | null;
+  /** time saved up for a far-off person, animated a few times a second */
+  lag?: number;
 }
 
+const ACTS = ["phone", "phone", "text", "talk", "listen", "photo", "look", "idle", "wave"];
 export class Peds {
   peds: Ped[] = [];
   private grid = new Map<number, RoadEdge[]>();
@@ -80,7 +85,7 @@ export class Peds {
       const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 100, x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r;
       if (!this.openGround(x, z)) continue;
       p.wander = true; p.x = x; p.z = z; p.tx = x; p.tz = z; this.newTarget(p);
-      p.speed = 0.9 + Math.random() * 0.4; p.pause = Math.random() < 0.3 ? 3 + Math.random() * 8 : 0; p.down = 0; p.flee = 0; p.cower = 0;
+      p.speed = 0.9 + Math.random() * 0.4; p.pause = Math.random() < 0.3 ? 3 + Math.random() * 8 : 0; p.down = 0; p.flee = 0; p.cower = 0; p.angry = null; p.join = null;
       p.alive = true; p.root.visible = true; p.health = 100; p.dead = false; p.deadT = 0;
       p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag(); p.rag = null; p.person.pose.limp = 0;
       return;
@@ -94,7 +99,7 @@ export class Peds {
       const fwd = Math.random() < 0.5;
       p.e = e; p.from = fwd ? e.a : e.b; p.to = fwd ? e.b : e.a;
       p.t = Math.random() * e.len; p.side = Math.random() < 0.5 ? 1 : -1;
-      p.speed = 1.15 + Math.random() * 0.45; p.pause = 0; p.down = 0; p.flee = 0; p.cower = 0;
+      p.speed = 1.15 + Math.random() * 0.45; p.pause = 0; p.down = 0; p.flee = 0; p.cower = 0; p.angry = null; p.join = null;
       const pos = this.pos(p);
       if (landDistance(pos.x, pos.z) < 3) continue;
       p.x = pos.x; p.z = pos.z; p.alive = true; p.root.visible = true;
@@ -154,6 +159,30 @@ export class Peds {
         if (dmg) this.damage(p, dmg, byPlayer);
       } else if (d < 25) this.scare(p, at.x, at.z, 10);
     }
+  }
+
+  /** somebody gets out of a car at (x,z): furious, running for it, or dragged out onto the road */
+  emerge(x: number, z: number, yaw: number, how: "angry" | "run" | "thrown", at: { x: number; z: number }) {
+    const far = this.peds.filter((p) => !p.dead && !p.rag && p.flee <= 0 && (!p.alive || Math.hypot(p.x - x, p.z - z) > 45)).sort((a, b) => (a.alive ? 1 : 0) - (b.alive ? 1 : 0) || Math.hypot(b.x - x, b.z - z) - Math.hypot(a.x - x, a.z - z))[0];
+    if (!far) return null;
+    const p = far;
+    p.alive = true; p.root.visible = true; p.health = 100; p.deadT = 0; p.down = 0; p.cower = 0; p.person.pose.limp = 0; p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag();
+    p.x = x; p.z = z; p.y = heightAt(x, z); p.yaw = yaw; p.speed = 1.4; p.flee = 0; p.pause = 0; p.wander = true; p.angry = null; p.person.pose.act = null;
+    // afterwards they make for the nearest pavement and walk off like anybody else
+    let best: RoadEdge | null = null, bd = 1e9;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of this.grid.get(this.cell(x + i * 80, z + j * 80)) ?? []) {
+      const a = nodes[e.a], b = nodes[e.b], t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (e.len * e.len))), d = Math.hypot(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z);
+      if (d < bd) { bd = d; best = e; p.t = t * e.len; }
+    }
+    if (best) {
+      p.e = best; p.from = best.a; p.to = best.b; p.side = 1; const r = this.pos(p); p.side = -1; const l = this.pos(p);
+      if (Math.hypot(r.x - x, r.z - z) < Math.hypot(l.x - x, l.z - z)) { p.side = 1; p.tx = r.x; p.tz = r.z; } else { p.tx = l.x; p.tz = l.z; }
+      p.join = best;
+    } else { p.tx = x + 5; p.tz = z; p.join = null; }
+    if (how === "angry") { p.angry = { ...at, t: 9 + Math.random() * 8 }; }
+    else if (how === "run") { p.flee = 14; }
+    else { p.down = 1.5; p.flee = 12; const r = this.limp(p), d = Math.hypot(x - at.x, z - at.z) || 1; r?.push((x - at.x) / d * 1.2, 0.2, (z - at.z) / d * 1.2, (x - at.x) / d * 2.4, 0.3, (z - at.z) / d * 2.4); }
+    return p;
   }
 
   /** go limp: start a ragdoll from the pose they're in now */
@@ -238,6 +267,7 @@ export class Peds {
       {
         if (p.cower > 0) { p.cower -= dt; speed = 0; if (p.cower <= 0) this.scare(p, player.x, player.z, 10); }
         else if (p.flee > 0) { p.flee -= dt; speed = 5.4; p.pause = 0; }
+        else if (p.angry) { p.angry.t -= dt; speed = 0; if (Math.hypot(player.x - p.x, player.z - p.z) < 30) { p.angry.x = player.x; p.angry.z = player.z; } if (p.angry.t <= 0) p.angry = null; }
         else if (p.pause > 0) { p.pause -= dt; speed = 0; }
         // step around the player
         if (Math.hypot(player.x - p.x, player.z - p.z) < 1.1 && p.flee <= 0) speed = 0;
@@ -255,10 +285,11 @@ export class Peds {
         // strolling: walk to the target, sometimes stop for a while, pick another
         let dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
         if (p.flee > 0 && d < 2) { this.newTarget(p); dx = p.tx - p.x; dz = p.tz - p.z; d = Math.hypot(dx, dz); }
-        if (d < 0.7) { if (p.flee <= 0 && Math.random() < 0.35) p.pause = 4 + Math.random() * 12; this.newTarget(p); }
+        if (d < 0.7 && p.join) { p.wander = false; p.join = null; }
+        else if (d < 0.7) { if (p.flee <= 0 && Math.random() < 0.35) p.pause = 4 + Math.random() * 12; this.newTarget(p); }
         const st = Math.min(d, speed * dt) / (d || 1);
         p.x += dx * st; p.z += dz * st;
-        q = { x: p.x, z: p.z, yaw: d > 0.3 ? Math.atan2(dx, dz) : p.yaw };
+        q = { x: p.x, z: p.z, yaw: p.angry ? Math.atan2(p.angry.x - p.x, p.angry.z - p.z) : d > 0.3 ? Math.atan2(dx, dz) : p.yaw };
       } else q = this.pos(p);
       p.x = damp(p.x, q.x, 8, dt); p.z = damp(p.z, q.z, 8, dt);
       let dy = q.yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -267,7 +298,11 @@ export class Peds {
       p.root.position.set(p.x, p.y, p.z);
       p.root.rotation.y = p.yaw;
       P.handsUp = damp(P.handsUp, p.cower > 0 || (p.flee > 6 && p.flee < 9 && !p.dead) ? 1 : 0, 10, dt);
-      if (Math.hypot(p.x - focus.x, p.z - focus.z) < 70) p.person.animate(dt, p.down > 0 || p.dead ? 0 : speed);
+      // standing about: on the phone, texting, taking photos, waving, chatting
+      P.act = speed > 0 || p.cower > 0 ? null : p.angry ? (p.angry.t % 6 < 3.6 ? "talk" : "wave") : (P.act ?? ACTS[Math.floor(Math.random() * ACTS.length)]);
+      // the further away, the fewer poses a second (nobody can tell, and old computers notice)
+      const d = Math.hypot(p.x - focus.x, p.z - focus.z); p.lag = (p.lag ?? 0) + dt;
+      if (p.lag >= (d < 22 ? 0 : d < 45 ? 0.03 : d < 90 ? 0.062 : 0.15)) { p.person.animate(p.lag, p.down > 0 || p.dead ? 0 : speed); p.lag = 0; }
       if (!p.dead) this.points.push({ x: p.x, z: p.z });
     }
   }

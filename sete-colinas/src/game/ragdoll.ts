@@ -20,7 +20,9 @@ const MINS: [number, number, number][] = [
   [5, 8, 0.0], [10, 13, 0.0], [11, 14, 0.0],
 ];
 const G = -9.8, SUB = 2, ITER = 6;
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _u = new THREE.Vector3();
+/** [upper, middle, end, left side, right side, which way the middle joint points (+ forward)] */
+const HINGES = ([[9, 10, 11, 9, 12, 1], [12, 13, 14, 9, 12, 1], [3, 4, 5, 3, 6, -1], [6, 7, 8, 3, 6, -1]] as const).map(([a, b, e, l, r, s]) => [a * 3, b * 3, e * 3, l * 3, r * 3, s]);
 
 export class Ragdoll {
   /** joint positions (world) and their previous positions */
@@ -98,11 +100,27 @@ export class Ragdoll {
           P[a] += dx * f; P[a + 1] += dy * f; P[a + 2] += dz * f;
           P[b] -= dx * f; P[b + 1] -= dy * f; P[b + 2] -= dz * f;
         }
+        this.hinges();
         if (it === 2 || it === ITER - 1) this.ground(h, it === ITER - 1);
       }
       for (let i = 0; i < N * 3; i += 3) vmax = Math.max(vmax, Math.hypot(P[i] - O[i], P[i + 1] - O[i + 1], P[i + 2] - O[i + 2]) / h);
     }
     if (vmax < 0.35) { this.still += dt; if (this.still > 1.2) this.sleeping = true; } else this.still = 0;
+  }
+
+  /** knees only fold back and elbows only fold forward: a joint on the wrong side of its limb is put right */
+  private hinges() {
+    const P = this.p, u = _u.set(P[3] - P[0], P[4] - P[1], P[5] - P[2]).normalize();
+    for (const [a, b, e, l, r, sg] of HINGES) {
+      const f = _v.set(P[l] - P[r], P[l + 1] - P[r + 1], P[l + 2] - P[r + 2]).cross(u).normalize(); // the way the body faces
+      const dx = P[e] - P[a], dy = P[e + 1] - P[a + 1], dz = P[e + 2] - P[a + 2], L = dx * dx + dy * dy + dz * dz || 1;
+      const t = ((P[b] - P[a]) * dx + (P[b + 1] - P[a + 1]) * dy + (P[b + 2] - P[a + 2]) * dz) / L;
+      const o = ((P[b] - P[a] - dx * t) * f.x + (P[b + 1] - P[a + 1] - dy * t) * f.y + (P[b + 2] - P[a + 2] - dz * t) * f.z) * sg;
+      if (o >= 0.012) continue;
+      const k = (0.012 - o) * sg; // moves the joint one way and its ends the other, so it adds no push
+      P[b] += f.x * k * 0.5; P[b + 1] += f.y * k * 0.5; P[b + 2] += f.z * k * 0.5;
+      for (const i of [a, e]) { P[i] -= f.x * k * 0.25; P[i + 1] -= f.y * k * 0.25; P[i + 2] -= f.z * k * 0.25; }
+    }
   }
 
   /** joints can't go under the ground; touching it, they slide to a stop (Coulomb friction) and barely bounce */

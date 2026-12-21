@@ -264,11 +264,11 @@ export class Crowd {
       this.walkers.push({ p, u, v, tu: u, tv: v, wait: Math.random() * 3, speed: 1.1 + Math.random() * 0.4, fixed, face });
     };
     // desk staff and security
-    for (const u of [-195, -145, -95, -45, 45, 95, 145, 195]) for (const v of [11, 17]) add("frontDeskClerk", u + (v > 12 ? -1.2 : 1.2), v, true, v > 12 ? -1 : 1);
-    for (const a of [-44, -20, 4, 28, 52]) add("uniformedFloorGuard", a + 1.8, 2.4, true, 1);
-    for (const g of [-162, -90, -18, 18, 90, 162]) add("frontDeskClerk", g, -30, true, 1);
+    for (const u of [-195, -145, -95, -45, 45, 95, 145, 195]) for (const v of [11, 17]) add("bf1", u + (v > 12 ? -1.2 : 1.2), v, true, v > 12 ? -1 : 1);
+    for (const a of [-44, -20, 4, 28, 52]) add("guarda", a + 1.8, 2.4, true, 1);
+    for (const g of [-162, -90, -18, 18, 90, 162]) add("bf1", g, -30, true, 1);
     // crews and travellers
-    for (let i = 0; i < 6; i++) add("aircrewPilot", -150 + i * 60, -14, false);
+    for (let i = 0; i < 6; i++) add("piloto", -150 + i * 60, -14, false);
     for (let i = 0; i < 30; i++) {
       const k = CIVILIANS[i % CIVILIANS.length];
       const land = i % 2 === 0;

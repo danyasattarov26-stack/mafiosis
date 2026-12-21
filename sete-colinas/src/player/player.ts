@@ -33,12 +33,12 @@ export class Player {
   money = 250;
   speed = 0;
   private climbFrom = new THREE.Vector3(); private climbTo = new THREE.Vector3(); private climbT = 0;
-  private downT = 0;
+  private downT = 0; private airT = 0;
   punchT = 0;
   /** set by the game: called when a punch lands, with the point in front of the player */
   onPunch: ((p: THREE.Vector3, dir: THREE.Vector3) => void) | null = null;
 
-  constructor(private scene: THREE.Scene, x: number, z: number, outfit = "graffitiArtist") {
+  constructor(private scene: THREE.Scene, x: number, z: number, outfit = "m13") {
     this.person = new Person(outfit);
     this.root.add(this.person.root);
     scene.add(this.root);
@@ -202,6 +202,10 @@ export class Player {
     P.sit = 0; P.hold = this.hold; P.aiming = this.aiming && this.state === "foot"; P.aimPitch = this.aimPitch; P.recoil = this.recoil;
     P.strike = this.strikeT > 0 ? 1 - this.strikeT / this.strikeDur : -1; P.lefty = this.lefty;
     P.handsUp = 0;
+    P.swim = this.state === "swim" ? 1 : 0;
+    this.airT = this.grounded || this.state !== "foot" ? 0 : this.airT + dt;
+    P.air = this.airT > 0.12 ? 1 : 0;
+    P.moveYaw = P.aiming && this.speed > 0.3 ? wrapAngle(Math.atan2(this.vel.x, this.vel.z) - this.facing) : 0;
     const sp = this.state === "swim" ? Math.max(4.2, this.speed) : this.state === "down" || !this.grounded ? 0 : this.speed;
     this.person.animate(dt, sp);
   }

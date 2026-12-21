@@ -1,12 +1,16 @@
 import * as THREE from "three";
 import { DAY_LENGTH_SECONDS } from "../config";
+import { preset } from "../core/settings";
 import { clamp, smoothstep } from "../core/math";
 
 const skyVert = `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`;
 const skyFrag = `
-uniform vec3 uSun; uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunCol; uniform float uNight;
+uniform vec3 uSun; uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunCol; uniform float uNight; uniform float uTime;
 varying vec3 vDir;
 float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float h21(vec2 p){ p = fract(p*vec2(123.34, 345.45)); p += dot(p, p+34.345); return fract(p.x*p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < CLOUD_OCT; i++) { s += a*vn(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= 0.5; } return s; }
 void main(){
   vec3 d = normalize(vDir);
   float up = clamp(d.y, -0.2, 1.0);
@@ -18,6 +22,14 @@ void main(){
     vec3 q = floor(d * 380.0);
     float s = step(0.9975, h31(q)) * uNight * smoothstep(0.0, 0.25, d.y);
     col += vec3(s);
+  }
+  // fair-weather clouds drifting in from the sea, lit from the sun's side
+  if (CLOUD_OCT > 0 && d.y > 0.015) {
+    vec2 q = d.xz / (d.y + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
+    float n = fbm(q), c = smoothstep(0.5, 0.78, n) * smoothstep(0.015, 0.2, d.y);
+    float lit = clamp((n - fbm(q + uSun.xz / (abs(uSun.y) + 0.35) * 0.13)) * 3.0 + 0.62, 0.0, 1.0);
+    vec3 cc = mix(mix(uTop, uHorizon, 0.6) * 0.62, uSunCol * 0.95 + uHorizon * 0.22, lit) * mix(1.0, 0.09, uNight);
+    col = mix(col, cc + uSunCol * pow(sd, 24.0) * 0.5 * (1.0 - c), c * 0.88);
   }
   // below horizon: haze into the sea colour
   col = mix(col, uHorizon * 0.8, smoothstep(0.0, -0.15, d.y));
@@ -53,7 +65,8 @@ export class DayNight {
   constructor(scene: THREE.Scene) {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: skyVert, fragmentShader: skyFrag, side: THREE.BackSide, depthWrite: false,
-      uniforms: { uSun: { value: new THREE.Vector3() }, uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 } },
+      uniforms: { uSun: { value: new THREE.Vector3() }, uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: { value: 0 } },
+      defines: { CLOUD_OCT: { low: 0, medium: 4, high: 5 }[preset().quality] },
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.mat);
     this.sky.scale.setScalar(9000);
@@ -97,8 +110,19 @@ export class DayNight {
     this.sun.position.copy(focus).addScaledVector(dir, 400);
     this.sun.target.position.copy(focus);
     mix(a.ambSky, b.ambSky, this.hemi.color); mix(a.ambGround, b.ambGround, this.hemi.groundColor);
-    this.hemi.intensity = a.amb + (b.amb - a.amb) * f;
+    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * 0.6;
+    u.uTime.value += dt;
     this.sky.position.copy(focus);
+  }
+
+  /** what the world reflects and is lit by: the sky itself, re-made as the sun moves */
+  private pm: THREE.PMREMGenerator | null = null; private env: THREE.WebGLRenderTarget | null = null; private envAt = -9; private envScene = new THREE.Scene();
+  updateEnv(r: THREE.WebGLRenderer, scene: THREE.Scene) {
+    const at = this.sunDir.y + this.night * 2; if (Math.abs(at - this.envAt) < 0.03) return; this.envAt = at;
+    this.pm ??= new THREE.PMREMGenerator(r);
+    if (!this.envScene.children.length) { const m = new THREE.Mesh(this.sky.geometry, this.mat); m.frustumCulled = false; m.scale.setScalar(50); this.envScene.add(m); }
+    const old = this.env; this.env = this.pm.fromScene(this.envScene, 0.015, 1, 100);
+    scene.environment = this.env.texture; scene.environmentIntensity = 0.55 + 0.35 * (1 - this.night); old?.dispose();
   }
 
   get clock() {

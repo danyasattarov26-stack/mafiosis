@@ -11,19 +11,23 @@ import { inAirfield } from "../world/layout";
 import { WORLD_X0, WORLD_Z0 } from "../config";
 import { heightAt } from "../world/heightmap";
 import { prepared, makeGroupMaterial } from "../world/kits";
-import { rdGeometry, RdName } from "../world/rdCars";
-import { carVisual } from "../vehicles/car";
+import { carVisual, CAR_SPECS } from "../vehicles/car";
+import { carroGeometry, carroInfo, carroLoaded } from "../vehicles/carros";
+import { preset } from "../core/settings";
+import { Lamps, Mind, type Obstacle } from "./drivers";
 
-// [traffic key, weight]
+// [car (CAR_SPECS key), weight]: small hatchbacks and old saloons, as on any Lisbon street
 const MIX: [string, number][] = [
-  ["car_sedan", 5], ["car_hatchback-sports", 2], ["car_taxi", 4], ["car_van", 2], ["car_suv", 2], ["car_police", 1],
-  ["car_truck", 2], ["car_delivery", 2], ["car_garbage-truck", 1], ["car_ambulance", 1], ["car_race", 1], ["car_race-future", 1],
-  ["rd_super", 1], ["rd_wedge", 1], ["rd_muscle", 1], ["rd_hatch", 1], ["rd_volt", 1], ["rd_pickup", 1], ["bike", 3],
+  ["compact", 4], ["milano", 4], ["ace", 4], ["micro", 2], ["mini", 2], ["kiri", 3], ["tozzo", 2], ["sigil", 2], ["volt", 2], ["libeccio", 1],
+  ["taxi", 5], ["van", 3], ["delivery", 2], ["miner", 1], ["police", 1], ["jipe", 1], ["ambulance", 1], ["suv", 1], ["sports", 1], ["coupe", 1], ["apex", 1], ["bike", 3],
 ];
-const PAINT = [0xffffff, 0xd8d8d8, 0x2b2f36, 0x9a1f1f, 0x2d4f8a, 0xe9e3d3, 0x4c6b4a, 0xb8b0a0];
-const RD_PAINT = [0xd63a34, 0xf0be28, 0x38a876, 0x965cde, 0xe8e8ec, 0x2d4f8a, 0x1e1f24];
+/** the cars that must be loaded before traffic is made */
+export const TRAFFIC_CARS = MIX.filter(([k]) => CAR_SPECS[k]?.carro).map(([k]) => CAR_SPECS[k].carro!);
+const PAINT = [0xf2f2f0, 0xc4c8cc, 0x8a9097, 0x2b2f36, 0x101114, 0x8f1c1c, 0x1f3f78, 0xe6dfcd, 0x3d5a42, 0x5d7e9c, 0x6e2430, 0xf0f0f0, 0xb4b8bc, 0x3a4048];
+const FAST_PAINT = [0xb01212, 0xd6a21a, 0x173f9c, 0xf0f0f0, 0x101114, 0xd9591a];
 const SPEED: Record<string, number> = { street: 10, avenue: 14, motorway: 24, alley: 6, dirt: 7 };
 const DRIVE = (k: string) => k === "street" || k === "avenue" || k === "motorway";
+const W4 = new THREE.Matrix4(), WQ = new THREE.Quaternion(), SQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0), YA = new THREE.Vector3(0, 1, 0);
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
 
 /** a signal's state for traffic arriving along an east-west or north-south road: 0 red, 1 amber, 2 green */
@@ -39,6 +43,8 @@ interface Car {
   key: string; e: RoadEdge; from: number; to: number; t: number; v: number; vmax: number;
   x: number; y: number; z: number; yaw: number; pitch: number;
   mesh: THREE.BatchedMesh | null; id: number; obj: THREE.Object3D | null;
+  /** the pieces of a realistic car, each in its material's batch; wheels have a hub and turn */
+  bits: { m: THREE.BatchedMesh; id: number; hub: THREE.Vector3 | null }[]; colour: number; spin: number; r: number; steer?: number;
   body: RAPIER.RigidBody; half: THREE.Vector3; alive: boolean; bike: boolean; heavy: boolean;
   /** errand: the route (node ids still to visit), where on the last edge to stop, and what happens there */
   path: number[] | null; goalEdge: RoadEdge | null; goalT: number; errand: Errand | null;
@@ -46,6 +52,11 @@ interface Car {
   phase: number; timer: number; kerb: number;
   /** the road picked for the next junction (chosen ahead so the car can slow for the turn) */
   next: RoadEdge | null;
+  mind: Mind;
+  /** last frame's speed change, for the brake lights */
+  acc: number;
+  /** mid U-turn: how far through (0–1), where it started and how wide */
+  uturn: { u: number; x: number; z: number; yaw: number; r: number } | null;
 }
 
 function pick(i: number) {
@@ -57,7 +68,7 @@ function pick(i: number) {
 
 export class Traffic {
   cars: Car[] = [];
-  mesh: THREE.BatchedMesh;
+  private batches: THREE.BatchedMesh[] = [];
   meshB: THREE.BatchedMesh;
   private grid = new Map<number, RoadEdge[]>();
   time = 0;
@@ -73,43 +84,40 @@ export class Traffic {
       if (!this.grid.has(k)) this.grid.set(k, []);
       this.grid.get(k)!.push(e);
     }
-    const keys = Array.from({ length: count }, (_, i) => pick(i));
-    // Kenney kit: one batch
-    const kk = [...new Set(keys.filter((k) => k.startsWith("car_")))].filter((k) => prepared.get(k));
-    let v = 0, ix = 0;
-    for (const k of kk) { const g = prepared.get(k)!.geometry; v += g.attributes.position.count; ix += g.index!.count; }
-    this.mesh = new THREE.BatchedMesh(count, Math.max(v, 3), Math.max(ix, 3), makeGroupMaterial("cars"));
-    const gid = new Map<string, number>();
-    for (const k of kk) gid.set(k, this.mesh.addGeometry(prepared.get(k)!.geometry));
-    // Road Dodger cars in a few paints, and bikes with riders: a second batch
-    const geoB = new Map<string, THREE.BufferGeometry>();
-    keys.forEach((k, i) => {
-      if (k.startsWith("rd_")) { const p = RD_PAINT[i % RD_PAINT.length], g = rdGeometry(k.slice(3) as RdName, p); if (g) geoB.set(k + p, g); }
-    });
-    const bike = this.bikeGeometry();
-    if (bike) geoB.set("bike", bike);
-    v = 0; ix = 0;
-    for (const g of geoB.values()) { v += g.attributes.position.count; ix += g.index!.count; }
-    this.meshB = new THREE.BatchedMesh(count, Math.max(v, 3), Math.max(ix, 3), makeGroupMaterial("poly"));
-    const gidB = new Map<string, number>();
-    for (const [k, g] of geoB) gidB.set(k, this.meshB.addGeometry(g));
-    for (const m of [this.mesh, this.meshB]) { m.castShadow = shadows; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+    const keys = Array.from({ length: count }, (_, i) => pick(i)).map((k) => (k === "bike" || carroLoaded(CAR_SPECS[k].carro!) ? k : "")).filter(Boolean);
+    // every car is cut up by material and each material is one batch: the whole street draws in a few dozen calls
+    const spin = preset().quality !== "low", geos = new Map<string, NonNullable<ReturnType<typeof carroGeometry>>>();
+    const need = new Map<THREE.Material, { v: number; i: number; n: number }>();
+    for (const k of keys) {
+      if (k === "bike") continue;
+      const first = !geos.has(k); if (first) geos.set(k, carroGeometry(CAR_SPECS[k].carro!, spin, CAR_SPECS[k].livery)!);
+      for (const g of geos.get(k)!) { const n = need.get(g.mat) ?? { v: 0, i: 0, n: 0 }; n.n++; if (first) { n.v += g.geo.attributes.position.count; n.i += g.geo.index!.count; } need.set(g.mat, n); }
+    }
+    const batch = new Map<THREE.Material, THREE.BatchedMesh>();
+    for (const [m, n] of need) {
+      const M = m.clone() as THREE.MeshStandardMaterial; M.onBeforeCompile = m.onBeforeCompile; M.customProgramCacheKey = m.customProgramCacheKey;
+      if (geos.size && [...geos.values()].some((l) => l.some((g) => g.mat === m && g.paint))) M.color.set(0xffffff);
+      const b = new THREE.BatchedMesh(n.n, n.v, n.i, M); b.castShadow = shadows && !M.transparent; b.receiveShadow = true; b.frustumCulled = false; b.sortObjects = false; if (M.transparent) b.renderOrder = 2;
+      batch.set(m, b); scene.add(b); this.batches.push(b);
+    }
+    const ids = new Map<THREE.BufferGeometry, number>();
+    for (const l of geos.values()) for (const g of l) ids.set(g.geo, batch.get(g.mat)!.addGeometry(g.geo));
+    const bike = keys.includes("bike") ? this.bikeGeometry() : null;
+    this.meshB = new THREE.BatchedMesh(count, Math.max(bike?.attributes.position.count ?? 3, 3), Math.max(bike?.index!.count ?? 3, 3), makeGroupMaterial("poly"));
+    const bikeId = bike ? this.meshB.addGeometry(bike) : -1;
+    this.meshB.castShadow = shadows; this.meshB.receiveShadow = true; this.meshB.frustumCulled = false; scene.add(this.meshB);
     keys.forEach((key, i) => {
-      let mesh: THREE.BatchedMesh | null = null, id = -1, size: THREE.Vector3 | null = null;
-      if (key.startsWith("car_") && gid.has(key)) {
-        mesh = this.mesh; id = mesh.addInstance(gid.get(key)!);
-        const p = prepared.get(key)!; size = p.size;
-        const plain = ["car_taxi", "car_police", "car_ambulance", "car_garbage-truck"].includes(key);
-        mesh.setColorAt(id, C.set(plain ? 0xffffff : PAINT[i % PAINT.length]));
-      } else {
-        const gk = key === "bike" ? "bike" : key + RD_PAINT[i % RD_PAINT.length];
-        if (!gidB.has(gk)) return;
-        mesh = this.meshB; id = mesh.addInstance(gidB.get(gk)!);
-        mesh.setColorAt(id, C.set(0xffffff));
-        const g = geoB.get(gk)!; size = g.boundingBox!.getSize(new THREE.Vector3());
+      if (key === "bike") {
+        if (!bike) return;
+        const id = this.meshB.addInstance(bikeId); this.meshB.setColorAt(id, C.set(0xffffff)); this.meshB.setVisibleAt(id, false);
+        return this.add(key, this.meshB, id, null, bike.boundingBox!.getSize(new THREE.Vector3()));
       }
-      mesh.setVisibleAt(id, false);
-      this.add(key, mesh, id, null, size!);
+      const fast = /sports|coupe|apex/.test(key), P = fast ? FAST_PAINT : PAINT, colour = P[(i * 31) % P.length], info = carroInfo(CAR_SPECS[key].carro!)!;
+      const c = this.add(key, null, -1, null, new THREE.Vector3(...info.size)); c.colour = colour; c.r = info.r || 0.3;
+      for (const g of geos.get(key)!) {
+        const m = batch.get(g.mat)!, id = m.addInstance(ids.get(g.geo)!); m.setVisibleAt(id, false); m.setColorAt(id, C.set(g.paint ? colour : 0xffffff));
+        c.bits.push({ m, id, hub: g.hub });
+      }
     });
   }
 
@@ -129,8 +137,9 @@ export class Traffic {
     const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500 - i * 10, 0));
     world.createCollider(R.ColliderDesc.cuboid(half.x * 0.9, half.y * 0.8, half.z * 0.95).setTranslation(0, half.y * 0.8, 0)
       .setCollisionGroups(groups(G_VEHICLE, G_PLAYER | G_PED | G_STATIC | G_VEHICLE)), body);
-    this.cars.push({ key, e: edges[0], from: 0, to: 0, t: 0, v: 0, vmax: 10, x: 0, y: -500, z: 0, yaw: 0, pitch: 0, mesh, id, obj, body, half, alive: false,
-      bike: key === "bike", heavy: /truck|delivery|garbage/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null });
+    const car: Car = { bits: [], colour: 0xffffff, spin: 0, r: 0.3, key, e: edges[0], from: 0, to: 0, t: 0, v: 0, vmax: 10, x: 0, y: -500, z: 0, yaw: 0, pitch: 0, mesh, id, obj, body, half, alive: false,
+      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, uturn: null };
+    this.cars.push(car); return car;
   }
 
   /** the motorbike with a helmeted rider sat on it (boxes, vertex-coloured like the bike) */
@@ -170,15 +179,57 @@ export class Traffic {
     if (!best) return null;
     this.hide(best);
     this.cooldown.set(best, 3);
-    return { key: best.key, x: best.x, y: best.y, z: best.z, yaw: best.yaw, v: best.v };
+    return { key: best.key, x: best.x, y: best.y, z: best.z, yaw: best.yaw, v: best.v, colour: best.colour };
+  }
+  /** the traffic car that another car's body is about to touch: real outlines, not circles. `ahead` = movement to allow for */
+  touching(x: number, z: number, yaw: number, hw: number, hl: number, vx: number, vz: number, dt: number) {
+    const A = [Math.cos(yaw), -Math.sin(yaw), Math.sin(yaw), Math.cos(yaw)]; // right (x,z), forward (x,z)
+    for (const c of this.cars) {
+      if (!c.alive || c.bike) continue;
+      const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), B = [cs, -sn, sn, cs];
+      const dx = c.x + (sn * c.v - vx) * dt - x, dz = c.z + (cs * c.v - vz) * dt - z;
+      if (dx * dx + dz * dz > 80) continue;
+      const w = c.half.x + 0.03, l = c.half.z + 0.03;
+      let apart = false;
+      for (const [nx, nz] of [[A[0], A[1]], [A[2], A[3]], [B[0], B[1]], [B[2], B[3]]]) {
+        const ra = hw * Math.abs(A[0] * nx + A[1] * nz) + hl * Math.abs(A[2] * nx + A[3] * nz), rb = w * Math.abs(B[0] * nx + B[1] * nz) + l * Math.abs(B[2] * nx + B[3] * nz);
+        if (Math.abs(dx * nx + dz * nz) > ra + rb) { apart = true; break; }
+      }
+      if (!apart) return this.take(c.x, c.z, 0.01);
+    }
+    return null;
   }
   private cooldown = new Map<Car, number>();
-  /** extra things cars stop for (the tram, the player's car) */
-  blockers: { x: number; z: number }[] = [];
+  /** everything on the road that isn't traffic: you, loose cars, police, the tram */
+  blockers: Obstacle[] = [];
+  private lamps: Lamps | null = null;
+
+  /** gunfire or a blast: drivers near it floor it, and those heading for it turn round if they can */
+  scare(x: number, z: number, r: number) {
+    for (const c of this.cars) {
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (!c.alive || c.phase !== 0 || d > r || c.mind.fear > 6) continue;
+      c.mind.fear = 9 + Math.random() * 8;
+      c.vmax = this.vmax(c, c.e) * 1.6; c.path = null; c.errand = null;
+      if ((x - c.x) * Math.sin(c.yaw) + (z - c.z) * Math.cos(c.yaw) > 6 && !c.e.oneway && !c.e.bridge && !c.heavy && c.t > 8 && c.e.len - c.t > 8) this.startUturn(c);
+    }
+  }
+  private startUturn(c: Car) {
+    const r = c.e.width / 4 + c.mind.off / 2 + c.kerb;
+    if (r < 1.2 || this.cars.some((o) => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 8)) return;
+    c.uturn = { u: 0, x: c.x, z: c.z, yaw: c.yaw, r }; c.v = Math.min(c.v, 6);
+  }
+  /** half a circle to the left, then off the other way */
+  private turnRound(c: Car, dt: number) {
+    const t = c.uturn!, v = 4.5, a = Math.PI * Math.min(1, t.u += v * dt / (Math.PI * Math.max(1.6, t.r)));
+    const s = Math.sin(t.yaw), k = Math.cos(t.yaw), f = Math.sin(a) * Math.max(2.2, t.r), l = (1 - Math.cos(a)) * t.r;
+    c.x = t.x + s * f + k * l; c.z = t.z + k * f - s * l; c.y = heightAt(c.x, c.z); c.yaw = t.yaw + a; c.steer = 0.55; c.v = v; c.spin = (c.spin + v * dt / c.r) % 6.2832;
+    if (t.u >= 1) { c.uturn = null; [c.from, c.to] = [c.to, c.from]; c.t = c.e.len - c.t; c.next = null; c.mind.off = c.mind.want = 0; c.kerb = 0; }
+  }
 
   private cell(x: number, z: number) { return Math.floor((x - WORLD_X0) / 100) * 1000 + Math.floor((z - WORLD_Z0) / 100); }
 
-  private show(c: Car, on: boolean) { if (c.mesh) c.mesh.setVisibleAt(c.id, on); if (c.obj) c.obj.visible = on; }
+  private show(c: Car, on: boolean) { if (c.mesh) c.mesh.setVisibleAt(c.id, on); for (const b of c.bits) b.m.setVisibleAt(b.id, on); if (c.obj) c.obj.visible = on; }
   private hide(c: Car) {
     c.alive = false; this.show(c, false); c.path = null; c.errand = null; c.phase = 0;
     c.body.setNextKinematicTranslation({ x: 0, y: -500 - this.cars.indexOf(c) * 10, z: 0 });
@@ -239,7 +290,7 @@ export class Traffic {
       if (this.cars.some((o) => o !== c && o.alive && o.e === e && o.to === c.to && Math.abs(o.t - c.t) < 9)) continue;
       c.vmax = this.vmax(c, e);
       c.v = c.vmax * 0.7;
-      c.alive = true; c.phase = 0; c.kerb = 0; c.path = null; c.errand = null; c.next = null;
+      c.alive = true; c.phase = 0; c.kerb = 0; c.path = null; c.errand = null; c.next = null; c.uturn = null; c.mind.reset(); c.acc = 0;
       this.place(c, 1);
       this.show(c, true);
       if (Math.random() < 0.35) this.errand(c);
@@ -253,7 +304,7 @@ export class Traffic {
     const a = nodes[c.from], b = nodes[c.to];
     const dx = (b.x - a.x) / c.e.len, dz = (b.z - a.z) / c.e.len;
     const lane = c.e.oneway ? (c.e.width > 7 ? c.e.width / 4 : 0) : c.e.width / 4;
-    const off = lane + c.kerb * (c.e.width / 2 - lane - c.half.x * 0.6);
+    const off = lane + c.kerb * (c.e.width / 2 - lane - c.half.x * 0.6) + c.mind.off;
     const x = a.x + dx * c.t - dz * off, z = a.z + dz * c.t + dx * off;
     let y: number, pitch: number;
     if (c.e.bridge) {
@@ -266,6 +317,7 @@ export class Traffic {
     }
     const yaw = Math.atan2(dx, dz) - (c.phase === 3 ? Math.min(1.4, c.timer * 0.9) : 0);
     let dy = yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    if (k < 1) c.steer = (c.steer ?? 0) + (Math.max(-0.5, Math.min(0.5, dy * 1.6)) - (c.steer ?? 0)) * Math.min(1, k * 1.5); else c.steer = 0;
     c.yaw += dy * Math.min(1, k); c.pitch += (pitch - c.pitch) * Math.min(1, k);
     if (c.phase === 3) {
       // into the garage: creep sideways off the road towards the buildings on the right
@@ -300,8 +352,30 @@ export class Traffic {
     return ne;
   }
 
-  update(dt: number, focus: THREE.Vector3, player: THREE.Vector3, peds: { x: number; z: number }[]) {
+  update(dt: number, focus: THREE.Vector3, peds: { x: number; z: number }[]) {
     this.time += dt;
+    this.think(dt, focus, peds);
+    this.lights();
+  }
+
+  private lights() {
+    const L = this.lamps ??= new Lamps(this.scene, this.cars.length * 8);
+    L.begin();
+    for (const c of this.cars) {
+      if (!c.alive) continue;
+      let blink = 0;
+      if (c.phase === 1 || c.kerb > 0.05 && c.phase !== 2) blink = 1;
+      else if (c.uturn || c.mind.want < -0.5) blink = -1;
+      else if (c.next && c.e.len - c.t < 32) {
+        const n = nodes[c.to], p = nodes[c.from], o = nodes[c.next.a === c.to ? c.next.b : c.next.a];
+        const x = (n.x - p.x) * (o.z - n.z) - (n.z - p.z) * (o.x - n.x); if (Math.abs(x) > 0.5 * c.e.len * c.next.len) blink = x > 0 ? 1 : -1;
+      }
+      L.car(c.x, c.y, c.z, c.yaw, c.half, { brake: c.phase !== 2 && (c.acc < -1.2 || c.v < 0.4), flash: c.mind.flash > 0, blink: c.bike ? 0 : blink, time: this.time });
+    }
+    L.end();
+  }
+
+  private think(dt: number, focus: THREE.Vector3, peds: { x: number; z: number }[]) {
     for (const c of this.cars) {
       const cd = this.cooldown.get(c);
       if (cd !== undefined) { if (cd - dt <= 0) this.cooldown.delete(c); else { this.cooldown.set(c, cd - dt); continue; } }
@@ -322,8 +396,10 @@ export class Traffic {
         if (c.timer > 4.5) { this.hide(c); this.cooldown.set(c, 2); }
         continue;
       }
+      if (c.uturn) { this.turnRound(c, dt); this.pose(c); continue; }
       const a = nodes[c.from], b = nodes[c.to];
       const dx = (b.x - a.x) / c.e.len, dz = (b.z - a.z) / c.e.len;
+      const scared = c.mind.fear > 0;
       let target = c.vmax;
       const left = c.e.len - c.t;
       const atGoal = c.errand && c.e === c.goalEdge && (!c.path || !c.path.length);
@@ -341,7 +417,8 @@ export class Traffic {
         }
       } else if (c.kerb > 0) c.kerb = Math.max(0, c.kerb - dt * 0.6);
       // red light: stop at the line
-      if (!this.green(c.to, c.e) && left > 6) target = Math.min(target, Math.sqrt(2 * 5 * Math.max(0, left - 11)));
+      const red = !scared && !this.green(c.to, c.e) && left > 6;
+      if (red) target = Math.min(target, Math.sqrt(2 * 5 * Math.max(0, left - 11)));
       // car ahead on this lane
       for (const o of this.cars) {
         if (o === c || !o.alive || o.e !== c.e || o.to !== c.to || o.phase === 3) continue;
@@ -353,9 +430,9 @@ export class Traffic {
         c.next ??= this.chooseNext(c);
         const n = nodes[c.to], o = nodes[c.next.a === c.to ? c.next.b : c.next.a];
         const ox = (o.x - n.x) / c.next.len, oz = (o.z - n.z) / c.next.len, turn = Math.acos(Math.max(-1, Math.min(1, dx * ox + dz * oz)));
-        if (turn > 0.5) target = Math.min(target, (turn > 2.4 ? 3 : turn > 1.1 ? 6 : 9) + Math.sqrt(2 * 3.5 * Math.max(0, left - 6)));
+        if (turn > 0.5) target = Math.min(target, (turn > 2.4 ? 3 : turn > 1.1 ? 6 : 9) * (scared ? 1.4 : 1) + Math.sqrt(2 * 3.5 * Math.max(0, left - 6)));
         // no lights here: give way to whoever reaches the junction first
-        if (!n.light && left < 22) {
+        if (!n.light && left < 22 && !scared) {
           for (const o of this.cars) {
             if (o === c || !o.alive || o.to !== c.to || o.e === c.e || o.phase > 0) continue;
             const ol = o.e.len - o.t;
@@ -363,17 +440,25 @@ export class Traffic {
           }
         }
       }
-      // player or pedestrian in the way
-      const block = (px: number, pz: number, ex = 0) => {
+      // people on foot
+      const block = (px: number, pz: number) => {
         const rx = px - c.x, rz = pz - c.z, along = rx * dx + rz * dz, lat = Math.abs(-rx * dz + rz * dx);
-        if (along > 0 && along < 14 + ex && lat < 2.2 + ex * 0.2) target = Math.min(target, Math.sqrt(2 * 7 * Math.max(0, along - 4.5 - ex)));
+        if (along > 0 && along < 14 && lat < 2.2) target = Math.min(target, Math.sqrt(2 * 7 * Math.max(0, along - 4.5)));
       };
-      block(player.x, player.z);
-      for (const p of this.blockers) block(p.x, p.z, 4);
-      for (const p of peds) if (Math.abs(p.x - c.x) < 15 && Math.abs(p.z - c.z) < 15) block(p.x, p.z);
-      c.v += Math.max(-9 * dt, Math.min((c.bike ? 5 : c.heavy ? 1.8 : 3) * dt, target - c.v));
+      if (!scared) for (const p of peds) if (Math.abs(p.x - c.x) < 15 && Math.abs(p.z - c.z) < 15) block(p.x, p.z);
+      // everything else on the road, and how the driver feels about it
+      const lane = c.e.oneway ? (c.e.width > 7 ? c.e.width / 4 : 0) : c.e.width / 4;
+      const r = c.mind.think(dt, c, dx, dz, target, this.blockers, {
+        waiting: red && left < 40, roomLeft: lane + c.e.width / 2 - c.half.x - 0.1, roomRight: c.e.width / 2 - lane - c.half.x + 0.5,
+        clearLeft: () => !this.cars.some((o) => { if (o === c || !o.alive) return false; const rx = o.x - c.x, rz = o.z - c.z, al = rx * dx + rz * dz, la = -rx * dz + rz * dx; return al > -8 && al < 38 && la < -1 && la > -c.e.width; }),
+      });
+      target = r.target;
+      if (c.mind.fear <= 0 && scared) c.vmax = this.vmax(c, c.e);
+      const v0 = c.v;
+      c.v += Math.max(-r.hard * dt, Math.min((c.bike ? 5 : c.heavy ? 1.8 : 3) * (scared ? 1.7 : 1) * dt, target - c.v));
+      c.acc += ((c.v - v0) / Math.max(dt, 1e-3) - c.acc) * Math.min(1, dt * 10);
       if (c.v < 0) c.v = 0;
-      c.t += c.v * dt;
+      c.t += c.v * dt; c.spin = (c.spin + c.v * dt / c.r) % 6.2832;
       if (c.t >= c.e.len && !atGoal) {
         // the next road (picked ahead), consuming the route
         const n = nodes[c.to];
@@ -392,6 +477,14 @@ export class Traffic {
   private pose(c: Car) {
     Q.setFromEuler(E.set(c.pitch, c.yaw, 0));
     if (c.mesh) c.mesh.setMatrixAt(c.id, M4.compose(V.set(c.x, c.y, c.z), Q, S));
+    if (c.bits.length) {
+      M4.compose(V.set(c.x, c.y, c.z), Q, S);
+      for (const b of c.bits) {
+        if (!b.hub) { b.m.setMatrixAt(b.id, M4); continue; }
+        WQ.setFromAxisAngle(XA, c.spin); if (b.hub.z > 0) WQ.premultiply(SQ.setFromAxisAngle(YA, c.steer ?? 0));
+        b.m.setMatrixAt(b.id, W4.compose(b.hub, WQ, S).premultiply(M4));
+      }
+    }
     if (c.obj) { c.obj.position.set(c.x, c.y, c.z); c.obj.quaternion.copy(Q); }
     c.body.setNextKinematicTranslation({ x: c.x, y: c.y, z: c.z });
     c.body.setNextKinematicRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w });
