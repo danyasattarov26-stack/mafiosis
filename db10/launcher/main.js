@@ -82,8 +82,15 @@ const entry = id => (lib.games[id] = lib.games[id] || { installed: null, playSec
 
 let catalog = null, mainWin = null;
 const gameWins = new Map();
+// play time, sessions and the marks DB10's own achievements need
+function recordPlay(id, started) {
+  const e = entry(id), now = Date.now(), secs = Math.max(0, Math.round((now - started) / 1000));
+  e.playSeconds = (e.playSeconds || 0) + secs; e.lastPlayed = now;
+  if (secs > 20) { e.sessions = (e.sessions || 0) + 1; e.longest = Math.max(e.longest || 0, secs); const d = new Date(started).toDateString(); if (!(e.days || []).includes(d)) e.days = [...(e.days || []), d].slice(-10); if (new Date(now).getHours() < 4 || new Date(started).getHours() < 4) e.owl = true; }
+  saveLib(); return secs;
+}
 let nowPlaying = null;
-const push = (ch, data) => { if (ch === 'playing') nowPlaying = data; if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send(ch, data); };
+const push = (ch, data) => { if (ch === 'playing') { nowPlaying = data; setTimeout(ovCheck, 0); } if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send(ch, data); };
 
 /* ----- catalog: from the store, with the copy that ships in the launcher as a fallback ----- */
 async function loadCatalog() {
@@ -97,7 +104,7 @@ async function loadCatalog() {
     const extra = (await r.json()).games || []; catalog.games = catalog.games.filter(g => !g.community).concat(extra);
   } catch { /* offline */ }
   try { const r = await net.fetch(ACCOUNT_API + '?op=releases', { cache: 'no-store' }); const rel = (await r.json()).releases || {}; for (const g of catalog.games) if (rel[g.id]) Object.assign(g, { comingSoon: false, released: true, version: rel[g.id].version, size: rel[g.id].size, zip: g.zip || `${ACCOUNT_API}?op=download&game=${g.id}` }); } catch { /* offline */ }
-  mergeMine(); // your own games
+  mergeMine(); watchSteam(); // your own games
   return catalog;
 }
 const gameOf = id => catalog && catalog.games.find(g => g.id === id);
@@ -242,8 +249,7 @@ async function launch(id, mode, room) {
   });
   w.on('closed', () => {
     gameWins.delete(id);
-    const secs = Math.round((Date.now() - started) / 1000);
-    e.playSeconds = (e.playSeconds || 0) + secs; e.lastPlayed = Date.now(); saveLib();
+    const secs = recordPlay(id, started); push('library', lib);
     push('playing', null);
     if (readToken()) account('played', { game: id, seconds: secs }).then(r => push('quests', { id, ...r })).catch(() => {}); // counts toward daily quests
     if (mainWin && !mainWin.isDestroyed()) mainWin.show();
@@ -336,6 +342,103 @@ async function uploadSave(id, data) {
   if (!readToken() || !data) return;
   try { const r = await account('save', { game: id, data, device: lib.device }); if (r && r.at) { entry(id).syncedAt = r.at; saveLib(); push('cloud', { id, at: r.at }); } } catch { /* try next time */ }
 }
+/* ----- ☁️ cloud saves for games from anywhere: you point DB10 at the game's save folder (it suggests likely ones). It's zipped
+   and sent to your account after you play, and a newer copy from another PC is fetched before you play. Before anything is
+   overwritten the old folder is copied to app-data › save-backups, and if both PCs have new progress you're asked. ----- */
+const crypt = () => require('crypto');
+const gkey = g => (g.mine && !g.steam ? 'x-' + crypt().createHash('sha256').update(g.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')).digest('hex').slice(0, 16) : g.id); // the same game on two PCs has the same key
+function saveRoots() {
+  const h = app.getPath('home'), docs = app.getPath('documents'), r = process.platform === 'win32'
+    ? [['LOCALLOW', path.join(h, 'AppData', 'LocalLow')], ['LOCAL', process.env.LOCALAPPDATA || path.join(h, 'AppData', 'Local')], ['APPDATA', app.getPath('appData')], ['SAVED', path.join(h, 'Saved Games')], ['MYGAMES', path.join(docs, 'My Games')], ['DOCS', docs], ['HOME', h]]
+    : [['APPDATA', app.getPath('appData')], ['MYGAMES', path.join(docs, 'My Games')], ['DOCS', docs], ['HOME', h]];
+  return r;
+}
+const toRel = d => { for (const [k, r] of saveRoots()) if (d === r || d.startsWith(r + path.sep)) return `{${k}}${d.slice(r.length).split(path.sep).join('/')}`; return ''; };
+function fromRel(rel) { const m = String(rel || '').match(/^\{([A-Z]+)\}\/(.+)$/), r = m && saveRoots().find(x => x[0] === m[1]); if (!r) return null; const d = path.normalize(path.join(r[1], ...m[2].split('/'))); return d.startsWith(r[1] + path.sep) ? d : null; }
+const badDir = d => { const n = path.resolve(d); return n === path.parse(n).root || saveRoots().some(([, r]) => path.resolve(r) === n || path.resolve(r).startsWith(n + path.sep)) || /^[a-z]:\\(windows|program files|program files \(x86\)|programdata)$/i.test(n); };
+function saveFiles(dir) {
+  const out = []; let size = 0;
+  const walk = d => { for (const x of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, x.name); if (x.isDirectory()) walk(f); else if (x.isFile()) { size += fs.statSync(f).size; out.push(f); if (out.length > 3000 || size > 150e6) throw new Error('That folder is too big to be just saves. Pick the folder with only the saves in it.'); } } };
+  walk(dir); return out.sort();
+}
+function folderHash(dir, files = saveFiles(dir)) { const h = crypt().createHash('sha256'); for (const f of files) { h.update(path.relative(dir, f).split(path.sep).join('/') + '\0'); h.update(fs.readFileSync(f)); h.update('\0'); } return h.digest('hex'); }
+function suggestDirs(g) {
+  const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ''), want = norm(g.name), words = g.name.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3), out = [];
+  if (want.length < 3) return [];
+  const ok = n => { const x = norm(n); return x.length > 2 && (x === want || (x.length > 4 && want.includes(x)) || (want.length > 4 && x.includes(want)) || (words.length > 1 && words.every(w => x.includes(w)))); };
+  const kids = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(x => x.isDirectory()).slice(0, 600).map(x => path.join(d, x.name)); } catch { return []; } };
+  for (const [k, r] of saveRoots()) { if (k === 'HOME') continue; for (const d of kids(r)) { if (ok(path.basename(d))) out.push(d); else if (k !== 'DOCS') for (const e of kids(d).slice(0, 80)) if (ok(path.basename(e))) out.push(e); } }
+  const deep = d => { for (const n of ['Saved/SaveGames', 'SaveGames', 'saves', 'Saves', 'save', 'Save']) { const x = path.join(d, ...n.split('/')); if (fs.existsSync(x)) return x; } return d; }; // the saves inside, when there's an obvious folder
+  return [...new Set(out.map(deep))].slice(0, 6);
+}
+function backupDir(id, dir) {
+  if (!fs.existsSync(dir)) return; const base = path.join(DATA(), 'save-backups', id); fs.mkdirSync(base, { recursive: true });
+  fs.cpSync(dir, path.join(base, String(Date.now())), { recursive: true });
+  for (const old of fs.readdirSync(base).sort().slice(0, -3)) fs.rmSync(path.join(base, old), { recursive: true, force: true });
+}
+const folderBusy = new Set();
+async function folderUp(id, force) { // this PC → cloud, only when something changed
+  const g = gameOf(id), e = entry(id); if (!g || !e.saveDir || !readToken() || folderBusy.has(id)) return { skipped: true };
+  folderBusy.add(id);
+  try {
+    if (!fs.existsSync(e.saveDir)) return { error: 'The save folder is gone.' };
+    const files = saveFiles(e.saveDir); if (!files.length) return { error: 'That folder is empty.' };
+    const hash = folderHash(e.saveDir, files); if (hash === e.fsHash && !force) return { same: true };
+    if (!force) { const l = ((await apiGet({ op: 'fslist' })) || {}).saves; const c = l && l[gkey(g)]; if (c && c.v !== e.fsV) { push('cloud', { id, conflict: true }); return { conflict: true }; } } // another PC saved in the meantime: asked at the next start
+    const z = new AdmZip(); for (const f of files) { const rel = path.relative(e.saveDir, f).split(path.sep).join('/'); z.addFile(rel, fs.readFileSync(f)); }
+    const buf = z.toBuffer(); if (buf.length > 8_000_000) return { error: 'These saves are too big for the cloud (8 MB zipped).' };
+    const v = crypt().randomBytes(6).toString('hex'), n = Math.ceil(buf.length / 1_200_000); let r = null;
+    for (let i = 0; i < n; i++) r = await account('fsput', { game: gkey(g), v, n, i, data: buf.subarray(i * 1_200_000, (i + 1) * 1_200_000).toString('base64'), device: lib.device, pc: pcInfo().name, rel: toRel(e.saveDir), hash, gname: g.name });
+    e.fsHash = hash; e.fsV = v; e.fsAt = r.save.at; e.syncedAt = r.save.at; saveLib(); push('cloud', { id, at: r.save.at }); return { ok: true, size: buf.length };
+  } catch (err) { return { error: err.message }; } finally { folderBusy.delete(id); }
+}
+async function folderRestore(g, c, dir) {
+  const parts = []; for (let i = 0; i < c.n; i++) { const r = await apiGet({ op: 'fsget', game: gkey(g), v: c.v, i }); if (!r || !r.data) throw new Error((r && r.error) || 'The cloud save could not be downloaded.'); parts.push(Buffer.from(r.data, 'base64')); }
+  const z = new AdmZip(Buffer.concat(parts)), list = z.getEntries().filter(x => !x.isDirectory), root = path.resolve(dir);
+  if (list.reduce((t, x) => t + x.header.size, 0) > 200e6) throw new Error('That cloud save looks wrong, so it was left alone.');
+  const out = list.map(x => { const f = path.resolve(root, ...x.entryName.split('/')); if (!f.startsWith(root + path.sep)) throw new Error('That cloud save looks wrong, so it was left alone.'); return [f, x.getData()]; });
+  backupDir(g.id, root);
+  for (const [f, data] of out) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); }
+  const e = entry(g.id); e.saveDir = root; e.fsV = c.v; e.fsAt = c.at; e.fsHash = folderHash(root); saveLib(); push('cloud', { id: g.id, restored: true });
+}
+async function folderDown(g, ask = true) { // cloud → this PC, before you play
+  const e = entry(g.id); if (!readToken()) return { skipped: true };
+  const r = await Promise.race([apiGet({ op: 'fslist' }).catch(() => null), new Promise(k => setTimeout(() => k(null), 5000))]), c = r && r.saves && r.saves[gkey(g)];
+  if (!c || c.v === e.fsV) return { same: true };
+  const when = new Date(c.at).toLocaleString(), say = o => dialog.showMessageBox(mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin : undefined, { type: 'question', noLink: true, title: 'DB10 cloud saves', ...o });
+  let dir = e.saveDir;
+  if (!dir) { // first time on this PC
+    dir = fromRel(c.rel); if (!dir || e.fsNo === c.v || !ask) return { nodir: true, cloud: c };
+    const { response } = await say({ message: `Use your ${g.name} progress from ${c.pc || 'your other PC'}?`, detail: `Saved ${when}. It goes into:\n${dir}\n${fs.existsSync(dir) ? '\nWhat is there now is backed up first.' : ''}`, buttons: ['Use the cloud save', 'Not now'], defaultId: 0, cancelId: 1 });
+    if (response) { e.fsNo = c.v; saveLib(); return { skipped: true }; }
+  } else if (fs.existsSync(dir)) {
+    let now = ''; try { now = saveFiles(dir).length ? folderHash(dir) : ''; } catch { /* unreadable */ }
+    if (now && now !== e.fsHash) { // both sides have something new
+      const { response } = await say({ type: 'warning', message: `${g.name}: which progress do you want?`, detail: `Your cloud save is from ${c.pc || 'another PC'}, ${when}. This PC has progress that isn't in the cloud.\n\nIf you use the cloud save, this PC’s copy is backed up first. If you keep this PC’s, it replaces the cloud save.`, buttons: ['Use the cloud save', 'Keep this PC’s'], defaultId: 1, cancelId: 1 });
+      if (response) return folderUp(g.id, true);
+    }
+  }
+  if (!dir || badDir(dir)) return { skipped: true };
+  await folderRestore(g, c, dir); return { ok: true };
+}
+ipcMain.handle('saveFolder', async (_e, id, op, arg) => {
+  const g = gameOf(id), e = g && entry(id); if (!g) return { error: 'Unknown game.' };
+  const info = extra => ({ dir: e.saveDir || '', at: e.fsAt || 0, ...extra });
+  try {
+    if (op === 'info') { const l = readToken() ? ((await apiGet({ op: 'fslist' }).catch(() => ({}))) || {}).saves || {} : {}; return info({ cloud: l[gkey(g)] || null, used: Object.values(l).reduce((t, x) => t + x.size, 0), suggest: e.saveDir ? [] : suggestDirs(g) }); }
+    if (op === 'pick' || op === 'use') {
+      let d = op === 'use' && suggestDirs(g).includes(arg) ? arg : null;
+      if (op === 'pick') { const r = await dialog.showOpenDialog(mainWin, { title: `Where does ${g.name} keep its saves?`, buttonLabel: 'These are the saves', properties: ['openDirectory', 'showHiddenFiles'] }); if (r.canceled) return info(); d = r.filePaths[0]; }
+      if (!d) return info(); if (badDir(d)) return info({ error: 'Pick the folder with only this game’s saves, not a whole drive or system folder.' });
+      saveFiles(d); e.saveDir = d; e.fsHash = ''; saveLib(); const down = await folderDown(g); if (down && down.ok) return info({ restored: true });
+      return info(await folderUp(id));
+    }
+    if (op === 'sync') { const d = await folderDown(g); return info(d.ok ? { restored: true } : await folderUp(id)); }
+    if (op === 'off') { delete e.saveDir; delete e.fsHash; delete e.fsV; saveLib(); if (arg) await account('fsdel', { game: gkey(g) }); return info(); }
+    if (op === 'backups') { const d = path.join(DATA(), 'save-backups', id); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); return info(); }
+  } catch (err) { return info({ error: err.message }); }
+  return info();
+});
 async function account(op, body = {}) {
   const token = readToken(), headers = { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const r = op === 'me' ? await net.fetch(ACCOUNT_API + '?op=me', { headers, cache: 'no-store' }) : await net.fetch(ACCOUNT_API, { method: 'POST', headers, body: JSON.stringify({ op, ...body }) });
@@ -386,12 +489,12 @@ function shareBar() {
   if (bar.webContents.isLoading()) bar.webContents.once('did-finish-load', send); else send();
 }
 function takeBack() {
-  if (!share) return; rHeld.clear(); setTimeout(focusLock, 0);
+  if (!share) return; rHeld.clear(); setTimeout(focusLock, 0); toOverlay({ t: 'clear' });
   if (share.control) { share.control = false; push('share-revoked', null); shareBar(); } else push('share-end', null);
 }
 ipcMain.handle('shareStart', (_e, gameId, viewer) => {
   if (share) { share.viewer = String(viewer || share.viewer).slice(0, 40); shareBar(); return { ok: true, win: process.platform === 'win32' }; } // a second person joined: keep control as it is
-  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 40), control: false }; streamPriority(true);
+  share = { gameId: gameId || null, viewer: String(viewer || 'A friend').slice(0, 40), control: false }; streamPriority(true); ovCheck();
   try { globalShortcut.register(SHARE_KEY, takeBack); } catch { /* taken by another app */ }
   shareBar(); return { ok: true, win: process.platform === 'win32' };
 });
@@ -401,8 +504,8 @@ function streamPriority(up) {
   const os = require('os'), pr = up ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL;
   for (const m of app.getAppMetrics()) if (['GPU', 'Tab', 'Browser', 'Utility'].includes(m.type)) { try { os.setPriority(m.pid, pr); } catch { /* not allowed: fine */ } }
 }
-ipcMain.handle('shareStop', () => { streamPriority(false); share = null; rHeld.clear(); lastOutsider = null; focusLock(); try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
-ipcMain.handle('shareControl', (_e, on) => { if (!share) return false; share.control = !!on && process.platform === 'win32'; if (!share.control) rHeld.clear(); shareBar(); focusLock(); return share.control; });
+ipcMain.handle('shareStop', () => { streamPriority(false); share = null; setTimeout(ovCheck, 0); rHeld.clear(); lastOutsider = null; focusLock(); try { globalShortcut.unregister(SHARE_KEY); } catch { /* fine */ } shareBar(); });
+ipcMain.handle('shareControl', (_e, on, strict) => { if (!share) return false; share.strict = !!strict; if (focusT) { clearInterval(focusT); focusT = null; } share.control = !!on && process.platform === 'win32'; if (!share.control) rHeld.clear(); shareBar(); focusLock(); return share.control; });
 ipcMain.handle('shareEnd', () => push('share-end', null));
 /* ----- 🎬 clips: the screens keep the last 30 s of your game (picture + sound); F8 anywhere saves them to Videos › DB10 Clips ----- */
 const CLIP_KEY = 'F8'; let clipOn = false;
@@ -417,18 +520,71 @@ ipcMain.handle('saveClip', async (_e, name, bytes) => {
   fs.mkdirSync(CLIPS(), { recursive: true }); const f = path.join(CLIPS(), safe); fs.writeFileSync(f, Buffer.from(bytes)); return f;
 });
 ipcMain.handle('showClip', (_e, f) => { const d = CLIPS(); if (typeof f === 'string' && path.resolve(f).startsWith(d)) shell.showItemInFolder(f); else { fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } });
+ipcMain.handle('readClip', (_e, f) => { try { return new Uint8Array(fs.readFileSync(path.join(CLIPS(), path.basename(String(f))))); } catch { return null; } });
+ipcMain.handle('deleteClip', async (_e, f) => { try { await shell.trashItem(path.join(CLIPS(), path.basename(String(f)))); return true; } catch { return false; } });
+// a picture made in the launcher (the photo booth) goes with your screenshots
+ipcMain.handle('saveShot', (_e, game, bytes) => { if (!/^[a-z0-9-]{1,40}$/.test(String(game)) || !(bytes instanceof Uint8Array) || bytes.length > 20e6) return null; fs.mkdirSync(SHOTS(), { recursive: true }); const file = `${game}_${Date.now()}.png`; fs.writeFileSync(path.join(SHOTS(), file), Buffer.from(bytes)); return file; });
+ipcMain.handle('markGame', (_e, id, what) => { if (gameOf(id) && ['clip'].includes(what)) { entry(id)[what] = true; saveLib(); } return lib; });
 ipcMain.handle('listClips', () => { try { return fs.readdirSync(CLIPS()).filter(f => /\.(webm|mp4)$/.test(f)).map(f => { const st = fs.statSync(path.join(CLIPS(), f)); return { file: f, path: path.join(CLIPS(), f), at: st.mtimeMs, size: st.size }; }).sort((a, b) => b.at - a.at).slice(0, 200); } catch { return []; } });
 ipcMain.handle('shareTakeBack', () => takeBack());
 ipcMain.on('shareInput', (_e, list) => { if (share && share.control && Array.isArray(list)) for (const ev of list.slice(0, 64)) { try { if (allowed(ev)) inject(ev); } catch { /* bad event */ } } });
 
+/* ----- the overlay: a see-through window on top of the game. Normally clicks pass through it and it only shows drawings, reactions
+   and pop-ups; Shift+Tab opens it as a panel (friends, chat, voice, clips). It never shows up in what friends see: the picture
+   they get is captured without it. It can't cover games in exclusive full screen (borderless and windowed are fine). ----- */
+let ov = null, ovOpen = false, ovKeys = [];
+const FUN_KEY = 'CommandOrControl+Alt+Shift+F';
+const winBuild = process.platform === 'win32' ? +(require('os').release().split('.')[2] || 0) : 0, ovHidden = winBuild >= 19041; // Windows can leave a window out of captures since 2004
+function toOverlay(m) { if (ov && !ov.isDestroyed()) ov.webContents.send('ov-msg', m); }
+function ovBounds() { if (!ov || ov.isDestroyed()) return; const id = share ? share.gameId : nowPlaying && nowPlaying.id, { b } = shareTarget(id), c = ov.getBounds(); if (['x', 'y', 'width', 'height'].some(k => Math.abs(b[k] - c[k]) > 1)) ov.setBounds(b); }
+function ovMake() {
+  if (ov && !ov.isDestroyed()) return;
+  const { b } = shareTarget(share ? share.gameId : nowPlaying && nowPlaying.id);
+  ov = new BrowserWindow({ ...b, frame: false, transparent: true, resizable: false, movable: false, hasShadow: false, skipTaskbar: true, focusable: true, show: false, alwaysOnTop: true, title: 'DB10 overlay',
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', preload: path.join(__dirname, 'preload.js') } });
+  ov.setAlwaysOnTop(true, 'screen-saver'); ov.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); ov.setIgnoreMouseEvents(true); ovOpen = false;
+  if (ovHidden) ov.setContentProtection(true);
+  ov.loadURL('db10://launcher/overlay.html'); ov.on('closed', () => { ov = null; ovOpen = false; });
+  ov.webContents.once('did-finish-load', () => push('ov-msg', { t: 'ready' }));
+  clearInterval(ovMake.t); ovMake.t = setInterval(ovBounds, 1500);
+}
+// shown only while there's something to see: a window over the game all the time could slow it down
+function ovFlash() { if (!nowPlaying && !share) return; ovMake(); if (!ov.isVisible()) { ovBounds(); ov.showInactive(); } clearTimeout(ovFlash.t); ovFlash.t = setTimeout(() => { if (ov && !ov.isDestroyed() && !ovOpen) ov.hide(); }, 18000); }
+function ovMode(mode, tab) { // 'off' hidden, 'fx' shown but clicks pass through, 'open' the panel
+  if (mode === 'open' || mode === 'fx') ovMake(); if (!ov || ov.isDestroyed()) return;
+  const was = ovOpen; ovOpen = mode === 'open';
+  if (ovOpen) {
+    for (const c of rHeld) { try { inject({ t: 'ku', c }); } catch { /* fine */ } } rHeld.clear();
+    if (process.platform === 'win32' && !was) { try { lastOutsider = fgOutsider() || lastOutsider; } catch { /* fine */ } }
+    ovBounds(); ov.setIgnoreMouseEvents(false); ov.show(); ov.focus(); toOverlay({ t: 'mode', open: true, tab }); push('ov-msg', { t: 'opened' });
+  } else {
+    ov.setIgnoreMouseEvents(true); toOverlay({ t: 'mode', open: false }); if (was) push('ov-msg', { t: 'closed' });
+    if (mode === 'fx') ovFlash(); else ov.hide();
+    if (was) { const { w } = shareTarget(share ? share.gameId : nowPlaying && nowPlaying.id); if (w) w.focus(); else { ov.blur(); if (lastOutsider && process.platform === 'win32') { try { winApi().setFg(lastOutsider); } catch { /* gone */ } } } }
+  }
+}
+// the shortcuts exist only while a game runs. In Steam games Shift+Tab stays Steam's own overlay, so DB10 uses Shift+F1 there
+function ovCheck() {
+  const live = !!(nowPlaying || share), g = nowPlaying && gameOf(nowPlaying.id), want = nowPlaying ? (g && g.steam ? ['Shift+F1'] : ['Shift+Tab', 'Shift+F1']) : [];
+  for (const k of ovKeys.filter(k => !want.includes(k))) { try { globalShortcut.unregister(k); } catch { /* fine */ } }
+  ovKeys = want.filter(k => { try { return globalShortcut.isRegistered(k) || globalShortcut.register(k, () => ovMode(ovOpen ? 'fx' : 'open', 'friends')); } catch { return false; } });
+  if (live) ovMake(); else if (ov && !ov.isDestroyed()) { clearInterval(ovMake.t); ov.destroy(); ov = null; ovOpen = false; }
+}
+ipcMain.on('ov-send', (e, m) => { if (!m || typeof m !== 'object') return; if (ov && !ov.isDestroyed() && e.sender === ov.webContents) push('ov-msg', m); else if (mainWin && !mainWin.isDestroyed() && e.sender === mainWin.webContents) { if (m.t === 'fx' || m.t === 'note') ovFlash(); toOverlay(m); } });
+ipcMain.handle('ovMode', (_e, mode, tab) => { ovMode(mode, tab); return { hidden: ovHidden, open: ovOpen }; });
+ipcMain.handle('ovInfo', () => ({ hidden: ovHidden || !!(share && share.gameId && gameWins.has(share.gameId)), open: ovOpen }));
+// the secret fun shortcut works only while an admin account is signed in (the screens say so)
+ipcMain.handle('funKey', (_e, on) => { try { if (on) { if (!globalShortcut.isRegistered(FUN_KEY)) globalShortcut.register(FUN_KEY, () => push('ov-msg', { t: 'fun' })); } else globalShortcut.unregister(FUN_KEY); } catch { /* taken */ } });
+
 /* ----- what a friend (or a guest from an invite link) may do while playing your PC. The settings open only with the
    secret shortcut Ctrl+Alt+Shift+P typed on this PC's own keyboard: remote input can never type it. ----- */
 const PERM_KEY = 'CommandOrControl+Alt+Shift+P';
-const PERM_DEFAULT = { keyboard: true, mouse: true, closeGame: false, switchApps: false, stayInGame: true, escape: true, blocked: [] };
-const perm = () => ({ ...PERM_DEFAULT, ...(lib.sharePerm || {}) });
-ipcMain.handle('getPerm', () => perm());
+// friends (and your own phone) may do everything unless you switch something off; strangers from an invite link stay inside the game
+const PERM_DEFAULT = { keyboard: true, mouse: true, closeGame: true, switchApps: true, stayInGame: false, escape: true, guestsFree: false, blocked: [] };
+const perm = () => { const p = { ...PERM_DEFAULT, ...(lib.sharePerm || {}) }; return share && share.strict && !p.guestsFree ? { ...p, closeGame: false, switchApps: false, stayInGame: true } : p; };
+ipcMain.handle('getPerm', () => ({ ...PERM_DEFAULT, ...(lib.sharePerm || {}) }));
 ipcMain.handle('setPerm', (_e, p) => {
-  const c = perm(); for (const k of ['keyboard', 'mouse', 'closeGame', 'switchApps', 'stayInGame', 'escape']) if (typeof (p || {})[k] === 'boolean') c[k] = p[k];
+  const c = { ...PERM_DEFAULT, ...(lib.sharePerm || {}) }; for (const k of ['keyboard', 'mouse', 'closeGame', 'switchApps', 'stayInGame', 'escape', 'guestsFree']) if (typeof (p || {})[k] === 'boolean') c[k] = p[k];
   if (Array.isArray((p || {}).blocked)) c.blocked = p.blocked.map(String).filter(k => SCAN[k]).slice(0, 40);
   lib.sharePerm = c; saveLib(); focusLock(); return c;
 });
@@ -437,10 +593,11 @@ function allowed(ev) {
   const p = perm(), isKey = ev.t === 'kd' || ev.t === 'ku';
   if (ev.t === 'ku') { const had = rHeld.delete(ev.c); return had; } // only let go of keys we let through
   const no = why => { if (Date.now() - blockedAt > 1500) { blockedAt = Date.now(); push('perm-blocked', { why, viewer: share && share.viewer }); } return false; };
-  if (!isKey) return p.mouse || no('mouse');
+  if (!isKey) return !ovOpen && (p.mouse || no('mouse'));
   if (!p.keyboard) return no('keyboard');
+  if (ovOpen) return false; // you have the overlay open on this PC: nothing they press reaches it
   const c = ev.c, h = k => rHeld.has(k), ctrl = h('ControlLeft') || h('ControlRight'), alt = h('AltLeft') || h('AltRight'), shift = h('ShiftLeft') || h('ShiftRight');
-  if (ctrl && shift && (c === 'KeyX' || c === 'KeyP' || c === 'Escape')) return no('secret'); // take-back, settings and Task Manager: never from afar
+  if ((ctrl && shift && (c === 'KeyX' || c === 'KeyP' || c === 'Escape')) || (ctrl && shift && alt) || (shift && (c === 'Tab' || c === 'F1'))) return no('secret'); // take-back, settings and Task Manager: never from afar
   if (!p.closeGame && ((alt && c === 'F4') || (ctrl && (c === 'KeyW' || c === 'KeyQ')))) return no('close');
   if (!p.switchApps && ((alt && (c === 'Tab' || c === 'Escape')) || (ctrl && c === 'Escape'))) return no('switch');
   if (!p.escape && c === 'Escape') return no('esc');
@@ -469,7 +626,7 @@ function focusLock() {
     if (!gameHwnd || focusT) return;
     focusT = setInterval(() => {
       try {
-        if (!share || !share.control || !gameHwnd || !w.alive(gameHwnd)) return;
+        if (!share || !share.control || ovOpen || !gameHwnd || !w.alive(gameHwnd)) return;
         if (w.iconic(gameHwnd)) w.show(gameHwnd, 9);
         const f = w.fg(); if (f && require('koffi').address(f) !== require('koffi').address(gameHwnd)) { winInput().key({ wVk: 0x12, wScan: 0, dwFlags: 0 }); winInput().key({ wVk: 0x12, wScan: 0, dwFlags: 2 }); w.setFg(gameHwnd); }
         const r = {}; if (w.rect(gameHwnd, r)) w.clip(r);
@@ -666,9 +823,21 @@ ipcMain.handle('editGame', async (_e, id, what) => {
   saveLib(); mergeMine(); return { game: myGame(m), lib };
 });
 
-function launchExternal(g) {
+// Steam says which of its games is running (in the registry), so those count as playing too: clips, overlay, play time and friends
+let steamT = null, steamNow = null;
+function steamRunning() { return new Promise(ok => require('child_process').execFile('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'RunningAppID'], { windowsHide: true, timeout: 4000 }, (_e, out) => { const m = String(out || '').match(/RunningAppID\s+REG_DWORD\s+0x([0-9a-f]+)/i); ok(m ? parseInt(m[1], 16) : 0); })); }
+function watchSteam() {
+  if (steamT || process.platform !== 'win32' || !(lib.myGames || []).some(m => m.steam)) return;
+  steamT = setInterval(async () => {
+    const appid = String(await steamRunning() || ''), m = appid && (lib.myGames || []).find(x => x.steam === appid);
+    if (steamNow && steamNow.appid !== appid) { const was = steamNow; steamNow = null; recordPlay(was.id, was.started); if (nowPlaying && nowPlaying.id === was.id) push('playing', null); push('library', lib); setTimeout(() => folderUp(was.id), 4000); }
+    if (m && !steamNow && !nowPlaying) { steamNow = { appid, id: m.id, started: Date.now() }; push('playing', { id: m.id, name: m.name }); }
+  }, 6000);
+}
+async function launchExternal(g) {
   const e = entry(g.id);
-  if (e.exe && /^steam:\/\/rungameid\/\d+$/.test(e.exe)) { e.lastPlayed = Date.now(); saveLib(); shell.openExternal(e.exe); push('library', lib); return; } // Steam starts it
+  await folderDown(g).catch(() => {}); // ☁️ newer saves from your other PC first
+  if (e.exe && /^steam:\/\/rungameid\/\d+$/.test(e.exe)) { e.lastPlayed = Date.now(); saveLib(); shell.openExternal(e.exe); watchSteam(); push('library', lib); return; } // Steam starts it
   if (!e.exe || !fs.existsSync(e.exe)) { push('external-missing', { id: g.id }); return; }
   e.lastPlayed = Date.now(); saveLib();
   if (/\.exe$/i.test(e.exe)) { // started by us, so its play time counts
@@ -676,7 +845,7 @@ function launchExternal(g) {
     try {
       const c = require('child_process').spawn(e.exe, [], { cwd: path.dirname(e.exe), detached: true, stdio: 'ignore' });
       push('playing', { id: g.id, name: g.name });
-      c.on('exit', () => { e.playSeconds = (e.playSeconds || 0) + Math.round((Date.now() - started) / 1000); saveLib(); push('playing', null); push('library', lib); });
+      c.on('exit', () => { recordPlay(g.id, started); push('playing', null); push('library', lib); setTimeout(() => folderUp(g.id), 4000); });
       c.on('error', () => { push('playing', null); shell.openPath(e.exe); });
       c.unref();
     } catch { shell.openPath(e.exe); }

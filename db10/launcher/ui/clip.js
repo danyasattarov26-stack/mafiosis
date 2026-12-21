@@ -6,10 +6,10 @@ export function clipType() {
   if (typeof MediaRecorder === 'undefined') return null;
   return ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || null;
 }
-export function makeClipper(stream, secs = 30, type = clipType()) {
+export function makeClipper(stream, secs = 30, type = clipType(), bits = 5_000_000) {
   if (!type || !stream) return null;
   let rec = null, head = null, parts = []; const started = Date.now();
-  try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000, videoKeyFrameIntervalDuration: 1000 }); }
+  try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bits, audioBitsPerSecond: 128_000, videoKeyFrameIntervalDuration: 1000 }); }
   catch { try { rec = new MediaRecorder(stream, { mimeType: type }); } catch { return null; } }
   const keep = (secs + 6) * 1000; // a little more than needed, so there's always a full picture to begin with
   rec.ondataavailable = e => { if (!e.data || !e.data.size) return; if (!head) { head = e.data; return; } parts.push({ at: Date.now(), b: e.data }); while (parts.length && parts[0].at < Date.now() - keep) parts.shift(); };

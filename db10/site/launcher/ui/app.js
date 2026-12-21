@@ -3,6 +3,9 @@ const $ = id => document.getElementById(id);
 const api = Object.assign({}, window.db10);
 import * as clipMod from './clip.js';
 import { PAD_MAPS, makePad, padName } from './pad.js';
+import { makeStage, makeFunBar, makeRoom, makeLimiter, cleanFx, fxStyle, pictureRect } from './fx.js';
+import { editClip } from './clipedit.js';
+fxStyle();
 // analytics: what happens in the launcher goes to the account server in small batches (admins see it)
 let trackQ = []; const devId = (() => { try { let d = localStorage.getItem('db10-dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('db10-dev', d); } return d; } catch { return 'x'; } })();
 function track(t, data = {}) { trackQ.push({ t, ...data, at: Date.now() }); if (trackQ.length >= 30) flushTrack(); }
@@ -56,10 +59,11 @@ async function showProfile(name) {
   const r = await api.apiGet({ op: 'profile', name }); if (!r || r.error) { toast((r && r.error) || 'That profile is unavailable.'); return; }
   const p = r.profile, m = document.createElement('div'); m.className = 'lightbox modal-wrap';
   const friend = me && me.friends.some(f => f.toLowerCase() === p.name.toLowerCase()), self = me && me.name.toLowerCase() === p.name.toLowerCase();
-  m.innerHTML = `<div class="modal"><div class="prof-head ${(p.equip || {}).banner || ''}">${AV(p.name, '', 'width:84px;height:84px;font-size:38px')}<div><h2>${NM(p.name)}${p.look && p.look.t ? ` <span class="ptitle">${esc(p.look.t)}</span>` : ''}${p.admin ? ' <span class="tag">Admin</span>' : ''}${p.banned ? ' <span class="soon">Banned</span>' : ''}</h2><div class="muted">On DB10 since ${new Date(p.created).toLocaleDateString()} · ${p.friends} friends · ${p.ach} achievements</div></div></div>
-    <p class="bio">${p.bio ? esc(p.bio) : '<span class="muted">No bio yet.</span>'}</p>
+  m.innerHTML = `<div class="modal"><div class="prof-head ${(p.equip || {}).banner || ''}">${AV(p.name, '', 'width:84px;height:84px;font-size:38px')}<div><h2>${NM(p.name)}${p.look && p.look.t ? ` <span class="ptitle">${esc(p.look.t)}</span>` : ''}${p.admin ? ' <span class="tag">Admin</span>' : ''}${p.banned ? ' <span class="soon">Banned</span>' : ''}</h2>${p.show && p.show.status ? `<div>${esc(p.show.status)}</div>` : ''}<div class="muted">${p.lvl ? `⭐ Level ${p.lvl} · ` : ''}On DB10 since ${new Date(p.created).toLocaleDateString()} · ${p.friends} friends · ${p.ach} achievements</div></div></div>
+    <p class="bio">${p.bio ? esc(p.bio) : '<span class="muted">No bio yet.</span>'}</p>${p.show && p.show.games.length ? `<div class="showcase">${p.show.games.map(g => `<div><b>${esc(g.name)}</b><small>${hours((g.m || 0) * 60)}</small></div>`).join('')}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap">${friend ? '<button class="btn install small" data-m="chat">💬 Message</button><button class="btn dark small" data-m="pts">🪙 Gift points</button>' : !self && me ? '<button class="btn install small" data-m="add">Add friend</button>' : ''}
     ${me && me.admin && !self ? `<button class="btn dark small" data-m="gift">🎁 Gift a game</button><button class="btn dark small" data-m="${p.banned ? 'unban' : 'ban'}">${p.banned ? 'Unban' : '⛔ Ban'}</button>` : ''}<span class="spacer"></span><button class="btn dark small" data-m="close">Close</button></div></div>`;
+  if (p.show && /^#[0-9a-f]{6}$/i.test(p.show.accent)) m.querySelector('.modal').style.boxShadow = `0 0 0 2px ${p.show.accent}, 0 20px 80px ${p.show.accent}55`;
   m.onclick = e => { if (e.target === m) m.remove(); };
   m.querySelectorAll('[data-m]').forEach(b => { b.onclick = async () => {
     const a = b.dataset.m; if (a === 'close') { m.remove(); return; }
@@ -318,8 +322,10 @@ async function renderMedia(g, pane) {
   if ($('clips-dir')) $('clips-dir').onclick = () => api.showClip(null);
   const want = String(g.name).replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 30).toLowerCase();
   const clips = api.listClips ? (await api.listClips()).filter(c => c.file.toLowerCase().startsWith(`db10 clip ${want} `)) : [];
-  $('clip-list').innerHTML = clips.length ? clips.map(c => `<div class="media"><video src="db10://clips/${encodeURIComponent(c.file)}" controls preload="metadata"></video><small>${ago(c.at)} · ${mb(c.size)} <a href="#" data-show="${esc(c.path)}">Show</a></small></div>`).join('') : `<p class="muted">${api.listClips ? `No clips of ${esc(g.name)} yet. Press F8 while playing to save the last 30 seconds, picture and sound.` : 'Clips arrive with launcher 1.10. Update from the tray or the top bar.'}</p>`;
+  $('clip-list').innerHTML = clips.length ? clips.map(c => `<div class="media"><video src="db10://clips/${encodeURIComponent(c.file)}" controls preload="metadata"></video><small>${ago(c.at)} · ${mb(c.size)} <a href="#" data-show="${esc(c.path)}">Show</a>${api.readClip ? ` · <a href="#" data-edit="${esc(c.file)}">✂ Edit &amp; share</a> · <a href="#" data-del="${esc(c.file)}">Delete</a>` : ''}</small></div>`).join('') : `<p class="muted">${api.listClips ? `No clips of ${esc(g.name)} yet. Press F8 while playing to save the last 30 seconds, picture and sound.` : 'Clips arrive with launcher 1.10. Update from the tray or the top bar.'}</p>`;
   pane.querySelectorAll('[data-show]').forEach(a => { a.onclick = ev => { ev.preventDefault(); api.showClip(a.dataset.show); }; });
+  pane.querySelectorAll('[data-edit]').forEach(a => { a.onclick = async ev => { ev.preventDefault(); const b = await api.readClip(a.dataset.edit); if (!b) return toast("That clip couldn't be opened."); openClip(new Blob([b], { type: a.dataset.edit.endsWith('mp4') ? 'video/mp4' : 'video/webm' }), a.dataset.edit, g.id); }; });
+  pane.querySelectorAll('[data-del]').forEach(a => { a.onclick = async ev => { ev.preventDefault(); if (confirm('Move this clip to the recycle bin?') && await api.deleteClip(a.dataset.del)) renderGame(); }; });
   const shots = (await api.shots().catch(() => [])).filter(x => x.game === g.id);
   $('shot-list').innerHTML = shots.length ? shots.map(x => `<div class="media"><img src="db10://shots/${x.file}" alt=""><small>${ago(x.at)}</small></div>`).join('') : '<p class="muted">No screenshots yet.</p>';
 }
@@ -338,12 +344,12 @@ function renderGame() {
     <div class="actionbar"><span class="acts" style="display:flex;gap:8px"></span>
       <div class="stat">Last played<b>${ago(e.lastPlayed)}</b></div><div class="stat">Play time<b>${hours(e.playSeconds || 0)}</b></div>
       ${g.mine ? `<div class="stat">From<b>${g.steam ? 'Steam' : 'Your PC'}</b></div>` : `<div class="stat">${e.installed ? 'Installed' : 'Size'}<b>${e.installed ? 'Version ' + esc(e.installed) : mb(g.size)}</b></div>`}</div>
-    <div class="subtabs"><button data-st="news">What's new</button>${g.mods ? `<button data-st="mods">Mods (${g.mods.list.length})</button>` : ''}${g.achievements ? `<button data-st="ach">Achievements (${((me && me.ach && me.ach[g.id]) || []).length}/${g.achievements.length})</button>` : ''}${g.boards ? '<button data-st="board">Leaderboard</button>' : ''}${me ? '<button data-st="quests">Daily quests</button>' : ''}<button data-st="stats">📊 Stats</button><button data-st="media">🎬 Clips &amp; shots</button><button data-st="controls">Controls</button><button data-st="manage">Manage</button></div>
+    <div class="subtabs"><button data-st="news">What's new</button>${g.mods ? `<button data-st="mods">Mods (${g.mods.list.length})</button>` : ''}<button data-st="ach">🏆 Achievements (${((me && me.ach && me.ach[g.id]) || []).length + gotGach(g).length}/${(g.achievements || []).length + GACH.length})</button>${g.boards ? '<button data-st="board">Leaderboard</button>' : ''}${me ? '<button data-st="quests">Daily quests</button>' : ''}<button data-st="stats">📊 Stats</button><button data-st="media">🎬 Clips &amp; shots</button><button data-st="controls">Controls</button><button data-st="manage">Manage</button></div>
     <div class="subpane" id="subpane"></div>`;
   if (g.mine && !g.image) { const h = v.querySelector('.game-hero'); h.style.background = 'linear-gradient(135deg,#2a3a55,#141b26)'; if (g.icon) h.insertAdjacentHTML('afterbegin', `<img src="${esc(g.icon)}" alt="" style="width:64px;height:64px;image-rendering:auto;margin-bottom:8px">`); }
   else bgImg(v.querySelector('.game-hero'), g.image);
   const acts = v.querySelector('.acts'); acts.innerHTML = actionButtons(g); wireActions(acts, g);
-  if ((subtab === 'quests' && !me) || (subtab === 'mods' && !g.mods) || (subtab === 'ach' && !g.achievements) || (subtab === 'board' && !g.boards)) subtab = 'news';
+  if ((subtab === 'quests' && !me) || (subtab === 'mods' && !g.mods) || (subtab === 'board' && !g.boards)) subtab = 'news';
   v.querySelectorAll('[data-st]').forEach(b => { b.classList.toggle('on', b.dataset.st === subtab); b.onclick = () => { subtab = b.dataset.st; renderGame(); }; });
   const pane = $('subpane');
   if (subtab === 'news') pane.innerHTML = `<p>${esc(g.description)}</p>${(g.news || []).map(n => `<div class="news-item"><small>${esc(n.date)}</small>${esc(n.text)}</div>`).join('')}`;
@@ -358,7 +364,7 @@ function renderGame() {
   }
   if (subtab === 'ach') {
     const have = (me && me.ach && me.ach[g.id]) || [];
-    pane.innerHTML = `${me ? '' : '<p class="muted">Sign in on the FRIENDS tab to earn achievements.</p>'}<div class="badges">${g.achievements.map(a => `<div class="badge-card ${have.includes(a.id) ? '' : 'off'}"><div class="b">${a.icon}</div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div>`).join('')}</div><p class="muted">Achievements are checked when you close the game.</p>`;
+    pane.innerHTML = `${me ? '' : '<p class="muted">Sign in on the FRIENDS tab to earn achievements.</p>'}${g.achievements ? `<h5 style="margin:0 0 8px">${esc(g.name)} achievements</h5>` : ''}<div class="badges">${(g.achievements || []).map(a => `<div class="badge-card ${have.includes(a.id) ? '' : 'off'}"><div class="b">${a.icon}</div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div>`).join('')}</div>${g.achievements ? '<div style="height:16px"></div>' : ''}${gachHtml(g)}<p class="muted">Achievements are checked when you close the game. They work for every game, also Steam ones and games you added, and raise your level.</p>`;
   }
   if (subtab === 'board') {
     pane.innerHTML = '<p class="muted">Loading…</p>';
@@ -373,7 +379,7 @@ function renderGame() {
   if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>F12</kbd><span>Screenshot (share it in Community)</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
   if (subtab === 'manage') {
     pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="verify">Verify files</button><button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}${g.url ? '<button class="btn dark" data-act="browser">Open in your browser</button>' : ''}</div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
-    wireActions(pane, g);
+    wireActions(pane, g); if (g.external && api.saveFolder) { const fb = document.createElement('div'); pane.append(fb); renderFolder(g, fb); }
     if (g.mine && api.editGame) {
       const box = document.createElement('div'); box.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px';
       box.innerHTML = `<button class="btn dark" id="my-rename">✏ Rename</button><button class="btn dark" id="my-pic">🖼 Change picture…</button>${g.steam ? '' : '<button class="btn dark" data-act="pickexe">Change game file…</button>'}<button class="btn dark" data-act="forgetexe">Remove from library</button>`;
@@ -389,7 +395,7 @@ function renderMe() {
   $('me-name').textContent = me ? me.name : 'Sign in';
   $('me-avatar').innerHTML = me && avatars[me.name.toLowerCase()] ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(me.name)}&v=${avatars[me.name.toLowerCase()]}" alt="">` : esc(me ? me.name[0].toUpperCase() : '?');
   checkGifts();
-  $('nav-ana').hidden = !(me && me.admin);
+  $('nav-ana').hidden = !(me && me.admin); if (api.funKey && renderMe.fun !== !!(me && me.admin)) { renderMe.fun = !!(me && me.admin); api.funKey(renderMe.fun); }
   $('me-pts').hidden = !me; if (me) { $('me-pts').textContent = `🪙 ${(me.pts || 0).toLocaleString()}`; $('me-pts').onclick = () => tab('rewards'); }
   const n = me ? me.incoming.length + unreadTotal() : 0; $('req-badge').hidden = !n; $('req-badge').textContent = n;
 }
@@ -489,7 +495,7 @@ function friendStarted(name, gameId, room) {
   }
   const off = document.createElement('button'); off.className = 'btn dark small'; off.textContent = '🔕'; off.title = 'Stop telling me when friends start playing'; off.onclick = () => { $('toast').hidden = true; try { localStorage.setItem('db10-fnotify', '0'); } catch { /* fine */ } toast('OK, no more "started playing" pop-ups. Turn them back on in FRIENDS.'); };
   wrap.append(off);
-  toast(`🎮 ${name} started playing ${gname}`, wrap, 15000);
+  toast(`🎮 ${name} started playing ${gname}`, wrap, 15000); ovNote(`🎮 ${name} started playing ${gname}`);
   if (document.hidden && 'Notification' in window && !playing) { try { new Notification(`${name} started playing ${gname}`, { body: 'Open DB10 to watch or join them.', silent: true }); } catch { /* not allowed */ } }
 }
 function subscribePresence() {
@@ -615,11 +621,14 @@ function renderProfile() {
   const v = $('profile-view'), fav = catalog.games.filter(g => entry(g.id).playSeconds).sort((a, b) => entry(b.id).playSeconds - entry(a.id).playSeconds)[0];
   const got = BADGES.filter(b => b[4](lib));
   const eq = (me && me.equip) || {}, tname = eq.title && shopItems ? (shopItems.find(i => i.id === eq.title) || {}).name : '';
-  v.innerHTML = `<div class="panel"><div class="prof-head ${eq.banner || ''}">${me ? AV(me.name, '', 'width:72px;height:72px;font-size:34px') : '<span class="avatar" style="width:72px;height:72px;font-size:34px">?</span>'}<div><h3 style="margin:0;font-size:24px">${me ? NM(me.name) : 'Player'}${tname ? ` <span class="ptitle">${esc(tname)}</span>` : ''}${me && me.admin ? ' <span class="tag">Admin</span>' : ''}</h3><div class="muted">${me ? `${me.friends.length} friends${me.bio ? ' · ' + esc(me.bio) : ''}` : 'Sign in on the FRIENDS tab to get a DB10 account.'}</div></div></div>
+  v.innerHTML = `<div class="panel"><div class="prof-head ${eq.banner || ''}">${me ? AV(me.name, '', 'width:72px;height:72px;font-size:34px') : '<span class="avatar" style="width:72px;height:72px;font-size:34px">?</span>'}<div><h3 style="margin:0;font-size:24px">${me ? NM(me.name) : 'Player'}${tname ? ` <span class="ptitle">${esc(tname)}</span>` : ''}${me && me.admin ? ' <span class="tag">Admin</span>' : ''}</h3><div class="muted">${me ? `${me.friends.length} friends${me.bio ? ' · ' + esc(me.bio) : ''}` : 'Sign in on the FRIENDS tab to get a DB10 account.'}</div></div></div>${me && me.lvl ? xpBar() : ''}
     <div class="stats"><div class="stat">Total play time<b>${hours(total(lib))}</b></div><div class="stat">Games played<b>${played(lib)} of ${shop().filter(g => !g.comingSoon).length}</b></div><div class="stat">Favourite game<b>${fav ? esc(fav.name) : '—'}</b></div><div class="stat">Badges<b>${got.length} of ${BADGES.length}</b></div></div></div>
     ${me ? `<div class="panel"><h3>Customize your profile <span class="muted" style="font-size:14px">· 🪙 ${(me.pts || 0).toLocaleString()} points</span></h3><div id="custom-view"><p class="muted">Loading…</p></div></div>` : ''}
+    ${me && me.show ? `<div class="panel"><h3>Show off</h3><div class="set-row"><b>Status</b><input id="sh-st" maxlength="60" value="${esc(me.show.status)}" placeholder="What are you up to?"></div><div class="set-row"><b>Favourite games</b>${[0, 1, 2].map(i => `<select class="sh-g"><option value="">None</option>${catalog.games.filter(g => entry(g.id).playSeconds || (me.show.games[i] || {}).id === gid(g)).map(g => `<option value="${gid(g)}" ${(me.show.games[i] || {}).id === gid(g) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`).join('')}</div><div class="set-row"><b>Profile colour</b><input type="color" id="sh-c" value="${me.show.accent || '#7c5cff'}"><label><input type="checkbox" id="sh-con" ${me.show.accent ? 'checked' : ''}> Glow around my profile</label><span class="spacer"></span><button class="btn install small" id="sh-go">Save</button></div></div>` : ''}
     <div class="panel"><h3>Badges</h3><div class="badges">${BADGES.map(b => `<div class="badge-card ${got.includes(b) ? '' : 'off'}"><div class="b">${b[1]}</div><b>${b[2]}</b><small>${b[3]}</small></div>`).join('')}</div></div>
     <div class="panel"><h3>Appearance</h3><div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-chip ${theme() === k ? 'on' : ''}" data-theme="${k}" style="--c1:rgb(${t[1]});--c2:rgb(${t[2]})"><i></i>${t[0]}</button>`).join('')}</div>
+      <div class="set-row"><b>My own colours</b>${[0, 1, 2].map(i => `<input type="color" class="cust-c" value="${custom()[i]}" title="${['Main colour', 'Second colour', 'Background'][i]}">`).join('')}</div>
+      <div class="set-row"><b>Wallpaper</b><label class="btn dark small">Pick a picture…<input type="file" accept="image/png,image/jpeg,image/webp" hidden id="wall-in"></label>${wall() ? '<button class="btn dark small" id="wall-rm">Remove</button>' : ''}</div>
       <p class="muted">Big-screen mode is made for TVs and controllers: arrows or the D-pad to move, Enter or A to play, Esc or B to leave.</p><button class="btn install small" id="go-big">📺 Big-screen mode</button></div>
     ${me ? `<div class="panel"><h3>Account settings</h3>
       <div class="set-row"><b>Profile picture</b><div>${AV(me.name, '', 'width:48px;height:48px;font-size:22px')}</div><label class="btn dark small">Change…<input type="file" accept="image/png,image/jpeg,image/webp" hidden id="set-av"></label>${me.avatar ? '<button class="btn dark small" id="set-av-rm">Remove</button>' : ''}</div>
@@ -631,6 +640,10 @@ function renderProfile() {
   checkNewBadges(got);
   v.querySelectorAll('.theme-chip').forEach(b => { b.onclick = () => { try { localStorage.setItem('db10-theme', b.dataset.theme); } catch { /* fine */ } applyTheme(); renderProfile(); }; });
   $('go-big').onclick = openBig;
+  v.querySelectorAll('.cust-c').forEach(i => { i.onchange = () => { try { localStorage.setItem('db10-custom', JSON.stringify([...v.querySelectorAll('.cust-c')].map(x => x.value))); localStorage.setItem('db10-theme', 'custom'); } catch { /* fine */ } applyTheme(); renderProfile(); }; });
+  $('wall-in').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = async () => { try { localStorage.setItem('db10-wall', (await shrink(rd.result, 1920)).image); applyTheme(); renderProfile(); } catch { toast("That picture couldn't be used."); } }; rd.readAsDataURL(f); };
+  if ($('wall-rm')) $('wall-rm').onclick = () => { localStorage.removeItem('db10-wall'); applyTheme(); renderProfile(); };
+  if ($('sh-go')) $('sh-go').onclick = async () => { const ids = [...new Set([...v.querySelectorAll('.sh-g')].map(x => x.value).filter(Boolean))], r = await api.account('show', { status: $('sh-st').value, accent: $('sh-con').checked ? $('sh-c').value : '', games: ids.map(id => ({ id, name: (catalog.games.find(g => gid(g) === id) || {}).name || '' })) }); if (r.error) return toast(r.error); me = r.me; renderProfile(); toast('Profile saved'); };
   if (!me) return;
   loadShop().then(() => { const c = $('custom-view'); if (!c) return; const mine = shopItems.filter(i => (me.inv || []).includes(i.id)); c.innerHTML = (mine.length ? itemCards(mine) : '<p class="muted">You have nothing to wear yet.</p>') + '<p class="muted">Earn points with daily quests and spend them in the <a href="#" id="go-rew" style="color:var(--blue)">points shop</a> on frames, banners, name colours and titles.</p>'; wireItems(c, renderProfile); $('go-rew').onclick = e => { e.preventDefault(); tab('rewards'); }; if (eq.title && !tname) renderProfile(); });
   const err = t => { $('set-err').textContent = t || ''; };
@@ -758,9 +771,16 @@ function uploadBuild(g) {
   inp.click();
 }
 
-const THEMES = { midnight: ['Midnight', '59,130,246', '139,92,246', '#0e1522', '#141d2c'], classic: ['Classic', '26,159,255', '102,192,244', '#1b2838', '#16202d'], sunset: ['Sunset', '249,115,22', '236,72,153', '#1a1018', '#24161f'], forest: ['Forest', '34,197,94', '20,184,166', '#0c1612', '#12201a'], candy: ['Candy', '236,72,153', '168,85,247', '#170f1f', '#21142c'], mono: ['Mono', '148,163,184', '226,232,240', '#0f1012', '#17181b'] };
-const theme = () => { try { const t = localStorage.getItem('db10-theme'); return THEMES[t] ? t : 'midnight'; } catch { return 'midnight'; } };
-function applyTheme() { const t = THEMES[theme()], r = document.documentElement.style; r.setProperty('--a1', t[1]); r.setProperty('--a2', t[2]); r.setProperty('--bg', t[3]); r.setProperty('--card', t[4]); r.setProperty('--blue2', `rgb(${t[1]})`); r.setProperty('--violet', `rgb(${t[2]})`); }
+const THEMES = { midnight: ['Midnight', '59,130,246', '139,92,246', '#0e1522', '#141d2c'], classic: ['Classic', '26,159,255', '102,192,244', '#1b2838', '#16202d'], sunset: ['Sunset', '249,115,22', '236,72,153', '#1a1018', '#24161f'], forest: ['Forest', '34,197,94', '20,184,166', '#0c1612', '#12201a'], candy: ['Candy', '236,72,153', '168,85,247', '#170f1f', '#21142c'], mono: ['Mono', '148,163,184', '226,232,240', '#0f1012', '#17181b'], crimson: ['Crimson', '225,29,72', '251,146,60', '#170b0f', '#221116'], gold: ['Gold', '234,179,8', '217,119,6', '#14110a', '#1f1a0f'], cyber: ['Cyber', '34,211,238', '244,63,218', '#0a0f1c', '#111a2e'], ice: ['Ice', '125,211,252', '165,180,252', '#0c141c', '#132029'] };
+const custom = () => { try { const c = JSON.parse(localStorage.getItem('db10-custom')); if (Array.isArray(c) && c.length === 3 && c.every(x => /^#[0-9a-f]{6}$/i.test(x))) return c; } catch { /* none */ } return ['#7c5cff', '#ff4d8d', '#10131c']; };
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const wall = () => { try { return localStorage.getItem('db10-wall') || ''; } catch { return ''; } };
+const theme = () => { try { const t = localStorage.getItem('db10-theme'); return THEMES[t] || t === 'custom' ? t : 'midnight'; } catch { return 'midnight'; } };
+function applyTheme() {
+  let t = THEMES[theme()]; const r = document.documentElement.style, w = wall();
+  if (!t) { const [a, b, c] = custom(), d = rgb(c), k = Math.min(1, 60 / Math.max(1, ...d)), bg = d.map(x => Math.round(x * k)); t = ['', rgb(a).join(), rgb(b).join(), `rgb(${bg})`, `rgb(${bg.map(x => Math.min(255, x + 12))})`]; } // backgrounds stay dark so text is readable
+  document.body.style.background = w ? `linear-gradient(rgba(8,10,16,.72),rgba(8,10,16,.82)), url("${w}") center/cover fixed` : '';
+  r.setProperty('--a1', t[1]); r.setProperty('--a2', t[2]); r.setProperty('--bg', t[3]); r.setProperty('--card', t[4]); r.setProperty('--blue2', `rgb(${t[1]})`); r.setProperty('--violet', `rgb(${t[2]})`); }
 
 /* ----- chat with friends: messages are kept on the DB10 server; a Nostr ping tells the friend's launcher to fetch ----- */
 let chatWith = null, chatTimer = 0;
@@ -793,7 +813,7 @@ function chatPing(from) {
   if (chatWith && chatWith.toLowerCase() === f.toLowerCase() && !$('chat').hidden) { loadChat(); return; }
   me.unread = me.unread || {}; me.unread[f] = (me.unread[f] || 0) + 1; renderMe(); if (document.querySelector('#friends.on')) renderFriends();
   const b = document.createElement('button'); b.className = 'btn install small'; b.textContent = 'Open'; b.onclick = () => { $('toast').hidden = true; openChat(f); };
-  toast(`💬 New message from ${f}`, b, 8000);
+  toast(`💬 New message from ${f}`, b, 8000); ovNote(`💬 New message from ${f} · ${ovKey()} to answer`);
 }
 
 /* ----- big-screen mode (TV + controller) ----- */
@@ -915,12 +935,12 @@ async function loadFeed() {
   const r = await api.apiGet(q);
   if (!r || r.error) { f.innerHTML = `<p class="muted">${esc((r && r.error) || 'The community is unavailable right now.')}</p>`; return; }
   if (!r.posts.length) { f.innerHTML = `<div class="empty"><div class="big">📸</div><b>Nothing here yet</b><p class="muted">Be the first: press F12 in a game, then Share.</p></div>`; return; }
-  f.innerHTML = r.posts.map(p => `<article class="post" data-id="${p.id}">${p.img ? `<img class="pic" loading="lazy" src="${API_IMG(p.id)}" ${p.w ? `style="aspect-ratio:${p.w}/${p.h}"` : ''} alt="">` : ''}
+  f.innerHTML = r.posts.map(p => `<article class="post" data-id="${p.id}">${p.clip ? `<button class="clip-play" data-clip="${esc(p.clip)}" style="background-image:url('${API_IMG(p.clip)}')"><span>▶</span></button>` : p.img ? `<img class="pic" loading="lazy" src="${API_IMG(p.id)}" ${p.w ? `style="aspect-ratio:${p.w}/${p.h}"` : ''} alt="">` : ''}
     <div class="pbody">${p.text ? `<p>${esc(p.text)}</p>` : ''}<div class="pmeta">${AV(p.name, 'sm')}<b data-profile="${esc(p.name)}">${esc(p.name)}</b>${p.hidden ? '<span class="soon">hidden</span>' : ''}${p.reports ? `<span class="soon">⚑ ${p.reports}</span>` : ''}${p.game && gameName(p.game) ? `<span class="tag" data-g="${p.game}">${esc(gameName(p.game))}</span>` : ''}<small>${timeAgo(p.at)}</small><span class="spacer"></span>
     ${me && !me.admin && p.name.toLowerCase() !== me.name.toLowerCase() ? '<button class="ico rep" title="Report">⚑</button>' : ''}${me && me.admin ? `<button class="ico hide" title="${p.hidden ? 'Show again' : 'Hide'}">${p.hidden || p.reports ? '👁' : '🙈'}</button>` : ''}${me && (me.admin || p.name.toLowerCase() === me.name.toLowerCase()) ? '<button class="ico del" title="Delete">🗑</button>' : ''}<button class="ico like ${p.liked ? 'on' : ''}">♥ <span>${p.likes}</span></button></div></div></article>`).join('');
   f.querySelectorAll('.post').forEach(el => {
     const id = el.dataset.id, pic = el.querySelector('.pic');
-    if (pic) pic.onclick = () => lightbox(pic.src);
+    if (pic) pic.onclick = () => lightbox(pic.src); const cp = el.querySelector('.clip-play'); if (cp) cp.onclick = () => playClip(cp);
     const t = el.querySelector('.tag'); if (t) t.onclick = () => { feedGame = t.dataset.g; $('feed-game').value = feedGame; loadFeed(); };
     el.querySelector('.like').onclick = async () => { if (!me) { toast('Sign in on the FRIENDS tab to like posts'); return; } try { const r2 = await api.account('like', { id }); el.querySelector('.like').classList.toggle('on', r2.post.liked); el.querySelector('.like span').textContent = r2.post.likes; } catch (e) { toast(e.message); } };
     const rp = el.querySelector('.rep'); if (rp) rp.onclick = async () => { if (!confirm('Report this post to the DB10 admins?')) return; const x = await api.account('report', { id }); toast(x.error || 'Thanks. The admins will take a look.'); rp.disabled = true; };
@@ -948,12 +968,12 @@ api.on('progress', async p => {
   dlCtl(); refresh();
 });
 api.on('queue', q => { queued = q; dlCtl(); refresh(); });
-api.on('cloud', c => { const g = catalog.games.find(x => x.id === c.id); if (g) toast(c.restored ? `☁️ Loaded your cloud save for ${g.name}` : `☁️ ${g.name} progress saved to the cloud`); });
+api.on('cloud', c => { const g = catalog.games.find(x => x.id === c.id); if (g) toast(c.conflict ? `☁️ ${g.name}: your other PC has newer progress. You'll be asked which one to use next time you press Play.` : c.restored ? `☁️ Loaded your cloud save for ${g.name}` : `☁️ ${g.name} progress saved to the cloud`); });
 api.on('shot', s => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Share'; b.onclick = async () => { $('toast').hidden = true; composing = { game: s.id }; Object.assign(composing, await shrink(await api.shotData(s.file))); tab('community'); }; toast(`📸 Screenshot saved (${gameName(s.id)})`, b, 6000); });
-api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); } refresh(); });
+api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) { toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); ovNote(`🏆 ${x.icon} ${x.name}`, 6000); } } refresh(); });
 api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
 api.on('external-missing', x => { const g = catalog.games.find(y => y.id === x.id); toast(`Couldn't find ${g ? g.name : 'the game'} where you pointed DB10. Press "Change game file…" on its page.`, null, 7000); });
-api.on('playing', p => { const was = playing; playing = p; if (!p && spHosts.length) stopAllHosts(true); playLog(was, p); if (p && !was) setTimeout(() => { if (playing) startHostClips(); }, 4000); if (!p && !spHosts.length) stopHostClips(); beat(); if (document.querySelector('#library.on')) renderLibrary(); });
+api.on('playing', p => { const was = playing; playing = p; if (!p && spHosts.length) stopAllHosts(true); playLog(was, p); if (p && !was) setTimeout(() => { if (playing) startHostClips(); }, 4000); if (!p && !spHosts.length) stopHostClips(); beat(); if (!p) { ovUp = false; setTimeout(syncXp, 2500); } else if (!was) setTimeout(() => ovNote(`${ovKey()} opens DB10 over the game · F8 saves a clip`, 6000), 6000); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = u.live ? '✨ New update ready: click to refresh' : `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 
 
@@ -964,18 +984,23 @@ const SP_ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.co
 let spView = null; const spKeys = new Map();
 // up to two people can be connected at once (you + a friend, or two friends): they share one screen capture,
 // each gets a player number, and controllers on player 2 press the other side of the keyboard
-const spHosts = [], MAX_VIEWERS = 2; let spCap = null;
+const spHosts = [], MAX_VIEWERS = 6; // two can play, the rest watch
+let spTv = false; let spCap = null;
 const hostBySid = sid => spHosts.find(h => h.sid === sid) || null;
 function spSend(to, obj) { if (!pool || !me) return; const ev = nostr.finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', 'db10s-' + to.toLowerCase()]], content: JSON.stringify({ sp: 1, from: me.name, ...obj }) }, sk); Promise.any(pool.publish(RELAYS, ev)).catch(() => {}); }
 async function spKey(name) { const k = name.toLowerCase(), c = spKeys.get(k); if (c && Date.now() - c.at < 20000) return c.pk; const r = await api.apiGet({ op: 'key', name }).catch(() => null); spKeys.set(k, { pk: r && r.pk, at: Date.now() }); return r && r.pk; }
 const spIce = async (pc, q, c) => { try { if (pc.remoteDescription) await pc.addIceCandidate(c); else q.push(c); } catch { /* stale */ } };
 const spFlush = async (pc, q) => { for (const c of q.splice(0)) { try { await pc.addIceCandidate(c); } catch { /* stale */ } } };
-function askToast(msg, yes, no, ms = 25000) {
+const asks = new Map(); let askN = 0; // questions waiting for an answer: also answerable from the in-game overlay
+function ovNote(text, ms) { if (api.ovSend && playing) api.ovSend({ t: 'note', text, ms }); }
+function addAsk(msg, yes, no, ms) { const id = 'a' + ++askN; asks.set(id, { id, msg, yes, no }); setTimeout(() => { asks.delete(id); ovState(); }, ms); ovNote(`${msg}  ⟶ ${ovKey()} to answer`, 9000); ovState(); return () => { asks.delete(id); ovState(); }; }
+function askToast(msg, yes0, no0, ms = 25000) {
   const wrap = document.createElement('div'); wrap.className = 'invite-toast'; let done = false;
+  const end = f => () => { if (done) return; done = true; drop(); $('toast').hidden = true; f(); }, yes = end(yes0), no = end(no0), drop = addAsk(msg, yes, no, ms);
   const b1 = document.createElement('button'); b1.className = 'btn play small'; b1.textContent = 'Allow';
   const b2 = document.createElement('button'); b2.className = 'btn dark small'; b2.textContent = 'Deny';
-  b1.onclick = () => { done = true; $('toast').hidden = true; yes(); }; b2.onclick = () => { done = true; $('toast').hidden = true; no(); };
-  wrap.append(b1, b2); toast(msg, wrap, ms); setTimeout(() => { if (!done) no(); }, ms);
+  b1.onclick = yes; b2.onclick = no;
+  wrap.append(b1, b2); toast(msg, wrap, ms); setTimeout(() => { if (!done) { done = true; no0(); } }, ms);
 }
 async function spSignal(d, pubkey) {
   const from = String(d.from || '');
@@ -987,7 +1012,7 @@ async function spSignal(d, pubkey) {
   if (d.ty === 'watch') {
     if (spHosts.length >= MAX_VIEWERS) return spSend(from, { ty: 'no', sid: d.sid, why: 'busy' });
     if (!playing) return spSend(from, { ty: 'no', sid: d.sid, why: 'idle' });
-    const g = catalog.games.find(x => x.id === playing.id), p2 = spHosts.length ? ` as player 2 (${spHosts[0].label} is already on)` : '';
+    const g = catalog.games.find(x => x.id === playing.id), p2 = spHosts.length ? ` too (with ${spHosts.map(h => h.label).join(', ')})` : '';
     askToast(`👁 ${from} wants to watch you play ${playing.name}${p2}.${g && g.external ? ' They will see your whole main screen.' : ''}`, () => startHost(from, d.sid), () => spSend(from, { ty: 'no', sid: d.sid, why: 'denied' }));
   } else if (hostBySid(d.sid) && hostBySid(d.sid).viewer.toLowerCase() === from.toLowerCase()) {
     await hostSignal(hostBySid(d.sid), d);
@@ -1020,22 +1045,23 @@ async function guestSignal(d, pubkey) {
   if (spHosts.length >= MAX_VIEWERS) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'busy' });
   if (guestSignal.asking) return; guestSignal.asking = true;
   const wrap = document.createElement('div'); wrap.className = 'invite-toast'; let done = false;
-  const go = ctl => { done = true; guestSignal.asking = false; $('toast').hidden = true; if (ctl === null) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'no' }); startHost(me.name, d.sid, true, { name, pk: pubkey, control: ctl }); };
+  const drop = addAsk(`🔗 ${name} opened your invite link and wants to play.`, () => go(true), () => go(null), 40000);
+  const go = ctl => { if (done) return; done = true; drop(); guestSignal.asking = false; $('toast').hidden = true; if (ctl === null) return spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'no' }); startHost(me.name, d.sid, true, { name, pk: pubkey, control: ctl }); };
   for (const [t, ctl, cls] of [['🎮 Let them play', true, 'btn play small'], ['👁 Just watch', false, 'btn dark small'], ['No', null, 'btn dark small']]) { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = () => go(ctl); wrap.append(b); }
   toast(`🔗 ${name} opened your invite link and wants to join.`, wrap, 40000); setTimeout(() => { if (!done) { guestSignal.asking = false; spSend(me.name, { ty: 'no', sid: d.sid, guest: 1, why: 'no' }); } }, 40000);
 }
 // what friends and guests may do while playing your PC: opened only by Ctrl+Alt+Shift+P on this PC's own keyboard
-const PERM_TXT = { keyboard: '⌨ Use the keyboard', mouse: '🖱 Use the mouse', stayInGame: '🎯 Keep them in the game (they can\'t switch to other windows, and the mouse stays inside the game)', closeGame: '❌ Close the game (Alt+F4, Ctrl+W, Ctrl+Q)', switchApps: '🔀 Switch apps (Alt+Tab, Start menu)', escape: '⎋ Press Esc' };
+const PERM_TXT = { keyboard: '⌨ Use the keyboard', mouse: '🖱 Use the mouse', closeGame: '❌ Close the game (Alt+F4, Ctrl+W, Ctrl+Q)', switchApps: '🔀 Switch apps (Alt+Tab, Start menu)', stayInGame: '🪟 Use other windows and the desktop (off: they stay inside the game)', escape: '⎋ Press Esc', guestsFree: '🔗 The same for people from invite links (off: they always stay inside the game)' };
 async function permPanel() {
   if (!api.getPerm || document.querySelector('.perm-modal')) return;
   let p = await api.getPerm();
-  const m = modal(`<h3 style="margin:0">🔒 What guests can do on this PC</h3><div class="muted" style="font-size:13px">Only someone at this keyboard can open this (Ctrl+Alt+Shift+P). People playing from afar can never type that shortcut.</div><div id="perm-list" style="display:flex;flex-direction:column;gap:8px"></div>
+  const m = modal(`<h3 style="margin:0">🔒 What guests can do on this PC</h3><div class="muted" style="font-size:13px">Only someone at this keyboard can open this (Ctrl+Alt+Shift+P). People playing from afar can never type that shortcut. Everything starts switched on.</div><div id="perm-list" style="display:flex;flex-direction:column;gap:8px"></div>
     <div><b>Extra keys they can't press</b> <span class="muted" style="font-size:12px">(click Add, then press the key)</span><div id="perm-keys" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn dark small" id="perm-add">＋ Add key</button><button class="btn play small" id="perm-ok">Done</button></div>`);
   m.classList.add('perm-modal');
   const draw = () => {
     m.querySelector('#perm-list').innerHTML = ''; m.querySelector('#perm-keys').innerHTML = '';
-    for (const k of Object.keys(PERM_TXT)) { const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:10px;align-items:center;cursor:pointer'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!p[k]; c.onchange = async () => { p = await api.setPerm({ [k]: c.checked }); }; l.append(c, document.createTextNode(PERM_TXT[k])); m.querySelector('#perm-list').append(l); }
+    for (const k of Object.keys(PERM_TXT)) { const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:10px;align-items:center;cursor:pointer'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = k === 'stayInGame' ? !p[k] : !!p[k]; c.onchange = async () => { p = await api.setPerm({ [k]: k === 'stayInGame' ? !c.checked : c.checked }); }; l.append(c, document.createTextNode(PERM_TXT[k])); m.querySelector('#perm-list').append(l); }
     for (const k of p.blocked) { const b = document.createElement('button'); b.className = 'btn dark small'; b.textContent = k.replace(/^Key|^Digit/, '') + ' ✕'; b.onclick = async () => { p = await api.setPerm({ blocked: p.blocked.filter(x => x !== k) }); draw(); }; m.querySelector('#perm-keys').append(b); }
   };
   draw();
@@ -1110,9 +1136,9 @@ async function startHost(viewer, sid, remote = false, guest = null) {
   const rank = await hwRank(); // formats this PC's graphics card can encode go first, so the game keeps the processor
   for (const t of pc.getTransceivers()) { if (t.sender.track && t.sender.track.kind === 'video' && t.setCodecPreferences) { try { const c = RTCRtpSender.getCapabilities('video').codecs; t.setCodecPreferences([...c].sort((a, b) => rank(a) - rank(b))); } catch { /* keep defaults */ } } } // H.264 first: the graphics card encodes it, leaving the processor to the game (VP8 is the fallback)
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
-  const slots = spHosts.map(x => x.slot), slot = slots.includes(1) ? 2 : 1;
+  const slots = spHosts.map(x => x.slot), slot = [1, 2].find(n => !slots.includes(n)) || 3; // 3: watches
   const h = { viewer, label, remote, sid, pc, dc, mv, stream, q: [], guest, slot }; spHosts.push(h);
-  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper) })); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label })); } catch { /* closed */ } } });
+  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper), fx: 1 })); if (spTv) dc.send(JSON.stringify({ t: 'fx', m: { k: 'tv', on: true, by: me.name } })); peopleChanged(); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label, on: slot })); } catch { /* closed */ } } });
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
   h.stats = setInterval(async () => {
     if (!dc || dc.readyState !== 'open') return;
@@ -1122,13 +1148,14 @@ async function startHost(viewer, sid, remote = false, guest = null) {
       if (o) dc.send(JSON.stringify({ t: 'st', codec: codec.replace('video/', ''), hw: o.powerEfficientEncoder, enc: o.encoderImplementation || '', lim: o.qualityLimitationReason || 'none', fps: Math.round(o.framesPerSecond || 0) }));
     } catch { /* closed */ }
   }, 2000);
-  await setQuality(h, remote ? 'balanced' : 'watch');
+  await setQuality(h, slot > 2 ? 'party' : remote ? 'balanced' : 'watch');
   pc.onicecandidate = e => { if (e.candidate) spSend(viewer, { ty: 'ice', sid, c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) stopHost(true, h); };
   dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hostMsg(m, h); };
   await pc.setLocalDescription(await pc.createOffer());
   spSend(viewer, { ty: 'offer', sid, sdp: pc.localDescription, win: info.win, game: playing ? playing.name : 'your desktop', ...(guest ? { guest: 1 } : {}) });
-  if (spHosts.length > 1) toast(`🎮 ${label} joined as player 2. Their controller uses the arrow keys + Enter side of the keyboard.`, null, 7000);
+  if (slot > 2) toast(`👁 ${label} joined to watch.`);
+  else if (spHosts.length > 1) toast(`🎮 ${label} joined as player 2. Their controller uses the arrow keys + Enter side of the keyboard.`, null, 7000);
   else if (guest) toast(guest.control ? `🔗 ${guest.name} is joining and can play. Ctrl+Shift+X takes control back, Ctrl+Alt+Shift+P sets what they can do.` : `🔗 ${guest.name} is joining to watch.`, null, 7000);
   else if (remote) { await hostCtl(h, true); toast('📱 Your phone is playing on this PC. Ctrl+Shift+X stops it.', null, 6000); }
   else toast(`🔴 ${viewer} is watching. Ctrl+Shift+X or the bar at the top stops it.`, null, 6000);
@@ -1157,15 +1184,16 @@ function fastStart(desc) {
   return { type: desc.type, sdp };
 }
 // stream quality, picked on the phone: smaller pictures and fewer bits mean less lag on slow connections
-const QUAL = { smooth: { w: 854, h: 480, br: 2_000_000, fps: 60 }, balanced: { w: 1280, h: 720, br: 4_500_000, fps: 60 }, sharp: { w: 1920, h: 1080, br: 9_000_000, fps: 60 }, watch: { w: 1280, h: 720, br: 3_500_000, fps: 30 } };
-async function setQuality(h, name) {
-  const q = QUAL[name] || QUAL.balanced, vt = h.stream.getVideoTracks()[0]; if (!vt) return; h.qual = name;
-  try { await vt.applyConstraints({ width: { max: q.w }, height: { max: q.h }, frameRate: { max: q.fps } }); } catch { /* keep what we have */ }
-  const s = vt.getSettings(), down = s.width && s.width > q.w ? s.width / q.w : 1; // if the capture didn't shrink, the encoder does
-  for (const sn of h.pc.getSenders()) {
-    if (!sn.track || sn.track.kind !== 'video') continue;
+const QUAL = { smooth: { w: 854, h: 480, br: 2_000_000, fps: 60 }, balanced: { w: 1280, h: 720, br: 4_500_000, fps: 60 }, sharp: { w: 1920, h: 1080, br: 9_000_000, fps: 60 }, watch: { w: 1280, h: 720, br: 3_500_000, fps: 30 }, party: { w: 854, h: 480, br: 1_200_000, fps: 30 } };
+async function setQuality(h, name) { // everyone shares one capture: it's as good as the best anyone picked, and each stream is shrunk to its own size
+  const vt = h.stream.getVideoTracks()[0]; if (!vt) return; h.qual = name;
+  const all = (spHosts.includes(h) ? spHosts : [...spHosts, h]).map(x => QUAL[x.qual] || QUAL.balanced), top = { w: Math.max(...all.map(q => q.w)), h: Math.max(...all.map(q => q.h)), fps: Math.max(...all.map(q => q.fps)) };
+  try { await vt.applyConstraints({ width: { max: top.w }, height: { max: top.h }, frameRate: { max: top.fps } }); } catch { /* keep what we have */ }
+  const s = vt.getSettings();
+  for (const x of spHosts.includes(h) ? spHosts : [...spHosts, h]) for (const sn of x.pc.getSenders()) {
+    if (!sn.track || sn.track.kind !== 'video') continue; const q = QUAL[x.qual] || QUAL.balanced;
     const p = sn.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-    Object.assign(p.encodings[0], { maxBitrate: q.br, maxFramerate: q.fps, scaleResolutionDownBy: down });
+    Object.assign(p.encodings[0], { maxBitrate: q.br, maxFramerate: q.fps, scaleResolutionDownBy: s.width && s.width > q.w ? s.width / q.w : 1 });
     p.degradationPreference = 'maintain-framerate'; await sn.setParameters(p).catch(() => {});
   }
 }
@@ -1174,32 +1202,34 @@ async function hostSignal(h, d) {
   else if (d.ty === 'ice') spIce(h.pc, h.q, d.c);
   else if (d.ty === 'stop') stopHost(false, h);
 }
-const hostCtl = async (h, on) => { const ok = await api.shareControl(on || spHosts.some(x => x !== h && x.ctl)); h.ctl = on && ok; return ok; };
+const hostCtl = async (h, on) => { const ok = await api.shareControl(on || spHosts.some(x => x !== h && x.ctl), spHosts.some(x => x.guest && (x === h ? on : x.ctl))); h.ctl = on && ok; peopleChanged(); return ok; };
 function hostMsg(m, h) {
   if (!h || !spHosts.includes(h)) return;
   if (m.t === 'in') { if (h.ctl || !spHosts.some(x => x.ctl) || h.remote) api.shareInput(m.l); }
   else if (m.t === 'clip') saveHostClip(h);
-  else if (m.t === 'q' && QUAL[m.v] && m.v !== 'watch') setQuality(h, m.v);
+  else if (m.t === 'q' && QUAL[m.v] && !['watch', 'party'].includes(m.v) && h.slot < 3) setQuality(h, m.v);
+  else if (m.t === 'fx') hostFx(m.m, h);
   else if (m.t === 'ctlreq') {
+    if (h.slot > 2) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'full' }));
     if (h.guest) { if (!h.guest.control) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'watch' })); hostCtl(h, true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.remote) { hostCtl(h, true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
     if (h.asking) return;
     if (!h.dcWin && navigator.platform.indexOf('Win') !== 0) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'os' }));
     h.asking = true;
-    askToast(`🎮 ${h.viewer} wants to play your game with their keyboard and mouse. Ctrl+Shift+X takes control back any time.`, async () => { h.asking = false; if (!spHosts.includes(h)) return; const ok = await hostCtl(h, true); h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' })); }, () => { h.asking = false; if (spHosts.includes(h)) h.dc.send(JSON.stringify({ t: 'ctlno', why: 'denied' })); });
+    askToast(`🎮 ${h.viewer} wants to play your game with their keyboard and mouse. They can also close it and use your other windows, like sitting at your PC. Ctrl+Shift+X takes control back any time.`, async () => { h.asking = false; if (!spHosts.includes(h)) return; const ok = await hostCtl(h, true); h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' })); }, () => { h.asking = false; if (spHosts.includes(h)) h.dc.send(JSON.stringify({ t: 'ctlno', why: 'denied' })); });
   } else if (m.t === 'ctlstop') { hostCtl(h, false); }
   else if (m.t === 'bye') stopHost(false, h);
 }
 function stopHost(tell, h = spHosts[0]) {
-  if (!h || !spHosts.includes(h)) return; spHosts.splice(spHosts.indexOf(h), 1); clearInterval(h.stats);
+  if (!h || !spHosts.includes(h)) return; spHosts.splice(spHosts.indexOf(h), 1); clearInterval(h.stats); setTimeout(peopleChanged, 0);
   if (tell) { try { h.dc.send(JSON.stringify({ t: 'bye' })); } catch { /* closed */ } spSend(h.viewer, { ty: 'stop', sid: h.sid }); }
   setTimeout(() => { try { h.pc.close(); } catch { /* gone */ } }, 300);
-  if (!spHosts.length) { if (!playing) stopHostClips(); if (spCap) spCap.getTracks().forEach(t => t.stop()); spCap = null; api.shareStop(); }
+  if (!spHosts.length) { spTv = false; if (!playing) stopHostClips(); if (spCap) spCap.getTracks().forEach(t => t.stop()); spCap = null; api.shareStop(); }
   else { if (h.ctl && !spHosts.some(x => x.ctl)) api.shareControl(false); if (api.multiShare) api.shareStart(playing ? playing.id : null, spHosts.map(x => x.label).join(' + ')); for (const o of spHosts) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length })); } catch { /* closed */ } } }
   toast(`Stopped sharing with ${h.label.toLowerCase() === 'your phone' ? 'your phone' : h.label}.`);
 }
 function stopAllHosts(tell) { for (const h of [...spHosts]) stopHost(tell, h); }
-api.on('share-revoked', () => { for (const h of [...spHosts]) { if (h.remote && !h.guest) { stopHost(true, h); continue; } h.ctl = false; try { h.dc.send(JSON.stringify({ t: 'ctloff' })); } catch { /* closed */ } } if (spHosts.length) toast('You took back control.'); });
+api.on('share-revoked', () => { setTimeout(peopleChanged, 50); for (const h of [...spHosts]) { if (h.remote && !h.guest) { stopHost(true, h); continue; } h.ctl = false; try { h.dc.send(JSON.stringify({ t: 'ctloff' })); } catch { /* closed */ } } if (spHosts.length) toast('You took back control.'); });
 api.on('share-end', () => stopAllHosts(true));
 
 // 🎬 clips, like Medal: while you play, the launcher keeps the last 30 seconds of your game, picture AND sound, in memory.
@@ -1226,8 +1256,9 @@ async function saveHostClip(h) {
   const name = clipMod.clipName(playing ? playing.name : 'desktop', hostClip.ext);
   const where = api.saveClip ? await api.saveClip(name, new Uint8Array(await b.arrayBuffer())).catch(() => null) : null;
   if (!where) clipMod.downloadClip(b, name);
+  if (api.markGame && playing) api.markGame(playing.id, 'clip').then(l => { if (l) { lib = l; syncXp(); } }); ovNote('🎬 Clip saved');
   if (h) try { h.dc.send(JSON.stringify({ t: 'clip', ok: true, by: h.label })); } catch { /* closed */ }
-  const open = document.createElement('button'); open.className = 'btn dark small'; open.textContent = '📁 Show'; open.onclick = () => api.showClip && api.showClip(where);
+  const open = document.createElement('span'); open.style.cssText = 'display:inline-flex;gap:6px;margin-left:8px'; const o1 = document.createElement('button'); o1.className = 'btn dark small'; o1.textContent = '📁 Show'; o1.onclick = () => api.showClip && api.showClip(where); const gid0 = playing && playing.id, o2 = document.createElement('button'); o2.className = 'btn play small'; o2.textContent = '✂ Edit & share'; o2.onclick = () => { $('toast').hidden = true; openClip(b, name, gid0); }; open.append(o2, o1);
   toast(`🎬 Saved the last ${hostClip.seconds} seconds${h ? ` (${h.label} pressed clip)` : ''}${where ? ' to Videos › DB10 Clips' : ''}.`, where && api.showClip ? open : null, 7000);
 }
 addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyS' && gameClip) { e.preventDefault(); saveHostClip(null); } });
@@ -1245,12 +1276,13 @@ function openViewer() {
     <button class="btn dark small" id="sp-ctl" hidden>🎮 Ask to play</button><button class="btn dark small" id="sp-lock" hidden>🔒 Lock mouse</button>
     <select id="sp-map" title="What your controller presses" hidden>${Object.entries(PAD_MAPS).filter(([k]) => k !== 'p2').map(([k, m]) => `<option value="${k}">🎮 ${m.name}</option>`).join('')}</select>
     <label class="sp-vol" title="Their game's sound">🔊<input type="range" id="sp-vol" min="0" max="100" value="80"></label><button class="btn dark small" id="sp-clip" title="Save the last 30 seconds as a video">🎬 Clip</button><button class="btn dark small" id="sp-fs">⛶</button><button class="btn small danger-btn" id="sp-x">✕ Stop</button></div>
-    <video id="sp-v" autoplay playsinline></video>`;
+    <div class="sp-box" id="sp-box"><video id="sp-v" autoplay playsinline></video></div>`;
   document.body.append(el);
   $('sp-x').onclick = () => closeViewer(true); $('sp-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(() => {}); };
   $('sp-ctl').onclick = () => { if (v.control) { v.control = false; releaseKeys(); dcSend({ t: 'ctlstop' }); ctlUi(); } else { dcSend({ t: 'ctlreq' }); $('sp-st').textContent = `Asked ${v.name} if you can play…`; } };
   $('sp-lock').onclick = () => $('sp-v').requestPointerLock();
-  const vid = $('sp-v');
+  const vid = $('sp-v'), box = $('sp-box');
+  v.stage = makeStage(box, { rect: () => pictureRect(vid, box), video: async () => vid, vol: () => (vid.muted ? 0 : vid.volume), avatar: avUrl, onPhoto: c => keepPhoto(c) });
   const vol = () => { try { return +(localStorage.getItem('db10-sp-vol') ?? 80); } catch { return 80; } };
   $('sp-vol').value = vol(); vid.volume = vol() / 100;
   $('sp-vol').oninput = e => { vid.volume = e.target.value / 100; vid.muted = false; try { localStorage.setItem('db10-sp-vol', e.target.value); } catch { /* fine */ } };
@@ -1265,7 +1297,7 @@ function openViewer() {
   vid.onmouseup = e => { if (v.control) v.buf.push({ t: 'mu', b: e.button }); };
   vid.oncontextmenu = e => e.preventDefault();
   vid.onwheel = e => { if (v.control) { e.preventDefault(); v.buf.push({ t: 'mw', y: e.deltaY }); } };
-  v.keys = e => { if (!v.control || !document.getElementById('sp')) return; if (e.repeat) { e.preventDefault(); return; } e.preventDefault(); const t = e.type === 'keydown' ? 'kd' : 'ku'; if (t === 'kd') v.held.add(e.code); else v.held.delete(e.code); v.buf.push({ t, c: e.code }); };
+  v.keys = e => { if (!v.control || !document.getElementById('sp') || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName) || (e.ctrlKey && e.altKey && e.shiftKey)) return; if (e.repeat) { e.preventDefault(); return; } e.preventDefault(); const t = e.type === 'keydown' ? 'kd' : 'ku'; if (t === 'kd') v.held.add(e.code); else v.held.delete(e.code); v.buf.push({ t, c: e.code }); };
   v.blur = () => { releaseKeys(); for (const p of v.pads) if (p) p.release(); };
   addEventListener('keydown', v.keys, true); addEventListener('keyup', v.keys, true); addEventListener('blur', v.blur);
   v.tick = setInterval(() => { // send input in small bundles, about 60 a second
@@ -1283,17 +1315,16 @@ function openViewer() {
   }, 16);
 }
 function vidPoint(vid, e) { // where on their screen you pointed (the picture is letterboxed to fit)
-  const r = vid.getBoundingClientRect(), vw = vid.videoWidth, vh = vid.videoHeight; if (!vw || !vh) return null;
-  const k = Math.min(r.width / vw, r.height / vh), w = vw * k, h = vh * k, x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  if (!vid.videoWidth) return null; const b = $('sp-box').getBoundingClientRect(), r = pictureRect(vid, $('sp-box')), x = (e.clientX - b.left - r.x) / r.w, y = (e.clientY - b.top - r.y) / r.h;
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x: +x.toFixed(4), y: +y.toFixed(4) } : null;
 }
 function releaseKeys() { const v = spView; if (!v || !v.held.size) return; v.buf.push(...[...v.held].map(c => ({ t: 'ku', c }))); v.held.clear(); }
 function dcSend(m) { try { if (spView && spView.dc && spView.dc.readyState === 'open') spView.dc.send(JSON.stringify(m)); } catch { /* closed */ } }
 function ctlUi() {
   const v = spView; if (!v || !$('sp-ctl')) return;
-  $('sp-ctl').hidden = !v.dc || v.win === false; $('sp-ctl').textContent = v.control ? '✋ Stop playing' : '🎮 Ask to play'; $('sp-lock').hidden = !v.control;
+  $('sp-ctl').hidden = !v.dc || v.win === false || v.slot > 2; $('sp-ctl').textContent = v.control ? '✋ Stop playing' : '🎮 Ask to play'; $('sp-lock').hidden = !v.control;
   const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(Boolean); $('sp-map').hidden = !v.control || !pad || v.slot === 2;
-  $('sp-st').textContent = (v.of > 1 ? `P${v.slot} · ` : '') + (v.control ? (v.slot === 2 ? 'You are player 2: your controller (or the arrow keys + Enter) is yours.' : 'You are playing. Lock the mouse to aim or look around; Esc unlocks it.') : `Watching ${v.name}`);
+  $('sp-st').textContent = (v.of > 1 && v.slot < 3 ? `P${v.slot} · ` : '') + (v.control ? (v.slot === 2 ? 'You are player 2: your controller (or the arrow keys + Enter) is yours.' : 'You are playing. Lock the mouse to aim or look around; Esc unlocks it.') : `Watching ${v.name}`);
 }
 async function viewOffer(d) {
   const v = spView; if (v.pc) return; clearTimeout(v.wait); v.win = d.win;
@@ -1301,10 +1332,11 @@ async function viewOffer(d) {
   pc.ontrack = e => { const vid = $('sp-v'); if (vid && vid.srcObject !== e.streams[0]) { vid.srcObject = e.streams[0]; vid.muted = false; } if (!v.clip && e.track.kind === 'video') setTimeout(() => { if (spView === v && !v.clip) v.clip = clipMod.makeClipper(e.streams[0], 30); }, 1500); };
   pc.ondatachannel = e => { if (e.channel.label === 'mv') { v.mv = e.channel; return; } v.dc = e.channel; v.dc.onopen = ctlUi; v.dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; }
     if (m.t === 'ctlok') { v.control = true; toast(`🎮 You're playing ${v.name}'s game!`); }
-    else if (m.t === 'ctlno') { v.control = false; toast(m.why === 'os' ? 'Playing someone else\'s game works when they are on Windows.' : `${v.name} said no to playing.`); }
+    else if (m.t === 'ctlno') { v.control = false; toast(m.why === 'full' ? 'Two people are playing already, so you can only watch for now.' : m.why === 'os' ? 'Playing someone else\'s game works when they are on Windows.' : `${v.name} said no to playing.`); }
     else if (m.t === 'ctloff') { v.control = false; releaseKeys(); toast(`${v.name} took back control.`); }
     else if (m.t === 'bye') { closeViewer(false); toast(`${v.name} stopped sharing.`); return; }
-    else if (m.t === 'slot') { const was = v.slot; v.slot = m.n || 1; v.of = m.of || 1; if (m.other) toast(`🎮 ${m.other} joined ${v.name}'s game as player 2.`); if (was !== v.slot) for (const p of v.pads) if (p) p.release(); }
+    else if (m.t === 'slot') { const was = v.slot; v.slot = m.n || 1; v.of = m.of || 1; if (m.fx) v.fx = true; if (m.other) toast(m.on > 2 ? `👁 ${m.other} is watching too.` : `🎮 ${m.other} joined ${v.name}'s game as player 2.`); if (was !== v.slot) for (const p of v.pads) if (p) p.release(); }
+    else if (m.t === 'fx') { viewFx(m); return; }
     ctlUi(); }; };
   pc.onicecandidate = e => { if (e.candidate) spSend(v.name, { ty: 'ice', sid: v.sid, c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { closeViewer(true); toast(`Couldn't connect to ${v.name}. One of your networks may block direct connections.`); } };
@@ -1316,9 +1348,162 @@ async function viewOffer(d) {
 function closeViewer(tell) {
   const v = spView; if (!v) return; spView = null;
   if (tell) { try { if (v.dc && v.dc.readyState === 'open') v.dc.send(JSON.stringify({ t: 'bye' })); } catch { /* closed */ } spSend(v.name, { ty: 'stop', sid: v.sid }); }
+  if (v.fun) v.fun.destroy(); if (v.room) v.room.destroy(); if (v.stage) v.stage.destroy();
   clearTimeout(v.wait); clearInterval(v.tick); removeEventListener('gamepadconnected', v.padOn); if (v.clip) v.clip.stop(); removeEventListener('keydown', v.keys, true); removeEventListener('keyup', v.keys, true); removeEventListener('blur', v.blur);
   if (document.pointerLockElement) document.exitPointerLock(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setTimeout(() => { try { if (v.pc) v.pc.close(); } catch { /* gone */ } }, 300); const el = $('sp'); if (el) el.remove();
+}
+
+/* ----- 🎉 fun: drawings, reactions, sounds, pranks, photo booth, watch party (ui/fx.js). It opens only with the secret shortcut
+   Ctrl+Alt+Shift+F, and only for admin accounts. Each PC checks who sent something, so a friend can't prank you back:
+   what doesn't come from an admin is ignored, and an admin's own screen ignores other admins too unless they allow it. ----- */
+const admins = new Map(), AIMED = ['draw', 'ping', 'emo', 'snd', 'prank'];
+async function adminOf(name) {
+  const k = String(name || '').toLowerCase(); if (!k) return false; if (me && k === me.name.toLowerCase()) return !!me.admin;
+  const c = admins.get(k); if (c && Date.now() - c.at < 300000) return c.v;
+  const r = await api.apiGet({ op: 'profile', name }).catch(() => null), v = !!(r && r.profile && r.profile.admin && r.profile.name.toLowerCase() === k); if (r && !r.error) admins.set(k, { v, at: Date.now() }); return v;
+}
+const funOnMe = () => { try { return localStorage.getItem('db10-funme') === '1'; } catch { return false; } };
+const safeFromFun = k => AIMED.includes(k) && me && me.admin && !funOnMe();
+const avUrl = n => { const v = avatars[String(n || '').toLowerCase()]; return v ? `${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}` : ''; };
+const hostName = h => (h.remote && !h.guest ? `${me.name} 📱`.slice(0, 20) : h.label);
+const spPeople = () => [{ n: me.name, r: 'host' }, ...spHosts.map(h => ({ n: hostName(h), r: h.ctl ? 'play' : 'watch' }))];
+function fxSend(m, except) { const q = spCap && spCap.getAudioTracks().length ? 1 : 0; for (const h of spHosts) if (h !== except) { try { h.dc.send(JSON.stringify({ t: 'fx', m, q })); } catch { /* closed */ } } }
+function peopleChanged() { if (!me || !spHosts.length) return; const m = { k: 'ppl', l: spPeople() }; fxSend(m); if (api.ovSend) api.ovSend({ t: 'fx', m }); ovState(); }
+// something fun arrives from a viewer (h), or from this PC's own overlay (no h)
+async function hostFx(raw, h) {
+  const m = cleanFx(raw); if (!m || !me || m.k === 'ppl' || !spHosts.length) return;
+  const lim = h ? h.lim || (h.lim = makeLimiter()) : hostFx.lim || (hostFx.lim = makeLimiter()); if (!lim(m.k)) return;
+  if (m.k === 'say') { if (!spTv) return; } else if (h ? h.guest || !(h.remote ? me.admin : await adminOf(h.viewer)) : !me.admin) return;
+  m.by = h ? hostName(h) : me.name;
+  if (m.k === 'say') { tvChat.push({ t: h ? `${m.by}: ${m.text}` : m.text, mine: !h }); tvChat.splice(0, tvChat.length - 60); if (ovTalk === 'Watch party') ovChat(ovTalk); }
+  if (m.k === 'tv') { spTv = m.on; if (m.on) tvChat.length = 0; ovNote(m.on ? `🛋 Watch party! Chat from ${ovKey()}.` : 'The watch party is over.'); peopleChanged(); }
+  fxSend(m, m.k === 'say' || m.k === 'tv' ? null : h);
+  if (h && !safeFromFun(m.k) && api.ovSend && m.k !== 'tv') api.ovSend({ t: 'fx', m });
+  ovState();
+}
+async function viewFx({ m: raw, q }) { // something fun arrives from the PC you're watching
+  const v = spView, m = cleanFx(raw); if (!v || !m || !v.stage) return; v.lim = v.lim || makeLimiter(); if (m.k !== 'ppl' && !v.lim(m.k)) return;
+  if (AIMED.includes(m.k) && (safeFromFun(m.k) || !(await adminOf(m.by.replace(/ 📱$/, ''))))) return; if (spView !== v) return;
+  if (m.k === 'ppl') { v.stage.apply(m); if (v.room) v.room.people(m.l); return; }
+  if (m.k === 'tv') return setRoom(m.on);
+  if (m.k === 'say' && v.room) return v.room.msg(m.by, m.text);
+  v.stage.apply(m, !!q && !$('sp-v').muted);
+}
+function setRoom(on) {
+  const v = spView; if (!v) return; if (v.fun) v.fun.setTv(on);
+  if (on && !v.room) { v.room = makeRoom($('sp-box'), { me: me.name, avatar: avUrl, say: t => dcSend({ t: 'fx', m: { k: 'say', text: t } }) }); v.room.people(v.stage.people); toast('🛋 Watch party! Grab a seat and say hi in the chat.'); }
+  else if (!on && v.room) { v.room.destroy(); v.room = null; }
+}
+function toggleFun() {
+  if (!me || !me.admin) return;
+  const v = spView;
+  if (v && v.dc) {
+    if (v.fun) { v.fun.destroy(); v.fun = null; return; }
+    if (!v.fx) return toast(`${v.name}'s launcher is too old for the fun stuff. It needs 1.11 or newer.`);
+    if (document.pointerLockElement) document.exitPointerLock();
+    v.fun = makeFunBar($('sp-box'), { stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => dcSend({ t: 'fx', m }) }); return;
+  }
+  if (spHosts.length && api.ovMode) { if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
+  if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();
+  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then: drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">Only admin accounts can open this. Friends don't see that it exists, and nothing they send can prank you.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fun-me" ${funOnMe() ? 'checked' : ''}> Let other admins use it on me</label><div style="text-align:right"><button class="btn play small" id="fun-ok">Done</button></div>`); m.classList.add('fun-modal');
+  m.querySelector('#fun-me').onchange = e => { try { localStorage.setItem('db10-funme', e.target.checked ? '1' : '0'); } catch { /* fine */ } }; m.querySelector('#fun-ok').onclick = () => m.remove();
+}
+async function keepPhoto(c, bytes) { // the photo booth's picture goes with your screenshots
+  if (!api.saveShot) return; bytes = bytes || new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer());
+  const file = await api.saveShot('photo-booth', bytes).catch(() => null); if (!file) return;
+  const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Share'; b.onclick = async () => { $('toast').hidden = true; composing = {}; Object.assign(composing, await shrink(await api.shotData(file))); tab('community'); }; toast('📸 Photo booth picture saved with your screenshots', b, 8000);
+}
+
+/* ----- the in-game overlay (Shift+Tab): this window tells it what to show and does what you press there ----- */
+let ovUp = false;
+const ovKey = () => { const g = playing && catalog.games.find(x => x.id === playing.id); return g && g.steam ? 'Shift+F1' : 'Shift+Tab'; };
+function ovState() {
+  if (!(ovUp || spHosts.length) || !api.ovSend) return; const now = Date.now(), av = {}; for (const p of me ? spPeople() : []) av[p.n.toLowerCase()] = avUrl(p.n);
+  api.ovSend({ t: 'state', me: me && me.name, fun: !!(me && me.admin), tv: spTv, av, playing: playing ? playing.name : '', party: party ? { members: party.members, muted: party.muted } : null,
+    hosts: spHosts.map(h => ({ sid: h.sid, n: hostName(h), ctl: !!h.ctl })), asks: [...asks.values()].map(a => ({ id: a.id, msg: a.msg })),
+    friends: [...(spTv ? [{ n: 'Watch party', live: true, game: '' }] : []), ...(me ? me.friends : []).map(n => { const p = presence.get(n.toLowerCase()), live = !!(p && now - p.at < 75000), g = live && p.game && catalog.games.find(x => x.id === p.game); return { n, live, game: g ? g.name : '', unread: (me.unread || {})[n] || 0 }; }).sort((a, b) => b.live - a.live)] });
+}
+setInterval(ovState, 3000);
+const tvChat = [];
+async function ovChat(name) {
+  if (name === 'Watch party') return api.ovSend({ t: 'chat', name, l: tvChat });
+  const r = await api.apiGet({ op: 'chat', with: name }).catch(() => null); if (!r || r.error || !me) return;
+  api.ovSend({ t: 'chat', name, l: r.msgs.slice(-60).map(m => ({ t: m.t, mine: m.f.toLowerCase() === me.name.toLowerCase() })) });
+  const k = Object.keys(me.unread || {}).find(x => x.toLowerCase() === name.toLowerCase()); if (k) { delete me.unread[k]; api.account('read', { name }); renderMe(); }
+}
+let ovTalk = null; setInterval(() => { if (ovUp && ovTalk) ovChat(ovTalk); }, 6000);
+api.on('ov-msg', async m => {
+  if (m.t === 'fun') return toggleFun();
+  if (m.t === 'opened') { ovUp = true; return ovState(); } if (m.t === 'closed') { ovUp = false; ovTalk = null; return; }
+  if (m.t === 'ready') { peopleChanged(); return; }
+  if (m.t === 'fx') return hostFx(m.m, null);
+  if (m.t === 'photo' && m.bytes) return keepPhoto(null, m.bytes);
+  if (m.t !== 'cmd') return;
+  const f = n => me && me.friends.find(x => x === n);
+  if (m.c === 'clip') saveHostClip(null);
+  else if (m.c === 'chat' && (f(m.a) || m.a === 'Watch party')) { ovTalk = m.a; ovChat(m.a); }
+  else if (m.c === 'msg' && m.a && m.a.n === 'Watch party') { await hostFx({ k: 'say', text: m.a.t }, null); ovChat(m.a.n); }
+  else if (m.c === 'msg' && m.a && f(m.a.n)) { const r = await api.account('msg', { name: m.a.n, text: String(m.a.t).slice(0, 1000) }); if (r.error) ovNote(r.error); else { pingFriend(m.a.n); ovChat(m.a.n); } }
+  else if (m.c === 'party' && f(m.a)) partyInvite(m.a);
+  else if (m.c === 'mute' && party) { party.muted = !party.muted; for (const t of party.mic.getAudioTracks()) t.enabled = !party.muted; partyBar(); }
+  else if (m.c === 'leave') partyLeave();
+  else if (m.c === 'stop') { const h = hostBySid(m.a); if (h) stopHost(true, h); }
+  else if ((m.c === 'yes' || m.c === 'no') && asks.has(m.a)) asks.get(m.a)[m.c]();
+  ovState();
+});
+
+/* ----- ⭐ level: DB10's own achievements, the same for every game (yours too), and the points they give your profile ----- */
+const GACH = [['start', '🎬', 'First launch', 'Play it once', e => e.playSeconds > 0 || e.sessions > 0], ['h1', '⏱️', 'One hour in', 'Play for 1 hour', e => e.playSeconds >= 3600], ['h10', '🔥', 'Hooked', 'Play for 10 hours', e => e.playSeconds >= 36000], ['h50', '💎', 'Expert', 'Play for 50 hours', e => e.playSeconds >= 180000], ['h100', '👑', 'Legend', 'Play for 100 hours', e => e.playSeconds >= 360000],
+  ['s10', '🔁', 'Regular', 'Play 10 times', e => e.sessions >= 10], ['week', '📅', 'Seven days', 'Play on 7 different days', e => (e.days || []).length >= 7], ['long', '🏃', 'Marathon', 'Play 3 hours in one go', e => e.longest >= 10800], ['clip', '🎬', 'Highlight reel', 'Save a clip (F8)', e => !!e.clip], ['owl', '🦉', 'Night owl', 'Play between midnight and 4', e => !!e.owl]];
+const fnv = t => { let a = 0x811c9dc5, b = 0x1b873593; for (const c of t) { a = Math.imul(a ^ c.codePointAt(0), 0x01000193); b = Math.imul(b ^ c.codePointAt(0), 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0'); };
+const gid = g => (g.mine && !g.steam ? 'x-' + fnv(g.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')) : g.id); // your own games have the same id on every PC
+const gotGach = g => { const e = entry(g.id), had = (me && me.ga && me.ga[gid(g)]) || []; return GACH.filter(a => had.includes(a[0]) || a[4]({ playSeconds: 0, sessions: 0, longest: 0, ...e })).map(a => a[0]); };
+let xpBusy = false;
+async function syncXp() {
+  if (!me || !me.ga || api.web || xpBusy) return; const games = {};
+  for (const g of catalog.games) { const e = entry(g.id); if (!e.playSeconds && !e.sessions) continue; games[gid(g)] = { m: Math.round((e.playSeconds || 0) / 60), ids: gotGach(g) }; }
+  const sig = me.name + JSON.stringify(games); try { if (localStorage.getItem('db10-xpsig') === sig) return; } catch { /* fine */ }
+  xpBusy = true; const r = await api.account('gsync', { games }).catch(() => null); xpBusy = false; if (!r || r.error) return;
+  me = r.me; try { localStorage.setItem('db10-xpsig', sig); } catch { /* fine */ }
+  if (!r.first) for (const [k, ids] of Object.entries(r.added)) { const g = catalog.games.find(x => gid(x) === k); for (const id of ids) { const a = GACH.find(x => x[0] === id); if (a && g) { const t = `🏆 ${a[1]} ${a[2]} in ${g.name}`; toast(t, null, 6000); ovNote(t, 6000); } } }
+  if (r.up && !r.first) setTimeout(() => { toast(`⭐ Level up! You are level ${r.up} now.`, null, 7000); ovNote(`⭐ Level ${r.up}!`, 7000); }, 1500);
+  renderMe(); if (document.querySelector('#profile.on')) renderProfile();
+}
+setInterval(syncXp, 5 * 60e3);
+const xpBar = () => { const l = me.lvl || 1, lo = 60 * (l - 1) ** 2, hi = 60 * l ** 2, x = me.xp || 0; return `<div class="xp"><b>⭐ Level ${l}</b><div><i style="width:${Math.round(100 * (x - lo) / (hi - lo))}%"></i></div><small>${(hi - x).toLocaleString()} XP to level ${l + 1}</small></div>`; };
+function gachHtml(g) { const have = gotGach(g); return `<h5 style="margin:0 0 8px">DB10 achievements <span class="muted" style="font-weight:400">· ${have.length} of ${GACH.length} · 50 XP each</span></h5><div class="badges">${GACH.map(a => `<div class="badge-card ${have.includes(a[0]) ? '' : 'off'}"><div class="b">${a[1]}</div><b>${a[2]}</b><small>${a[3]}</small></div>`).join('')}</div>`; }
+
+/* ----- ☁️ cloud saves for games from anywhere ----- */
+async function renderFolder(g, box) {
+  if (!api.saveFolder || !g.external) return; box.innerHTML = '<h5 style="margin:18px 0 6px">☁️ Cloud saves</h5><p class="muted">Loading…</p>';
+  if (!me) { box.lastChild.textContent = 'Sign in on the FRIENDS tab to keep this game\'s saves in the cloud.'; return; }
+  const draw = r => {
+    if (!box.isConnected) return; const c = r.cloud, used = r.used != null ? ` · ${(r.used / 1e6).toFixed(1)} of 20 MB used` : '';
+    box.innerHTML = `<h5 style="margin:18px 0 6px">☁️ Cloud saves <span class="muted" style="font-weight:400">${used}</span></h5><p class="muted" style="margin:0 0 8px">${r.dir ? `Folder: ${esc(r.dir)}<br>${c ? `In the cloud: ${timeAgo(c.at)} from ${esc(c.pc || 'a PC')} · ${(c.size / 1e6).toFixed(2)} MB` : 'Nothing in the cloud yet.'}<br>DB10 saves it after you play and loads newer progress from your other PC before you play.${g.steam ? ' Many Steam games already have Steam Cloud: then you don\'t need this.' : ''}` : `Show DB10 where ${esc(g.name)} keeps its saves, and your progress follows you to other PCs.${c ? ` There is a cloud save from ${esc(c.pc || 'another PC')}, ${timeAgo(c.at)}.` : ''}`}</p><div class="fs-btns" style="display:flex;gap:8px;flex-wrap:wrap"></div><p class="err"></p>`;
+    const w = box.querySelector('.fs-btns'), add = (t, op, arg, cls = 'dark') => { const b = document.createElement('button'); b.className = `btn ${cls} small`; b.textContent = t; b.onclick = async () => { if (op === 'off' && arg && !confirm(`Delete the cloud save of ${g.name}? The saves on this PC stay.`)) return; b.disabled = true; const x = await api.saveFolder(g.id, op, arg); if (x.ok) toast(`☁️ ${g.name} saved to the cloud`); else if (x.restored) toast(`☁️ Loaded your cloud save for ${g.name}`); else if (x.same) toast('☁️ Everything is up to date'); lib = await api.library(); const n = await api.saveFolder(g.id, 'info'); draw({ ...n, error: x.error }); }; w.append(b); };
+    if (r.dir) { add('↻ Sync now', 'sync', null, 'install'); add('Change folder…', 'pick'); add('Backups', 'backups'); add('Turn off', 'off'); if (c) add('Delete cloud save', 'off', true); }
+    else { for (const d of r.suggest || []) add('✔ ' + (d.length > 60 ? '…' + d.slice(-58) : d), 'use', d, 'install'); add('📁 Pick the folder…', 'pick'); }
+    if (r.error) box.querySelector('.err').textContent = r.error;
+  };
+  draw(await api.saveFolder(g.id, 'info'));
+}
+
+/* ----- ✂ clips: edit and share ----- */
+function openClip(blob, name, gameId) {
+  const g = catalog.games.find(x => x.id === gameId), shopGame = g && !g.mine ? g.id : '';
+  editClip({ blob, name, modal, esc, toast, canShare: !!me, mod: clipMod,
+    save: async (b, ext) => { const n = name.replace(/\.\w+$/, '') + ` edit ${Date.now() % 100000}.${ext}`, f = api.saveClip ? await api.saveClip(n, new Uint8Array(await b.arrayBuffer())) : null; if (!f) clipMod.downloadClip(b, n); toast('🎬 Saved the edited clip next to the original'); if (document.querySelector('#library.on') && subtab === 'media') renderGame(); },
+    share: async (b, info, step) => {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), bytes = new Uint8Array(await b.arrayBuffer()), P = 1_100_000, n = Math.ceil(bytes.length / P); let r = null;
+      for (let i = 0; i < n; i++) { step(i / n); const part = bytes.subarray(i * P, (i + 1) * P); let bin = ''; for (let k = 0; k < part.length; k += 32768) bin += String.fromCharCode(...part.subarray(k, k + 32768)); r = await api.account('clipput', { id, n, i, type: b.type.split(';')[0], data: btoa(bin), ...(i === n - 1 ? { ...info, game: shopGame } : {}) }); if (r.error) throw new Error(r.error); }
+      return { id, url: `https://db10.fun/clip/?id=${id}`, post: async text => { const x = await api.account('post', { text, game: shopGame, clip: id }); if (x.error) throw new Error(x.error); try { localStorage.setItem('db10-posted', '1'); } catch { /* fine */ } } };
+    } });
+}
+async function playClip(btn) { // in the community feed
+  btn.disabled = true; btn.classList.add('loading');
+  try { const r = await fetch(`${STORE}api/account?op=clipdata&id=${btn.dataset.clip}`); if (!r.ok) throw 0; const v = document.createElement('video'); v.controls = v.autoplay = v.loop = true; v.className = 'pic'; v.src = URL.createObjectURL(await r.blob()); v.volume = 0.6; btn.replaceWith(v); } catch { btn.disabled = false; btn.classList.remove('loading'); toast('This clip is gone: only the newest clips are kept.'); }
 }
 
 /* ----- start ----- */
@@ -1328,7 +1513,7 @@ function closeViewer(tell) {
   applyTheme(); await loadAvatars().catch(() => {});
   renderStore();
   if (api.uiReady) api.uiReady(); // tells the launcher these screens started fine
-  if (await api.hasToken()) { const r = await api.account('me'); if (r && r.me) { me = r.me; startPresence(); } }
+  if (await api.hasToken()) { const r = await api.account('me'); if (r && r.me) { me = r.me; startPresence(); setTimeout(syncXp, 5000); } }
   renderMe(); track('open', { v: await api.version(), os: api.web ? 'web' : navigator.platform });
   // wishlisted games that came out since last time
   const out = wishlist().map(id => catalog.games.find(g => g.id === id)).filter(g => g && !g.comingSoon);

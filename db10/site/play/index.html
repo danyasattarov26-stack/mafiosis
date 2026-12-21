@@ -92,6 +92,7 @@ body.padon #ctl{display:none}
 </div>
 <div id="play">
   <video id="v" playsinline autoplay muted></video>
+  <div id="fxbox" style="position:absolute;inset:0;pointer-events:none;z-index:3"></div>
   <div id="pad"></div>
   <div class="ctl" id="ctl"></div>
   <div class="top">
@@ -101,6 +102,7 @@ body.padon #ctl{display:none}
     <button id="b-keys">⌨ Keys</button>
     <button id="b-snd">🔇</button>
     <button id="b-clip" title="Save the last 30 seconds">🎬</button>
+    <button id="b-say" hidden title="Watch party chat">💬</button>
     <button id="b-fs">⛶</button>
   </div>
   <div id="keys">
@@ -116,6 +118,7 @@ body.padon #ctl{display:none}
 import { SimplePool, finalizeEvent, generateSecretKey } from '/app/nostr.js';
 import { PAD_MAPS, makePad, padName } from '/app/pad.js';
 import { makeClipper, downloadClip, clipName } from '/app/clip.js';
+import { makeStage, cleanFx, fxStyle, pictureRect, makeLimiter } from '/app/fx.js';
 const API = '/api/account', KIND = 25418;
 const RELAYS = ['wss://relay.nostr.net', 'wss://relay.primal.net', 'wss://nostr.data.haus', 'wss://relay.ditto.pub', 'wss://yabu.me', 'wss://nostr-pub.wellorder.net'];
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
@@ -264,7 +267,7 @@ async function onOffer(d) {
   pc = new RTCPeerConnection({ iceServers: ICE });
   pc.onicecandidate = e => { if (e.candidate) send({ ty: 'ice', c: e.candidate.toJSON() }); };
   pc.ontrack = e => { const v = $('v'); if (v.srcObject !== e.streams[0]) { v.srcObject = e.streams[0]; applyVol(); v.play().catch(() => {}); } if (e.track.kind === 'video' && !clip) setTimeout(() => { if (pc && !clip && v.srcObject) clip = makeClipper(v.srcObject, 30); }, 1500); try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {} say('Connecting to your PC…', 15000); };
-  pc.ondatachannel = e => { if (e.channel.label === 'mv') { mvc = e.channel; return; } dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say(guest ? `${JOIN} took back control.` : 'Your PC took back control.', 4000); if (m.t === 'blocked') say(`🔒 Not allowed here: you can't ${m.why}.`, 3000); if (m.t === 'slot') { const was = slot; slot = m.n || 1; if (m.other) say(`🎮 ${m.other} joined as player 2.`, 4000); if (was !== slot) { padsRelease(); if (slot === 2) say('You are player 2: your controller uses the arrow keys + Enter side of the keyboard.', 5000); } } if (m.t === 'ctlno' && m.why === 'watch') say(`You're watching. ${JOIN} didn't turn on playing.`, 4000); }; };
+  pc.ondatachannel = e => { if (e.channel.label === 'mv') { mvc = e.channel; return; } dc = e.channel; dc.onopen = () => { dc.send(JSON.stringify({ t: 'ctlreq' })); sendQual(); }; dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; } if (m.t === 'ctlno') say(m.why === 'os' ? 'Controls only work on Windows PCs.' : 'Controls are off.', 4000); if (m.t === 'bye') endStream('Your PC stopped the stream.'); if (m.t === 'fx') onFx(m); if (m.t === 'st') pcSt = m; if (m.t === 'ctloff') say(guest ? `${JOIN} took back control.` : 'Your PC took back control.', 4000); if (m.t === 'blocked') say(`🔒 Not allowed here: you can't ${m.why}.`, 3000); if (m.t === 'slot') { const was = slot; slot = m.n || 1; if (m.other) say(m.on > 2 ? `👁 ${m.other} is watching too.` : `🎮 ${m.other} joined as player 2.`, 4000); if (was !== slot) { padsRelease(); if (slot > 2) say('Two people are playing already, so you are watching.', 4000); if (slot === 2) say('You are player 2: your controller uses the arrow keys + Enter side of the keyboard.', 5000); } } if (m.t === 'ctlno' && m.why === 'watch') say(`You're watching. ${JOIN} didn't turn on playing.`, 4000); }; };
   pc.onconnectionstatechange = () => { if (!pc) return; const st = pc.connectionState; if (st === 'connected') say('Connected. Have fun!'); if (st === 'failed') endStream("Couldn't reach your PC directly. Try the same Wi-Fi as the PC."); };
   await pc.setRemoteDescription(d.sdp);
   // keep the PC's order: it puts first what its graphics card can encode (old PCs still send their own H.264-first order)
@@ -273,12 +276,26 @@ async function onOffer(d) {
   await pc.setLocalDescription(await pc.createAnswer());
   send({ ty: 'answer', sdp: pc.localDescription });
 }
+// 🎉 drawings, reactions, sounds, pranks and the photo booth from the PC's side. What shows here comes from an admin account
+// (checked) or, when the PC is your own, from you; phones only receive these, they can't send them
+let stage = null, fxLim = makeLimiter(), avs = null; const admins = new Map(); fxStyle();
+async function isAdmin(n) { const k = n.replace(/ 📱$/, '').toLowerCase(); if (!admins.has(k)) { const r = await get({ op: 'profile', name: k }).catch(() => null); if (!r || !r.profile) return false; admins.set(k, !!r.profile.admin); } return admins.get(k); }
+async function onFx({ m: raw, q }) {
+  const m = cleanFx(raw), v = $('v'), box = $('fxbox'); if (!m || !pc) return;
+  if (!stage) { stage = makeStage(box, { rect: () => pictureRect(v, box), video: async () => v, vol: () => (v.muted ? 0 : v.volume), avatar: n => (avs && avs[n.toLowerCase()] ? `${API}?op=avatar&name=${encodeURIComponent(n)}&v=${avs[n.toLowerCase()]}` : ''), onPhoto: c => { box.dataset.photo = '1'; onFx.photo = c; say('📸 Hold on, saving your photo…', 1500); c.toBlob(b => downloadClip(b, 'DB10 photo booth.png'), 'image/png'); } }); if (!avs) get({ op: 'avatars' }).then(r => { avs = r.avatars || {}; }).catch(() => {}); }
+  if (m.k !== 'ppl' && !fxLim(m.k)) return;
+  if (['draw', 'ping', 'emo', 'snd', 'prank'].includes(m.k) && !(await isAdmin(m.by))) return; if (!stage) return;
+  if (m.k === 'tv') { $('b-say').hidden = !m.on; say(m.on ? '🛋 Watch party! 💬 opens the chat.' : 'The watch party is over.', 4000); return; }
+  stage.apply(m, !!q && !v.muted);
+}
+$('b-say').onclick = () => { const t = (prompt('Say something to everyone:') || '').trim(); if (t && dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'fx', m: { k: 'say', text: t.slice(0, 200) } })); };
 // if no picture shows up, tap anywhere starts the video (some phones need a tap), and say so
 function watchFrames() {
   clearTimeout(watchFrames.t); watchFrames.t = setTimeout(() => { const v = $('v'); if (pc && !(v.videoWidth > 0)) say(`No picture yet (link: ${pc.connectionState}). Tap the screen once. If it stays black, check the PC is not locked or asleep.`, 7000); }, 6000);
 }
 document.addEventListener('touchend', () => { const v = $('v'); if (v.srcObject && v.paused) v.play().catch(() => {}); }, true);
 function endStream(why) {
+  if (stage) { stage.destroy(); stage = null; } $('b-say').hidden = true;
   if (pc) { send({ ty: 'stop' }); pc.close(); } pc = dc = null; releaseAll(); padsRelease(); if (clip) { clip.stop(); clip = null; } slot = 1; $('volbox').classList.remove('on');
   mvc = null; $('v').srcObject = null; $('play').classList.remove('on');
   try { document.exitFullscreen?.(); } catch {}
