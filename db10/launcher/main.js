@@ -568,6 +568,7 @@ function ovCheck() {
   const live = !!(nowPlaying || share), g = nowPlaying && gameOf(nowPlaying.id), want = nowPlaying ? (g && g.steam ? ['Shift+F1'] : ['Shift+Tab', 'Shift+F1']) : [];
   for (const k of ovKeys.filter(k => !want.includes(k))) { try { globalShortcut.unregister(k); } catch { /* fine */ } }
   ovKeys = want.filter(k => { try { return globalShortcut.isRegistered(k) || globalShortcut.register(k, () => ovMode(ovOpen ? 'fx' : 'open', 'friends')); } catch { return false; } });
+  blCheck();
   if (live) ovMake(); else if (ov && !ov.isDestroyed()) { clearInterval(ovMake.t); ov.destroy(); ov = null; ovOpen = false; }
 }
 ipcMain.on('ov-send', (e, m) => { if (!m || typeof m !== 'object') return; if (ov && !ov.isDestroyed() && e.sender === ov.webContents) push('ov-msg', m); else if (mainWin && !mainWin.isDestroyed() && e.sender === mainWin.webContents) { if (m.t === 'fx' || m.t === 'note') ovFlash(); toOverlay(m); } });
@@ -638,6 +639,29 @@ function koffi_hwnd(bw) { try { const b = bw.getNativeWindowHandle(); return req
 // the game window: whatever was in front (and not the launcher) most recently while you were sharing
 let lastOutsider = null;
 setInterval(() => { if (process.platform === 'win32' && share && !share.control) { try { const h = fgOutsider(); if (h) lastOutsider = h; } catch { /* fine */ } } }, 1000);
+
+/* ----- auto borderless: a game DB10 started (or a Steam game it sees running) goes from full screen or a framed window to
+   borderless by itself, so the overlay can show over it. Off until someone at this PC switches it on. ----- */
+let bl = null, blT = null;
+function blMatch(exe) { // is this window the game that's running, rather than some other app?
+  const g = nowPlaying && gameOf(nowPlaying.id); if (!g || !exe) return false; const f = path.normalize(exe).toLowerCase(), own = entry(g.id).exe;
+  if (g.steam || /^steam:/.test(own || '')) return f.includes('\\steamapps\\common\\');
+  if (!own) return false; const o = path.normalize(own).toLowerCase(), dir = path.dirname(o); if (f === o) return true;
+  return !/^(desktop|downloads|documents|program files( \(x86\))?)$/.test(path.basename(dir)) && dir.split(path.sep).length > 2 && f.startsWith(dir + path.sep); // BeamNG and many others start a second program from a folder inside
+}
+function blCheck() { // looks only while a game from outside DB10 runs, or while someone watches this PC
+  const g = nowPlaying && gameOf(nowPlaying.id), want = process.platform === 'win32' && ((g && g.external) || (share && !gameWins.size));
+  if (!want) { if (blT) { clearInterval(blT); blT = null; if (bl) bl.reset(); } return; }
+  if (blT) return;
+  try {
+    bl = bl || require('./borderless').createBorderless({ koffi: require('koffi'), ours: ourPids, say: state => push('borderless', { state }),
+      wants: () => (ovOpen ? null : { on: !!lib.borderless, match: blMatch }),
+      altEnter: () => { const k = winInput().key; k({ wScan: 0x38, dwFlags: 0x8 }); setTimeout(() => { k({ wScan: 0x1c, dwFlags: 0x8 }); setTimeout(() => { k({ wScan: 0x1c, dwFlags: 0xa }); k({ wScan: 0x38, dwFlags: 0xa }); }, 60); }, 40); } });
+  } catch (err) { console.log('borderless', err.message); return; }
+  blT = setInterval(() => { try { bl.tick(); } catch { /* window just closed */ } }, 1000);
+}
+function setBorderless(on) { lib.borderless = !!on; saveLib(); trayMenu(); if (bl) { if (on) bl.reset(); else bl.undo(); } blCheck(); push('library', lib); return lib; }
+ipcMain.handle('setBorderless', (_e, on) => setBorderless(on));
 
 /* ----- wake and sleep: your phone asks another DB10 PC at home to wake this one (Wake-on-LAN), or puts this one to sleep ----- */
 function pcInfo() {
@@ -879,6 +903,7 @@ function trayMenu() {
     { label: 'Open DB10', click: showMain },
     { type: 'separator' },
     { label: 'Keep running when I close the window', type: 'checkbox', checked: lib.tray !== false, click: m => { lib.tray = m.checked; saveLib(); } },
+    ...(process.platform === 'win32' ? [{ label: 'Switch my games to borderless automatically', type: 'checkbox', checked: !!lib.borderless, click: m => setBorderless(m.checked) }] : []),
     { label: 'Start DB10 when my PC starts', type: 'checkbox', checked: lib.autostart !== false, click: m => { lib.autostart = m.checked; saveLib(); autostart(m.checked); } },
     { type: 'separator' },
     { label: 'Quit DB10 (remote play stops)', click: quitAll },

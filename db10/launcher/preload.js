@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('db10', {
   quitApp: () => ipcRenderer.invoke('quitApp'),
   wakeLan: list => ipcRenderer.invoke('wakeLan', list),
   sleepPc: () => ipcRenderer.invoke('sleepPc'),
+  setBorderless: on => ipcRenderer.invoke('setBorderless', on),
   getPerm: () => ipcRenderer.invoke('getPerm'),
   setPerm: p => ipcRenderer.invoke('setPerm', p),
   shareInput: list => ipcRenderer.send('shareInput', list),
@@ -60,5 +61,5 @@ contextBridge.exposeInMainWorld('db10', {
   version: () => ipcRenderer.invoke('version'),
   restartToUpdate: () => ipcRenderer.invoke('restartToUpdate'),
   uiReady: () => ipcRenderer.send('uiReady'),
-  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar', 'perm-open', 'perm-blocked', 'clip-key', 'ov-msg'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['library', 'progress', 'playing', 'update', 'cloud', 'shot', 'achieved', 'queue', 'external-missing', 'share-revoked', 'share-end', 'sharebar', 'perm-open', 'perm-blocked', 'clip-key', 'ov-msg', 'borderless'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });

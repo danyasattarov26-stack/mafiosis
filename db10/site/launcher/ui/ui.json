@@ -1,11 +1,11 @@
 {
- "ui": 10,
+ "ui": 11,
  "minCore": "1.6.0",
- "label": "screens #10",
- "built": "2026-12-21T21:51:42.607Z",
- "core": "1.11.0",
+ "label": "screens #11",
+ "built": "2026-12-21T22:15:31.847Z",
+ "core": "1.11.1",
  "files": {
-  "app.js": "59bbb9d149ea93eef5ed01b960027728f7400eed8823863b72ff16e8612a27fe",
+  "app.js": "b8b093b4a2104f0fe4fc500b033d816decd9c4a82505459f4b68c18005eedf15",
   "clip.js": "d0491c2b23f0616a908c32a5132e82fb03146e3ca3408c223e7cfbb39cc3ab08",
   "clipedit.js": "0b6fd311790d0472247587fc1b1c86240dac4d17cd8f058f1cb3ece86caf0132",
   "fx.js": "7d823402db8eabe9ec7786dd0e21dcd689d233bfec07980202a80bd11e33980b",

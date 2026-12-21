@@ -379,7 +379,13 @@ function renderGame() {
   if (subtab === 'controls') pane.innerHTML = `<div class="keys"><kbd>F11</kbd><span>Fullscreen</span><kbd>F5</kbd><span>Reload the game</span><kbd>F12</kbd><span>Screenshot (share it in Community)</span><kbd>Ctrl + / −</kbd><span>Zoom in / out (Ctrl 0 resets)</span>${(g.keys || []).map(k => `<kbd>${esc(k.key)}</kbd><span>${esc(k.label)}</span>`).join('')}</div><p class="muted">The game's own controls are shown inside the game.</p>`;
   if (subtab === 'manage') {
     pane.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">${e.installed ? '<button class="btn dark" data-act="verify">Verify files</button><button class="btn dark" data-act="folder">Open install folder</button><button class="btn dark" data-act="uninstall">Uninstall</button>' : ''}${g.url ? '<button class="btn dark" data-act="browser">Open in your browser</button>' : ''}</div><p class="muted">Installed games are kept in the launcher's folder. Saves made in the installed and the online version are separate.</p>`;
-    wireActions(pane, g); if (g.external && api.saveFolder) { const fb = document.createElement('div'); pane.append(fb); renderFolder(g, fb); }
+    wireActions(pane, g);
+    if (g.external && canBl()) {
+      const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-top:14px';
+      l.innerHTML = `<input type="checkbox" class="bl-on" style="margin-top:3px" ${lib.borderless ? 'checked' : ''}><span><b>🪟 Switch my games to borderless automatically</b><br><span class="muted" style="font-size:13px">${BL_TIP} For every game you start from DB10 or Steam.</span></span>`;
+      l.querySelector('input').onchange = e => setBorderless(e.target.checked); pane.append(l);
+    }
+    if (g.external && api.saveFolder) { const fb = document.createElement('div'); pane.append(fb); renderFolder(g, fb); }
     if (g.mine && api.editGame) {
       const box = document.createElement('div'); box.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px';
       box.innerHTML = `<button class="btn dark" id="my-rename">✏ Rename</button><button class="btn dark" id="my-pic">🖼 Change picture…</button>${g.steam ? '' : '<button class="btn dark" data-act="pickexe">Change game file…</button>'}<button class="btn dark" data-act="forgetexe">Remove from library</button>`;
@@ -973,7 +979,7 @@ api.on('shot', s => { const b = document.createElement('button'); b.className = 
 api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (a.me) me = a.me; for (const id of a.added) { const x = ((g && g.achievements) || []).find(y => y.id === id); if (x) { toast(`🏆 Achievement unlocked: ${x.icon} ${x.name}`, null, 6000); ovNote(`🏆 ${x.icon} ${x.name}`, 6000); } } refresh(); });
 api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
 api.on('external-missing', x => { const g = catalog.games.find(y => y.id === x.id); toast(`Couldn't find ${g ? g.name : 'the game'} where you pointed DB10. Press "Change game file…" on its page.`, null, 7000); });
-api.on('playing', p => { const was = playing; playing = p; if (!p && spHosts.length) stopAllHosts(true); playLog(was, p); if (p && !was) setTimeout(() => { if (playing) startHostClips(); }, 4000); if (!p && !spHosts.length) stopHostClips(); beat(); if (!p) { ovUp = false; setTimeout(syncXp, 2500); } else if (!was) setTimeout(() => ovNote(`${ovKey()} opens DB10 over the game · F8 saves a clip`, 6000), 6000); if (document.querySelector('#library.on')) renderLibrary(); });
+api.on('playing', p => { const was = playing; playing = p; if (!p) blState = null; if (!p && spHosts.length) stopAllHosts(true); playLog(was, p); if (p && !was) setTimeout(() => { if (playing) startHostClips(); }, 4000); if (!p && !spHosts.length) stopHostClips(); beat(); if (!p) { ovUp = false; setTimeout(syncXp, 2500); } else if (!was) setTimeout(() => ovNote(`${ovKey()} opens DB10 over the game · F8 saves a clip`, 6000), 6000); if (document.querySelector('#library.on')) renderLibrary(); });
 api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = u.live ? '✨ New update ready: click to refresh' : `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 
 
@@ -994,14 +1000,27 @@ const spFlush = async (pc, q) => { for (const c of q.splice(0)) { try { await pc
 const asks = new Map(); let askN = 0; // questions waiting for an answer: also answerable from the in-game overlay
 function ovNote(text, ms) { if (api.ovSend && playing) api.ovSend({ t: 'note', text, ms }); }
 function addAsk(msg, yes, no, ms) { const id = 'a' + ++askN; asks.set(id, { id, msg, yes, no }); setTimeout(() => { asks.delete(id); ovState(); }, ms); ovNote(`${msg}  ⟶ ${ovKey()} to answer`, 9000); ovState(); return () => { asks.delete(id); ovState(); }; }
-function askToast(msg, yes0, no0, ms = 25000) {
+function askToast(msg, yes0, no0, ms = 25000, extra = null) { // extra: a second way to say yes
   const wrap = document.createElement('div'); wrap.className = 'invite-toast'; let done = false;
   const end = f => () => { if (done) return; done = true; drop(); $('toast').hidden = true; f(); }, yes = end(yes0), no = end(no0), drop = addAsk(msg, yes, no, ms);
   const b1 = document.createElement('button'); b1.className = 'btn play small'; b1.textContent = 'Allow';
   const b2 = document.createElement('button'); b2.className = 'btn dark small'; b2.textContent = 'Deny';
   b1.onclick = yes; b2.onclick = no;
-  wrap.append(b1, b2); toast(msg, wrap, ms); setTimeout(() => { if (!done) { done = true; no0(); } }, ms);
+  wrap.append(b1, b2); if (extra) { const b3 = document.createElement('button'); b3.className = 'btn dark small'; b3.id = 'ask-extra'; b3.textContent = extra.label; b3.title = extra.tip; b3.onclick = () => { extra.run(); yes(); }; b1.after(b3); }
+  toast(msg, wrap, ms); setTimeout(() => { if (!done) { done = true; no0(); } }, ms);
 }
+// auto borderless: main.js switches the game; this is the toggle, what happened, and a hint for whoever is watching
+const BL_TIP = 'Full-screen games switch to borderless by themselves, so DB10 can show on top of them. The game looks the same.';
+async function setBorderless(on) { const l = await api.setBorderless(on); if (l) lib = l; document.querySelectorAll('.bl-on').forEach(c => { c.checked = !!lib.borderless; }); }
+const canBl = () => !!api.setBorderless && navigator.platform.indexOf('Win') === 0;
+let blState = null;
+const tellViewers = m => { for (const h of spHosts) { try { h.dc.send(JSON.stringify(m)); } catch { /* closed */ } } };
+api.on('borderless', ({ state }) => {
+  blState = state; tellViewers({ t: 'bl', s: state });
+  if (state === 'done') ovNote('🪟 Your game is borderless now, so DB10 can show on top of it', 5000);
+  else if (state === 'refused') toast("🪟 This game won't switch to borderless from outside. Pick Borderless or Windowed in the game's own video settings.", null, 12000);
+  else if (state === 'admin') toast("🪟 Couldn't switch this game to borderless, probably because it runs as administrator. Pick Borderless in the game's own video settings.", null, 12000);
+});
 async function spSignal(d, pubkey) {
   const from = String(d.from || '');
   if (d.guest) return guestSignal(d, pubkey);
@@ -1013,7 +1032,8 @@ async function spSignal(d, pubkey) {
     if (spHosts.length >= MAX_VIEWERS) return spSend(from, { ty: 'no', sid: d.sid, why: 'busy' });
     if (!playing) return spSend(from, { ty: 'no', sid: d.sid, why: 'idle' });
     const g = catalog.games.find(x => x.id === playing.id), p2 = spHosts.length ? ` too (with ${spHosts.map(h => h.label).join(', ')})` : '';
-    askToast(`👁 ${from} wants to watch you play ${playing.name}${p2}.${g && g.external ? ' They will see your whole main screen.' : ''}`, () => startHost(from, d.sid), () => spSend(from, { ty: 'no', sid: d.sid, why: 'denied' }));
+    askToast(`👁 ${from} wants to watch you play ${playing.name}${p2}.${g && g.external ? ' They will see your whole main screen.' : ''}`, () => startHost(from, d.sid), () => spSend(from, { ty: 'no', sid: d.sid, why: 'denied' }), 25000,
+      canBl() && g && g.external && !lib.borderless ? { label: 'Allow + auto borderless', tip: BL_TIP, run: () => setBorderless(true) } : null);
   } else if (hostBySid(d.sid) && hostBySid(d.sid).viewer.toLowerCase() === from.toLowerCase()) {
     await hostSignal(hostBySid(d.sid), d);
   } else if (spView && d.sid === spView.sid && from.toLowerCase() === spView.name.toLowerCase()) {
@@ -1138,7 +1158,7 @@ async function startHost(viewer, sid, remote = false, guest = null) {
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
   const slots = spHosts.map(x => x.slot), slot = [1, 2].find(n => !slots.includes(n)) || 3; // 3: watches
   const h = { viewer, label, remote, sid, pc, dc, mv, stream, q: [], guest, slot }; spHosts.push(h);
-  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper), fx: api.ovSend ? 1 : 0 })); if (spTv) dc.send(JSON.stringify({ t: 'fx', m: { k: 'tv', on: true, by: me.name } })); peopleChanged(); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label, on: slot })); } catch { /* closed */ } } });
+  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper), fx: api.ovSend ? 1 : 0 })); if (blState && blState !== 'done') dc.send(JSON.stringify({ t: 'bl', s: blState })); if (spTv) dc.send(JSON.stringify({ t: 'fx', m: { k: 'tv', on: true, by: me.name } })); peopleChanged(); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label, on: slot })); } catch { /* closed */ } } });
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
   h.stats = setInterval(async () => {
     if (!dc || dc.readyState !== 'open') return;
@@ -1331,7 +1351,8 @@ async function viewOffer(d) {
   const pc = v.pc = new RTCPeerConnection({ iceServers: SP_ICE });
   pc.ontrack = e => { const vid = $('sp-v'); if (vid && vid.srcObject !== e.streams[0]) { vid.srcObject = e.streams[0]; vid.muted = false; } if (!v.clip && e.track.kind === 'video') setTimeout(() => { if (spView === v && !v.clip) v.clip = clipMod.makeClipper(e.streams[0], 30); }, 1500); };
   pc.ondatachannel = e => { if (e.channel.label === 'mv') { v.mv = e.channel; return; } v.dc = e.channel; v.dc.onopen = ctlUi; v.dc.onmessage = x => { let m; try { m = JSON.parse(x.data); } catch { return; }
-    if (m.t === 'ctlok') { v.control = true; toast(`🎮 You're playing ${v.name}'s game!`); }
+    if (m.t === 'bl') { const why = { need: `🪟 ${v.name}'s game is in full screen, so your drawings and pop-ups can't show over it. Ask them to switch on "auto borderless" (right-click the DB10 icon by the clock).`, refused: `🪟 ${v.name}'s game won't switch to borderless by itself. It has to be picked in the game's video settings.`, done: `🪟 ${v.name}'s game is borderless now.` }; why.admin = why.refused; if (Object.hasOwn(why, m.s)) toast(why[m.s], null, 9000); }
+    else if (m.t === 'ctlok') { v.control = true; toast(`🎮 You're playing ${v.name}'s game!`); }
     else if (m.t === 'ctlno') { v.control = false; toast(m.why === 'full' ? 'Two people are playing already, so you can only watch for now.' : m.why === 'os' ? 'Playing someone else\'s game works when they are on Windows.' : `${v.name} said no to playing.`); }
     else if (m.t === 'ctloff') { v.control = false; releaseKeys(); toast(`${v.name} took back control.`); }
     else if (m.t === 'bye') { closeViewer(false); toast(`${v.name} stopped sharing.`); return; }
