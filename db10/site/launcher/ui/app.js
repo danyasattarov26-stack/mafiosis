@@ -1138,7 +1138,7 @@ async function startHost(viewer, sid, remote = false, guest = null) {
   const vt = stream.getVideoTracks()[0]; if (vt) vt.contentHint = 'motion'; // games: keep it smooth rather than sharp
   const slots = spHosts.map(x => x.slot), slot = [1, 2].find(n => !slots.includes(n)) || 3; // 3: watches
   const h = { viewer, label, remote, sid, pc, dc, mv, stream, q: [], guest, slot }; spHosts.push(h);
-  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper), fx: 1 })); if (spTv) dc.send(JSON.stringify({ t: 'fx', m: { k: 'tv', on: true, by: me.name } })); peopleChanged(); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label, on: slot })); } catch { /* closed */ } } });
+  dc.addEventListener('open', () => { try { dc.send(JSON.stringify({ t: 'slot', n: slot, of: spHosts.length, clips: !!(gameClip && gameClip.clipper), fx: api.ovSend ? 1 : 0 })); if (spTv) dc.send(JSON.stringify({ t: 'fx', m: { k: 'tv', on: true, by: me.name } })); peopleChanged(); } catch { /* closed */ } for (const o of spHosts) if (o !== h) { try { o.dc.send(JSON.stringify({ t: 'slot', n: o.slot, of: spHosts.length, other: label, on: slot })); } catch { /* closed */ } } });
   // tell the phone how the PC side is doing: which encoder, and whether the processor or the network holds it back
   h.stats = setInterval(async () => {
     if (!dc || dc.readyState !== 'open') return;
