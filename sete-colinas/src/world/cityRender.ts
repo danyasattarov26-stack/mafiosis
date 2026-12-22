@@ -1,4 +1,5 @@
 // Global instanced meshes for buildings, roofs, trees and lamps, refilled from the loaded chunks.
+import { lampField } from "./lampfield";
 import { facadeDetail } from "./facades";
 import { preset } from "../core/settings";
 import * as THREE from "three";
@@ -26,7 +27,7 @@ function buildingMaterial(detail: boolean) {
       .replace("#include <common>", `#include <common>
         uniform float uNight; uniform float uDet;
         varying vec2 vFac; varying vec3 vObjN; flat varying vec2 vSt; flat varying float vH; varying vec3 vTan; // flat: hashes of the seed must not flicker across a wall
-        float gLit = 0.0; float gGlass = 0.0; vec3 gB = vec3(0.0); float gR = 0.88;
+        float gLit = 0.0; vec3 gLitCol = vec3(1.0, 0.78, 0.45); float gGlass = 0.0; vec3 gB = vec3(0.0); float gR = 0.88;
         ${MAT_GLSL}
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); vec4 h = fract(sin(vec4(dot(i,vec2(127.1,311.7)), dot(i+vec2(1,0),vec2(127.1,311.7)), dot(i+vec2(0,1),vec2(127.1,311.7)), dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453); return mix(mix(h.x,h.y,f.x), mix(h.z,h.w,f.x), f.y); }
         // one painted tile, mirrored four ways like the real ones: 0 glaze, 1 pigment
@@ -126,7 +127,14 @@ function buildingMaterial(detail: boolean) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.09, 0.1), rail);
           }
           gGlass = frame * (1.0 - shut);
-          gLit = step(isGround > 0.5 ? 0.3 : 0.58, rnd) * frame;
+          gLit = step(isGround > 0.5 ? 0.3 : 0.66, rnd) * frame;
+          { // a lit room: brighter by the ceiling lamp, darker shapes of furniture below, curtains glowing; the odd television
+            float h = fract(rnd * 37.3), wx = (px - wr.x) / (wr.y - wr.x), wy = (wr.w - fr.y) / (wr.w - wr.z);
+            vec3 warm = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.76, 0.48), h); if (h > 0.9) warm = vec3(0.32, 0.5, 0.95) * (0.75 + 0.25 * sin(uNight * 7.0 + h * 90.0));
+            float lampy = exp(-3.5 * length(vec2(wx - 0.2 - 0.6 * h, (wy - 0.85) * 0.8))), shape = smoothstep(0.02, 0.05, wy - 0.22 - 0.14 * step(0.45, fract(wx * 1.7 + h * 5.0)));
+            gLitCol = warm * (0.16 + 0.95 * lampy) * (0.35 + 0.65 * shape) * (0.55 + 0.6 * fract(h * 13.0));
+            if (glass.r > 0.2) gLitCol = warm * glass * 1.5;
+          }
         }
         if (style < 2.5 || style > 5.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.52, 0.45), sill);
@@ -144,7 +152,7 @@ function buildingMaterial(detail: boolean) {
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         { float fd = gB.z * (1.0 - smoothstep(20.0, 70.0, length(vViewPosition)) * (1.0 - gGlass));
           if (abs(vObjN.y) < 0.5 && fd > 0.01) normal = normalize(normal + (vTan * gB.x + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * gB.y) * fd); }`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.78, 0.45) * gLit * uNight * 1.6;");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += gLitCol * gLit * uNight;");
   };
   return m;
 }
@@ -370,7 +378,7 @@ function lanternGeometry() {
 }
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-const COLOR = new THREE.Color();
+const COLOR = new THREE.Color(), SODIUM = new THREE.Color(1, 0.62, 0.28);
 
 class Tier {
   mesh: THREE.InstancedMesh;
@@ -512,6 +520,7 @@ export class CityRenderer {
     }
     this.lamps.finish(l); this.lanterns.finish(l);
     this.lampList = lampChunks.flatMap((c) => c.lamps);
+    lampField.set("street", this.lampList.map((l) => ({ x: l.x + Math.sin(l.rot) * 0.85, y: l.y, z: l.z + Math.cos(l.rot) * 0.85, r: 24, c: SODIUM, k: 5.5 })));
   }
   lampList: Lamp[] = [];
 

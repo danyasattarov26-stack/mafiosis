@@ -1,3 +1,4 @@
+import { lampField } from "../world/lampfield";
 import * as THREE from "three";
 import { SETTINGS, preset } from "../core/settings";
 import { GAME_TITLE, Quality } from "../config";
@@ -168,6 +169,7 @@ export class Game {
       this.water.update(this.time, this.sky.sunDir, skyU.uSunCol.value, skyU.uTop.value, skyU.uHorizon.value, this.sky.night);
       this.city.updateGlows(this.camera, this.sky.night);
       this.city.facades.update(this.focus.x, this.focus.z);
+      lampField.update(this.focus.x, this.focus.z, this.sky.night);
     }
     this.chunks.update(this.camera.position, this.focus, 4);
     const ov = this.camOverride ?? (window as any).__cam;

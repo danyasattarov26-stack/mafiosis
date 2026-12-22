@@ -2,6 +2,7 @@
 // behind the glass (shelves of goods, a counter, tiled floor, warm lamps), with a painted name board above and a
 // striped awning. Three instanced draws for every shop near you.
 import * as THREE from "three";
+import type { Glow } from "./lampfield";
 
 export const SHOPS = ["PADARIA", "PASTELARIA", "CAFÉ CENTRAL", "FARMÁCIA", "LIVRARIA", "SAPATARIA", "BARBEARIA", "MERCEARIA", "TALHO", "FLORISTA", "TASCA DO ZÉ", "OURIVESARIA", "PAPELARIA", "FRUTARIA", "RETROSARIA", "DISCOTECA"];
 const BOARD = ["#1f3b2c", "#5b1f1c", "#2b2118", "#e9e2d0", "#1d2f4a", "#3a2a1c", "#7c1d1d", "#d9b24a"];
@@ -18,7 +19,7 @@ function boards() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), O = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+const SPILL = new THREE.Color(1, 0.78, 0.5), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), O = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
 
 export class ShopFronts {
   glass: THREE.InstancedMesh; board: THREE.InstancedMesh; awning: THREE.InstancedMesh;
@@ -77,13 +78,16 @@ export class ShopFronts {
     this.board = mk(new THREE.BoxGeometry(2.7, 0.5, 0.12).translate(0, 0, 0.06), board, false);
     this.awning = mk(aw, cloth, true);
   }
-  begin() { this.n = 0; }
+  /** light spilling onto the pavement */
+  glow: Glow[] = [];
+  begin() { this.n = 0; this.glow = []; }
   add(x: number, y: number, z: number, yaw: number, seed: number, awning: THREE.Color | null) {
     if (this.n >= this.max) return; const i = this.n++;
     Q.setFromAxisAngle(Y, yaw); const s = Math.sin(yaw), c = Math.cos(yaw);
     M.compose(P.set(x + s * 0.06, y + 0.1, z + c * 0.06), Q, O); this.glass.setMatrixAt(i, M);
     const k = Math.floor(seed * 16); C.setRGB((seed * 7.7) % 1, (k + 0.5) / 16, 0); this.glass.setColorAt(i, C); this.board.setColorAt(i, C);
     M.setPosition(x + s * 0.03, y + 2.95, z + c * 0.03); this.board.setMatrixAt(i, M);
+    this.glow.push({ x: x + s * 1.4, y, z: z + c * 1.4, r: 9, c: SPILL, k: 4 });
     if (awning) { M.setPosition(x + s * 0.1, y + 3.15, z + c * 0.1); this.awning.setColorAt(i, awning); } else M.setPosition(0, -500, 0);
     this.awning.setMatrixAt(i, M);
   }

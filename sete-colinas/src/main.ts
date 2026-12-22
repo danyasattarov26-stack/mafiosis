@@ -1,3 +1,4 @@
+import "./world/lampfield"; // first: it patches three's lighting before any material compiles
 import { loadMaterials } from "./world/materials";
 import * as THREE from "three";
 import { GAME_TITLE, initialQuality, IS_TOUCH, WORLD_X0 } from "./config";

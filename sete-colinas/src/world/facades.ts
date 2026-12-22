@@ -9,6 +9,7 @@ import { heightAt } from "./heightmap";
 import { stone } from "./materials";
 import { isWing } from "./praca";
 import { ShopFronts } from "./shopfront";
+import { lampField } from "./lampfield";
 
 // [box instances, railing instances, radius m] per graphics preset
 const BUDGET: Record<string, [number, number, number]> = {
@@ -114,7 +115,7 @@ export class Facades {
     list.sort((a, b) => a[1] - b[1]);
     this.nt = 0; this.nr = 0; this.ns = 0; this.nd = 0; this.shops.begin();
     for (const [b] of list) { if (!this.building(b)) break; }
-    this.shops.end(); this.door.count = this.nd; this.door.instanceMatrix.needsUpdate = true; this.door.instanceColor!.needsUpdate = true;
+    this.shops.end(); lampField.set("shops", this.shops.glow); this.door.count = this.nd; this.door.instanceMatrix.needsUpdate = true; this.door.instanceColor!.needsUpdate = true;
     this.trim.count = this.nt; this.rail.count = this.nr; this.sash.count = this.ns; this.sash.instanceMatrix.needsUpdate = true; this.sash.instanceColor!.needsUpdate = true;
     this.trim.instanceMatrix.needsUpdate = true; this.trim.instanceColor!.needsUpdate = true; this.rail.instanceMatrix.needsUpdate = true;
   }

@@ -19,8 +19,9 @@ void main(){
   col += uSunCol * (pow(sd, 900.0) * 30.0 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12 * (1.0 - up));
   // stars
   if (uNight > 0.01 && d.y > 0.0) {
-    vec3 q = floor(d * 380.0);
-    float s = step(0.9975, h31(q)) * uNight * smoothstep(0.0, 0.25, d.y);
+    // points of light of many sizes, not squares
+    vec3 p3 = d * 260.0, q = floor(p3); float h = h31(q), s = 0.0;
+    if (h > 0.996) { vec3 o = 0.3 + 0.4 * vec3(h31(q + 1.7), h31(q + 5.1), h31(q + 9.3)); float mag = pow(h31(q + 3.3), 5.0); s = smoothstep(0.32, 0.0, length(fract(p3) - o)) * (0.12 + 1.4 * mag) * uNight * smoothstep(0.02, 0.4, d.y); }
     col += vec3(s);
   }
   // fair-weather clouds drifting in from the sea, lit from the sun's side
