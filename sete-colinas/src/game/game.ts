@@ -180,7 +180,7 @@ export class Game {
     const ov = this.camOverride ?? (window as any).__cam;
     if (ov) { this.camera.position.set(ov[0], ov[1], ov[2]); this.camera.lookAt(ov[3], ov[4], ov[5]); this.focus.set(ov[3], ov[4], ov[5]); }
     this.renderer.info.reset();
-    if (this.post?.enabled) this.post.render(this.renderer, this.scene, this.camera, this.time, this.sky.night);
+    if (this.post?.enabled) this.post.render(this.renderer, this.scene, this.camera, this.time, this.sky.night, { dir: this.sky.sunDir, col: (this.sky.sky.material as THREE.ShaderMaterial).uniforms.uSunCol.value, haze: this.sky.fogColor });
     else this.renderer.render(this.scene, this.camera);
     this.input.endFrame();
     this.frameMs = performance.now() - t0;

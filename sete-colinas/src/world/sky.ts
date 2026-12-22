@@ -46,8 +46,8 @@ interface Key { e: number; top: number; hor: number; sun: number; sunI: number; 
 const KEYS: Key[] = [
   { e: -0.5, top: 0x0b1430, hor: 0x1e2c4c, sun: 0x8ea2dc, sunI: 0.12, amb: 0.95, ambSky: 0x6a7cb0, ambGround: 0x34303a, fog: 0x1a2440 },
   { e: -0.08, top: 0x1f3058, hor: 0x56587a, sun: 0x9ca2d4, sunI: 0.1, amb: 0.95, ambSky: 0x7080b0, ambGround: 0x3e3640, fog: 0x34405e },
-  { e: 0.02, top: 0x3c5a8c, hor: 0xf0905a, sun: 0xff8a4a, sunI: 1.2, amb: 0.55, ambSky: 0x8a90b0, ambGround: 0x6a4a3a, fog: 0xc8906a },
-  { e: 0.18, top: 0x4f86c6, hor: 0xf5c896, sun: 0xffc488, sunI: 2.4, amb: 0.7, ambSky: 0xa9c4e8, ambGround: 0x8a7458, fog: 0xd9c4a6 },
+  { e: 0.02, top: 0x3c5a8c, hor: 0xf0905a, sun: 0xff7a3a, sunI: 1.6, amb: 0.75, ambSky: 0x8a90b0, ambGround: 0x6a4a3a, fog: 0xc8906a },
+  { e: 0.18, top: 0x4f86c6, hor: 0xf7bd84, sun: 0xffa964, sunI: 3.1, amb: 1.0, ambSky: 0xa9c4e8, ambGround: 0x8a7458, fog: 0xdcb892 },
   { e: 0.6, top: 0x3f7fd0, hor: 0xbfd8ec, sun: 0xfff0dc, sunI: 3.0, amb: 0.8, ambSky: 0xbcd6f2, ambGround: 0x9a8a70, fog: 0xbfd3e2 },
   { e: 1.6, top: 0x3a78cc, hor: 0xb8d4ec, sun: 0xfff6ea, sunI: 3.2, amb: 0.85, ambSky: 0xc0daf4, ambGround: 0x9e8e74, fog: 0xbfd3e2 },
 ];

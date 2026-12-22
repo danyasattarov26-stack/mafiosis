@@ -365,7 +365,7 @@ export class Traffic {
     this.lights();
   }
 
-  private lights() {
+  private lights() { // (parked cars have theirs off)
     const L = this.lamps ??= new Lamps(this.scene, this.cars.length * 8);
     L.begin();
     for (const c of this.cars) {

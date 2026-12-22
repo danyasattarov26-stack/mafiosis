@@ -99,7 +99,8 @@ export function buildChunkMask(ci: number, cj: number) {
     const code = gi < 0 || gj < 0 || gi >= GN || gj >= GNZ ? 0 : data.ground[gj * GN + gi];
     const k = (j * n + i) * 4;
     img.data[k + 3] = 255;
-    if (code === G.Plaza) { img.data[k + 1] = 255; any = true; }
+    if (code === G.Plaza) { img.data[k + 1] = img.data[k + 2] = 255; // green + blue: a square, where the patterned paving goes
+      any = true; }
     else if (code === G.Apron) { img.data[k] = 255; any = true; }
   }
   if (any) {

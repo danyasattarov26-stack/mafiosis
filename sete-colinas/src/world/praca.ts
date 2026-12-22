@@ -40,7 +40,7 @@ export function planPraca() {
 }
 
 export function buildPraca(scene: THREE.Scene, shadows: boolean) {
-  const white = stone(new THREE.MeshStandardMaterial({ color: 0xcfc4aa, roughness: 0.85 }), 0.3, true), dark = new THREE.MeshStandardMaterial({ color: 0x15130f, roughness: 1 });
+  const white = stone(new THREE.MeshStandardMaterial({ color: 0xcfc4aa, roughness: 0.85 }), 0.3, true), dark = stone(new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 1 }), 0.3);
   const put = (g: THREE.BufferGeometry, m: THREE.Material, at?: THREE.Matrix4) => { const o = new THREE.Mesh(g, m); if (at) o.applyMatrix4(at); o.castShadow = shadows; o.receiveShadow = true; o.matrixAutoUpdate = false; o.updateMatrix(); scene.add(o); return o; };
 
   // ---- arcades: one bay repeated along every wing face that looks onto the square ----
