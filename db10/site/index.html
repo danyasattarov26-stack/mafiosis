@@ -30,14 +30,13 @@ a { color: inherit; } h1, h2, p { margin: 0; }
 
 /* the room: the cover in the middle is the lamp, a blurred copy of it is the light on the walls */
 .room { position: relative; min-height: 100svh; padding-top: 84px; padding-bottom: 28px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; isolation: isolate; }
-.wash { position: absolute; z-index: -1; left: 50%; top: 46%; width: 130vmax; height: 100vmax; translate: -50% -50%; background-size: cover; background-position: center; filter: blur(90px) saturate(1.5); opacity: 0; transition: opacity .9s; -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 72%); mask: radial-gradient(closest-side, #000 10%, transparent 72%); }
-.wash.on { opacity: .72; }
+.wash { position: absolute; z-index: -1; left: 50%; top: 46%; width: 130vmax; height: 100vmax; translate: -50% -50%; background: center/100% 100% no-repeat; opacity: 0; transition: opacity .9s; } /* the pictures come ready blurred */
+.wash.on { opacity: 1; }
 .room::after { content: ''; position: absolute; z-index: -1; inset: auto 0 0; height: 180px; background: linear-gradient(transparent, #000); }
 .hello { text-align: center; padding-inline: 20px; } .hello h1 { font: 300 clamp(25px, 3.7vw, 46px)/1.2 var(--display); letter-spacing: -.03em; text-wrap: balance; }
 .shelf { position: relative; height: calc(var(--h) * 1.12); margin-top: 18px; perspective: 1300px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; } .shelf.held { cursor: grabbing; }
-.cover { position: absolute; left: 50%; top: 0; height: var(--h); aspect-ratio: 2/3; margin-left: calc(var(--h) / -3); border-radius: 10px; overflow: hidden; background: #111 center/cover; will-change: transform; -webkit-box-reflect: below 6px linear-gradient(transparent 82%, #ffffff30); }
-.cover img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; } .cover i { position: absolute; inset: 0; background: #000; }
-.cover.mid { box-shadow: 0 0 90px rgb(var(--lit) / .45); }
+.cover { position: absolute; left: 50%; top: 0; height: var(--h); aspect-ratio: 2/3; margin-left: calc(var(--h) / -3); will-change: transform; }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; border-radius: 10px; background: #111; } .cover .re { position: absolute; left: 0; top: calc(100% + 6px); height: auto; aspect-ratio: 260/72; background: none; } .cover i { position: absolute; inset: 0; background: #000; border-radius: 10px; will-change: opacity; }
 .now { position: relative; z-index: 3; display: grid; grid-template-columns: 52px minmax(0, 480px) 52px; justify-content: center; align-items: center; gap: 20px; text-align: center; padding-inline: 16px; }
 .now h2 { font: 500 clamp(18px, 2.1vw, 25px)/1.25 var(--display); letter-spacing: -.02em; } .now p { color: #d3d0de; margin: 4px 0 14px; min-height: 1.6em; }
 .turn { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--edge); background: #0006; color: #fff; cursor: pointer; display: grid; place-items: center; } .turn:hover { background: #ffffff24; } .turn svg { width: 20px; }
@@ -107,25 +106,25 @@ const inBrowser = g => !g.comingSoon && !g.paid && !!g.url, linkOf = g => inBrow
 const n = () => games.length, wrap = i => ((i % n()) + n()) % n();
 
 function place() { // covers stand side by side; the further from the middle, the more they turn away and the darker they get
-  const w = covers[0].offsetWidth, tight = innerWidth < 760 ? .78 : .86;
+  const w = place.w ||= covers[0].offsetWidth, tight = innerWidth < 760 ? .78 : .86;
   covers.forEach((c, i) => {
     let d = wrap(i - pos); if (d > n() / 2) d -= n(); const a = Math.abs(d), s = Math.sign(d), near = Math.min(1, a);
     c.style.visibility = a > 5.4 ? 'hidden' : ''; if (a > 5.4) return;
     c.style.transform = `translateX(${s * (near * w * tight + Math.max(0, a - 1) * w * .62)}px) translateZ(${-near * 190 - Math.max(0, a - 1) * 60}px) rotateY(${-s * near * 38}deg)`;
-    c.style.zIndex = 100 - Math.round(a * 10); c.lastChild.style.opacity = Math.min(.86, near * .34 + Math.max(0, a - 1) * .15); c.classList.toggle('mid', a < .5);
+    c.style.zIndex = 100 - Math.round(a * 10); c.lastChild.style.opacity = Math.min(.86, near * .34 + Math.max(0, a - 1) * .15);
   });
 }
 function run() { cancelAnimationFrame(raf); if (still) { pos = at; return place(); } const step = () => { const d = at - pos; pos = Math.abs(d) < .002 ? at : pos + d * .14; place(); if (pos !== at) raf = requestAnimationFrame(step); }; step(); }
 function lamp(g) { // the strongest colour on the cover
   if (colours[g.id]) return Promise.resolve(colours[g.id]);
   return new Promise(ok => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = 24; c.height = 36; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 24, 36); const p = x.getImageData(0, 0, 24, 36).data; let best = [150, 140, 220], score = 0;
-    for (let i = 0; i < p.length; i += 4) { const hi = Math.max(p[i], p[i + 1], p[i + 2]), lo = Math.min(p[i], p[i + 1], p[i + 2]), v = (hi - lo) * (hi / 255); if (v > score) { score = v; best = [p[i], p[i + 1], p[i + 2]]; } } ok(colours[g.id] = best); }; im.onerror = () => ok([150, 140, 220]); im.src = '/' + g.cover; });
+    for (let i = 0; i < p.length; i += 4) { const hi = Math.max(p[i], p[i + 1], p[i + 2]), lo = Math.min(p[i], p[i + 1], p[i + 2]), v = (hi - lo) * (hi / 255); if (v > score) { score = v; best = [p[i], p[i + 1], p[i + 2]]; } } ok(colours[g.id] = best); }; im.onerror = () => ok([150, 140, 220]); im.src = `/img/s/${g.id}.webp`; });
 }
 function show() {
   const i = wrap(Math.round(at)), g = games[i]; if (show.g === g) return; show.g = g;
   $('n-name').textContent = g.name; $('n-tag').textContent = g.tagline; const go = $('n-go'); go.href = linkOf(g); go.textContent = inBrowser(g) ? 'Play' : g.comingSoon ? 'Coming soon' : 'Get it in the launcher'; go.classList.toggle('off', !!g.comingSoon);
-  const w = document.querySelectorAll('.wash'); w[washN].classList.remove('on'); washN = 1 - washN; w[washN].style.backgroundImage = `url("/${g.cover}")`; w[washN].classList.add('on');
-  lamp(g).then(c => { if (show.g !== g) return; const r = document.documentElement.style; r.setProperty('--lit', c.join(' ')); r.setProperty('--on', c[0] * .3 + c[1] * .59 + c[2] * .11 > 125 ? '#000' : '#fff'); });
+  const w = document.querySelectorAll('.wash'); w[washN].classList.remove('on'); washN = 1 - washN; w[washN].style.backgroundImage = `url("/img/s/${g.id}-lit.webp")`; w[washN].classList.add('on');
+  lamp(g).then(c => { if (show.g !== g) return; const r = $('n-go').style; r.setProperty('--lit', c.join(' ')); r.setProperty('--on', c[0] * .3 + c[1] * .59 + c[2] * .11 > 125 ? '#000' : '#fff'); });
 }
 const turn = by => { at = Math.round(at) + by; show(); run(); };
 
@@ -133,14 +132,14 @@ function start(cat, rel) {
   games = cat.games.map(g => rel && rel[g.id] ? { ...g, comingSoon: false } : g);
   const rank = g => { const i = FIRST.indexOf(g.id); return i < 0 ? 99 + (g.comingSoon ? 1 : 0) : i; }; games = games.map((g, i) => [g, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
   const late = games.filter(g => g.comingSoon); games = games.filter(g => !g.comingSoon); games.splice(games.length >> 1, 0, ...late); // not next to the first cover
-  covers = games.map(g => { const c = el('div', 'cover'), im = new Image(); im.src = '/' + g.cover; im.alt = ''; im.draggable = false; c.append(im, el('i')); $('shelf').append(c); return c; });
-  for (const g of [...games.filter(g => !g.comingSoon), ...late]) { const li = el('li'), a = el('a'), im = new Image(), d = el('div'); a.href = linkOf(g); im.loading = 'lazy'; im.src = '/' + g.icon; im.alt = ''; d.append(el('b', '', g.name), el('span', '', g.comingSoon ? 'Coming soon' : inBrowser(g) ? g.tagline : g.tagline + ' In the launcher.')); a.append(im, d); li.append(a); $('list').append(li); }
-  if (!still) pos = -2.5; show(); run(); addEventListener('resize', place);
+  covers = games.map(g => { const c = el('div', 'cover'), im = new Image(), re = new Image(); im.src = `/img/s/${g.id}.webp`; re.src = `/img/s/${g.id}-re.webp`; re.className = 're'; im.decoding = re.decoding = 'async'; re.alt = im.alt = ''; im.draggable = false; c.append(im, re, el('i')); $('shelf').append(c); return c; });
+  for (const g of [...games.filter(g => !g.comingSoon), ...late]) { const li = el('li'), a = el('a'), im = new Image(), d = el('div'); a.href = linkOf(g); im.loading = 'lazy'; im.src = `/img/s/${g.id}-icon.webp`; im.decoding = 'async'; im.alt = ''; d.append(el('b', '', g.name), el('span', '', g.comingSoon ? 'Coming soon' : inBrowser(g) ? g.tagline : g.tagline + ' In the launcher.')); a.append(im, d); li.append(a); $('list').append(li); }
+  if (!still) pos = -2.5; show(); run(); addEventListener('resize', () => { place.w = 0; place(); });
   $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1);
   addEventListener('keydown', e => { if (scrollY > innerHeight * .6 || e.ctrlKey || e.altKey || e.metaKey) return; if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); });
-  const s = $('shelf'); let from = null;
+  const s = $('shelf'); let from = null, moving = 0;
   s.onpointerdown = e => { if (e.button) return; from = { x: e.clientX, at: pos, moved: false }; cancelAnimationFrame(raf); };
-  addEventListener('pointermove', e => { if (!from) return; const d = e.clientX - from.x; if (Math.abs(d) > 6) from.moved = true; if (!from.moved) return; s.classList.add('held'); at = pos = from.at - d / (covers[0].offsetWidth * .8); place(); show(); });
+  addEventListener('pointermove', e => { if (!from) return; const d = e.clientX - from.x; if (Math.abs(d) > 6) from.moved = true; if (!from.moved) return; s.classList.add('held'); at = pos = from.at - d / (place.w * .8); if (!moving) moving = requestAnimationFrame(() => { moving = 0; place(); show(); }); });
   const drop = e => { if (!from) return; const f = from; from = null; s.classList.remove('held'); at = Math.round(at);
     if (!f.moved && e.type === 'pointerup') { // a tap: the middle cover plays, the others come to the middle
       const hit = document.elementsFromPoint(e.clientX, e.clientY).find(x => covers.includes(x)); if (hit) { let d = wrap(covers.indexOf(hit) - at); if (d > n() / 2) d -= n(); if (d === 0) { location.href = linkOf(games[wrap(at)]); return; } at += d; } }
@@ -149,7 +148,7 @@ function start(cat, rel) {
   let wheelAt = 0; s.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); if (Date.now() - wheelAt > 180) { wheelAt = Date.now(); turn(Math.sign(e.deltaX)); } }, { passive: false });
 }
 const soon = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, {}))]);
-Promise.all([fetch('/games.json', { cache: 'no-store' }).then(r => r.json()), soon(fetch('/api/account?op=releases').then(r => r.json()).catch(() => ({})), 1200)])
+Promise.all([fetch('/games.json', { cache: 'no-store' }).then(r => r.json()), soon(fetch('/api/account?op=releases').then(r => r.json()).catch(() => ({})), 300)])
   .then(([cat, rel]) => start(cat, rel.releases)).catch(() => { $('n-name').textContent = "The games didn't load"; $('n-tag').textContent = 'Check your internet, then reload the page.'; const g = $('n-go'); g.textContent = 'Reload'; g.href = '/'; });
 </script>
 </body>

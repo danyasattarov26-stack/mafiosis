@@ -134,7 +134,7 @@ const day = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'nume
 Promise.all([fetch('/games.json', { cache: 'no-store' }).then(r => r.json()), fetch('/api/account?op=releases').then(r => r.json()).catch(() => ({}))]).then(([cat, rel]) => {
   const L = cat.launcher; $('dl-win').href = L.windows; if (L.mac) $('dl-mac').href = L.mac; $('ver').textContent = `Version ${L.version}, for Windows 10 and 11 or a Mac with an Apple chip`;
   for (const g of cat.games) { const out = rel.releases && rel.releases[g.id], soon = g.comingSoon && !out;
-    const li = el('li'), im = new Image(), d = el('div'); li.id = g.id; im.loading = 'lazy'; im.src = '/' + g.icon; im.alt = ''; d.append(el('b', g.name), el('span', soon ? 'Coming soon' : g.tagline)); li.append(im, d);
+    const li = el('li'), im = new Image(), d = el('div'); li.id = g.id; im.loading = 'lazy'; im.src = `/img/s/${g.id}-icon.webp`; im.alt = ''; d.append(el('b', g.name), el('span', soon ? 'Coming soon' : g.tagline)); li.append(im, d);
     if (!soon) { const a = el('a', g.paid || !g.url ? 'Get' : 'Play'); a.href = g.paid || !g.url ? L.windows : '/' + g.id; a.setAttribute('aria-label', a.textContent + ' ' + g.name); li.append(a); } $('list').append(li); }
   const news = cat.games.flatMap(g => (g.news || []).map(n => ({ ...n, game: g.name }))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   for (const n of news) { const r = el('div'), t = el('time', day(n.date)), b = el('div'); b.style.cssText = 'display:block;padding:0;border:0'; t.dateTime = n.date; b.append(el('b', n.game), el('p', n.text)); r.append(t, b); $('changes').append(r); }
