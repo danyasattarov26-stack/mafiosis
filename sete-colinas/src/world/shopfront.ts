@@ -87,7 +87,7 @@ export class ShopFronts {
     M.compose(P.set(x + s * 0.06, y + 0.1, z + c * 0.06), Q, O); this.glass.setMatrixAt(i, M);
     const k = Math.floor(seed * 16); C.setRGB((seed * 7.7) % 1, (k + 0.5) / 16, 0); this.glass.setColorAt(i, C); this.board.setColorAt(i, C);
     M.setPosition(x + s * 0.03, y + 2.95, z + c * 0.03); this.board.setMatrixAt(i, M);
-    this.glow.push({ x: x + s * 1.4, y, z: z + c * 1.4, r: 9, c: SPILL, k: 4 });
+    this.glow.push({ x: x + s * 1.4, y, z: z + c * 1.4, r: 9, c: SPILL, k: 2.2 });
     if (awning) { M.setPosition(x + s * 0.1, y + 3.15, z + c * 0.1); this.awning.setColorAt(i, awning); } else M.setPosition(0, -500, 0);
     this.awning.setMatrixAt(i, M);
   }

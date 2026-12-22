@@ -31,6 +31,14 @@ const column = (x: number, y: number, z: number, r: number, h: number) => [
   box(x, y + r * 0.35, z, r * 3, r * 0.7, r * 3), cyl(x, y + r * 0.95, z, r * 1.1, r * 1.35, r * 0.5), cyl(x, y + h * 0.5, z, r * 0.84, r, h - r * 3.2, 20),
   cyl(x, y + h - r * 1.5, z, r * 1.45, r * 0.85, r * 1.7, 10), box(x, y + h - r * 0.35, z, r * 3, r * 0.6, r * 3)];
 
+/** what's solid: call before the first chunks load their physics */
+export function planPraca() {
+  const g0 = heightAt(ARCH.x, ARCH.z) - 0.3, W = 23, L = 9;
+  // you walk and drive through the middle
+  const side = (u: number, y: number, hx: number, hy: number) => addStaticBox({ x: ARCH.x + u * Math.cos(ARCH.rot), z: ARCH.z - u * Math.sin(ARCH.rot), y: g0 + y, hx, hy, hz: L / 2 + 1.8, rot: ARCH.rot });
+  side(-7.9, 9, 3.6, 9); side(7.9, 9, 3.6, 9); side(0, 21, W / 2, 6);
+}
+
 export function buildPraca(scene: THREE.Scene, shadows: boolean) {
   const white = stone(new THREE.MeshStandardMaterial({ color: 0xcfc4aa, roughness: 0.85 }), 0.3, true), dark = new THREE.MeshStandardMaterial({ color: 0x15130f, roughness: 1 });
   const put = (g: THREE.BufferGeometry, m: THREE.Material, at?: THREE.Matrix4) => { const o = new THREE.Mesh(g, m); if (at) o.applyMatrix4(at); o.castShadow = shadows; o.receiveShadow = true; o.matrixAutoUpdate = false; o.updateMatrix(); scene.add(o); return o; };
@@ -74,10 +82,6 @@ export function buildPraca(scene: THREE.Scene, shadows: boolean) {
   const arm = (len: number, a: number) => { const h = new THREE.Mesh(new THREE.BoxGeometry(0.1, len, 0.04).translate(0, len / 2 - 0.1, 0.04), dark); h.rotation.z = a; face.add(h); }; arm(0.75, -0.7); arm(1.1, 1.9);
   for (let i = 0; i < 12; i++) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.03).translate(0, 1.05, 0.03), dark); h.rotation.z = i * Math.PI / 6; face.add(h); }
   const clock = new THREE.Group(); clock.add(face); clock.applyMatrix4(M); scene.add(clock);
-  // you walk and drive through the middle
-  const side = (u: number, y: number, hx: number, hy: number) => addStaticBox({ x: ARCH.x + u * Math.cos(ARCH.rot), z: ARCH.z - u * Math.sin(ARCH.rot), y: g0 + y, hx, hy, hz: L / 2 + 1.8, rot: ARCH.rot });
-  side(-7.9, 9, 3.6, 9); side(7.9, 9, 3.6, 9); side(0, 21, W / 2, 6);
-
   // ---- statues: heroes over the columns, Glory crowning Genius and Valour on top; carved from the game's own people ----
   void (async () => {
     const marble = stone(new THREE.MeshStandardMaterial({ color: 0xd2c8b0, roughness: 0.8 }), 0.9), all: THREE.BufferGeometry[] = [];

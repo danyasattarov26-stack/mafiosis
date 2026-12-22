@@ -20,7 +20,7 @@ import { loadRdCars } from "./world/rdCars";
 import * as kits from "./world/kits";
 import { placeLandmarks } from "./world/places";
 import { buildWonderland } from "./world/wonderland";
-import { buildPraca } from "./world/praca";
+import { buildPraca, planPraca } from "./world/praca";
 import { makeKing } from "./world/king";
 import { buildMonuments, KING } from "./world/monuments";
 import { buildTerminal, TERMINAL } from "./world/terminal";
@@ -100,6 +100,7 @@ async function boot() {
   const wonder = buildWonderland();
   planMetro();
   planTrains();
+  planPraca();
   populateAndBucket();
   progress(0.7, "Loading vehicles…"); await nextFrame();
   await modelsP;
