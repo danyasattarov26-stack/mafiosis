@@ -8,6 +8,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gltf, trim } from "../core/gltf";
 import { preset } from "../core/settings";
+import { IS_TOUCH } from "../config";
 
 export const CIVILIANS = ["m02", "f01", "m04", "f02", "m06", "f05", "f07", "bm2", "f09", "m09", "f14", "m10", "f15", "bf1", "m17", "f17", "bm7"] as const;
 export const COPS = ["psp1", "psp2", "psp3"] as const;
@@ -44,7 +45,9 @@ export function loadFolk(key: string): Promise<THREE.Object3D | null> {
   return p;
 }
 export const folkLoaded = (key: string) => protos.has(key);
-export async function loadFolkAll(keys: readonly string[]) { await Promise.all([...new Set(keys)].map(loadFolk)); }
+export async function loadFolkAll(keys: readonly string[]) {
+  if (IS_TOUCH) { for (const k of new Set(keys)) await loadFolk(k); return; } // one at a time: unpacking them all at once is what phones run out of memory on
+  await Promise.all([...new Set(keys)].map(loadFolk)); }
 
 function prepare(root: THREE.Object3D) {
   const box = new THREE.Box3();
@@ -68,7 +71,8 @@ function prepare(root: THREE.Object3D) {
 
 /** a fresh, independently posable copy of a loaded character, or null */
 export function makeFolk(key: string): THREE.Object3D | null {
-  const p = protos.get(key);
+  // phones carry a smaller cast: someone else stands in
+  const p = protos.get(key) ?? (protos.size ? [...protos.values()][(key.charCodeAt(0) * 7 + key.charCodeAt(key.length - 1)) % protos.size] : undefined);
   if (!p) return null;
   const c = SkeletonUtils.clone(p);
   let sk: THREE.Skeleton | null = null; // head, body and hair share one skeleton

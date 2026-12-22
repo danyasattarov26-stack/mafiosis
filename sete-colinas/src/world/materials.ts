@@ -17,6 +17,7 @@ export async function loadMaterials() {
   for (let k = 0; k < LAYERS; k++) { g.drawImage(img, 0, k * n, n, n, 0, 0, n, n); data.set(g.getImageData(0, 0, n, n).data, k * n * n * 4); }
   const t = new THREE.DataArrayTexture(data, n, n, LAYERS);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = small ? 4 : 8;
+  t.onUpdate = () => { (t.image as { data: Uint8Array | null }).data = null; }; // on the graphics card now: drop our copy
   t.needsUpdate = true; matTex.value.dispose(); matTex.value = t;
 }
 

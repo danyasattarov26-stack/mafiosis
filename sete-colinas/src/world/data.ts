@@ -1,3 +1,5 @@
+import { IS_TOUCH } from "../config";
+import { TINY } from "../core/settings";
 // The real Lisbon, baked offline from Overture Maps (OpenStreetMap) and Terrarium elevation by tools/osm/bake.py:
 // height grid, ground cover raster, parish raster, road graph, building boxes and named places.
 // Coordinates: x = east, z = south, metres from 38.735 N, 9.16 W.
@@ -68,6 +70,11 @@ async function grid(f: string) {
   return { w, h, px: new Uint8Array(b, 12, w * h) };
 }
 
+/** Phones can't hold all of greater Lisbon: the city, the airport and the beaches are complete; beyond, only the big buildings,
+ * the main roads and the streets round each station. */
+const R = TINY ? 300 : 600; let towns: { x: number; z: number }[] = [];
+const whole = (x: number, z: number) => !IS_TOUCH || Math.hypot(x - 1200, z - 2400) < (TINY ? 6000 : 9000) || towns.some((t) => Math.abs(t.x - x) < R && Math.abs(t.z - z) < R);
+
 const unzig = (v: number) => (v >>> 1) ^ -(v & 1);
 
 export async function loadWorldData(onPart?: (name: string) => void) {
@@ -86,6 +93,7 @@ export async function loadWorldData(onPart?: (name: string) => void) {
   data.groundW = gp.w; data.groundH = gp.h; data.ground = gp.px;
   data.parishW = pp.w; data.parishH = pp.h; data.parish = pp.px;
   data.roads = roads; data.world = world;
+  if (IS_TOUCH) towns = [...world.stations, ...Object.values(world.landmarks)].filter((t) => Math.hypot(t.x - 1200, t.z - 2400) >= (TINY ? 6000 : 9000));
   // LXB2: per column, sorted by chunk: x, z (zigzag deltas, dm), w, d (dm), rot (1e-4 rad), h (dm), name, class
   const n = new DataView(bb).getUint32(4, true);
   data.bCount = n;
@@ -100,6 +108,11 @@ export async function loadWorldData(onPart?: (name: string) => void) {
   }
   data.bName = u16.slice(4 * n, 5 * n);
   data.bCls = new Uint8Array(bb.slice(8 + n * 18, 8 + n * 19)); // a copy, so the packed file can be freed
+  if (IS_TOUCH) {
+    let m = 0;
+    for (let k = 0; k < n; k++) { const o = k * 6; if (B[o + 2] * B[o + 3] < 420 && !whole(B[o], B[o + 1])) continue; B.copyWithin(m * 6, o, o + 6); data.bName[m] = data.bName[k]; data.bCls[m++] = data.bCls[k]; }
+    data.bCount = m; data.bBoxes = B.slice(0, m * 6); data.bName = data.bName.slice(0, m); data.bCls = data.bCls.slice(0, m);
+  }
   // LXR1: nodes x, z (zigzag deltas, dm); edges a (delta), b - a, kind, flags, width*10, name+1
   const rv = new DataView(rb), nn = rv.getUint32(4, true), ne = rv.getUint32(8, true);
   let o = 12;
@@ -117,6 +130,22 @@ export async function loadWorldData(onPart?: (name: string) => void) {
     E[i * 6] = a; E[i * 6 + 1] = a + unzig(eb[i]); E[i * 6 + 2] = ek[i]; E[i * 6 + 3] = ew[i]; E[i * 6 + 4] = ef[i]; E[i * 6 + 5] = en[i] - 1;
   }
   roads.nodes = N; roads.edges = E;
+  if (IS_TOUCH) thin(roads, N, E);
   // footways as flat x,z float arrays (far smaller than arrays of pairs)
-  roads.foot = (roads.foot as unknown as [number, number][][]).map((pl) => { const f = new Float32Array(pl.length * 2); pl.forEach(([x, z], i) => { f[i * 2] = x; f[i * 2 + 1] = z; }); return f; });
+  roads.foot = (roads.foot as unknown as [number, number][][]).filter((pl) => whole(pl[0][0], pl[0][1])).map((pl) => { const f = new Float32Array(pl.length * 2); pl.forEach(([x, z], i) => { f[i * 2] = x; f[i * 2 + 1] = z; }); return f; });
+}
+
+/** drop the side streets far from the city and number the road points that are left afresh */
+function thin(roads: RoadsJson, N: Float32Array, E: Int32Array) {
+  const id = new Int32Array(N.length / 2).fill(-1), main = [roads.kinds.indexOf("motorway"), roads.kinds.indexOf("avenue")];
+  let m = 0, c = 0;
+  const node = (i: number) => { if (id[i] < 0) id[i] = c++; return id[i]; };
+  for (let o = 0; o < E.length; o += 6) {
+    const a = E[o], b = E[o + 1];
+    if (!main.includes(E[o + 2]) && !whole(N[a * 2], N[a * 2 + 1]) && !whole(N[b * 2], N[b * 2 + 1])) continue;
+    const A = node(a), B = node(b); E.copyWithin(m, o, o + 6); E[m] = A; E[m + 1] = B; m += 6;
+  }
+  const P = new Float32Array(c * 2), deck: Record<string, number> = {};
+  for (let i = 0; i < id.length; i++) if (id[i] >= 0) { P[id[i] * 2] = N[i * 2]; P[id[i] * 2 + 1] = N[i * 2 + 1]; const d = roads.deck[i]; if (d !== undefined) deck[id[i]] = d; }
+  roads.nodes = P; roads.edges = E.slice(0, m); roads.deck = deck; roads.lights = roads.lights.map((i) => id[i]).filter((i) => i >= 0);
 }

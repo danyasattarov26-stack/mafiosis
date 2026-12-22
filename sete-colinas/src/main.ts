@@ -70,7 +70,7 @@ import { readSave, writeSave, clearSave, type SaveGame } from "./game/save";
 import { loadArvores } from "./world/arvores";
 import { TimeCtl } from "./ui/timeCtl";
 import { SettingsPanel } from "./ui/settings";
-import { SETTINGS, preset } from "./core/settings";
+import { SETTINGS, TINY, preset, wentLighter } from "./core/settings";
 import { WeaponWheel } from "./ui/wheel";
 import { Headlights, type LitCar } from "./game/headlights";
 import { Tram } from "./vehicles/tram";
@@ -90,9 +90,9 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 async function boot() {
   const t0 = performance.now();
   const bigP = loadPesados().catch((e) => console.warn("lorries failed", e));
-  const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
+  const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(IS_TOUCH ? [CAR_SPECS.police.carro!] : Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
   const matP = Promise.all([loadMaterials(), loadArvores()]).catch((e) => console.warn("materials", e));
-  const folkP = loadFolkAll([...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
+  const folkP = loadFolkAll(TINY ? ["bernardo", "f01", "m09", "psp1"] : IS_TOUCH ? ["bernardo", "m02", "f01", "f05", "m09", "f14", "bf1", "psp1", "entregas", "guarda"] : [...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
   const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
   const modelsP = loadAll(models);
   const kitsP = Promise.all([loadKits(), loadRdCars()]);
@@ -1071,6 +1071,7 @@ async function boot() {
   game.onFrame.push((dt) => { if (title?.open) game.camOverride = title.camera(dt); });
   canvas.addEventListener("click", () => { unlockAudio(); game.input.lock(); });
   if (IS_TOUCH) {
+    if (wentLighter) hud.notify("Your phone ran out of memory last time, so the graphics are set to Potato");
     const tc = new TouchControls(game.input, ui, () => (mode === "sky" ? "jet" : mode === "surf" ? "craft" : mode), () => unlockAudio(), (f) => hud.zoomBy(f), () => hud.mapOpen);
     game.onFrame.push(() => tc.update());
     game.preFrame.push(() => tc.update());

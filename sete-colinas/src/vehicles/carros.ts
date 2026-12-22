@@ -3,6 +3,7 @@
 // Nose +z, left +x, y 0 = the road.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { IS_TOUCH } from "../config";
 import { gltf, ktx2, trim } from "../core/gltf";
 import { preset } from "../core/settings";
 
@@ -51,7 +52,7 @@ const LIV: Record<Livery, { base: string; shift?: number; draw: (g: CanvasRender
 };
 const LEN = 6, TALL = 3;
 function withLivery(src: THREE.MeshStandardMaterial, l: Livery) {
-  const M = src.clone(), px = 340, c = document.createElement("canvas"); c.width = LEN * px; c.height = TALL * px;
+  const M = src.clone(), px = IS_TOUCH ? 170 : 340, c = document.createElement("canvas"); c.width = LEN * px; c.height = TALL * px;
   const g = c.getContext("2d")!; g.fillStyle = LIV[l].base; g.fillRect(0, 0, c.width, c.height); LIV[l].draw(g, c.width, c.height, px);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   M.map = null; M.color.set(0xffffff);

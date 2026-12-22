@@ -1,8 +1,8 @@
 import { Post } from "./post";
 import { lampField } from "../world/lampfield";
 import * as THREE from "three";
-import { SETTINGS, preset } from "../core/settings";
-import { GAME_TITLE, Quality } from "../config";
+import { SETTINGS, preset, TINY } from "../core/settings";
+import { GAME_TITLE, IS_TOUCH, Quality } from "../config";
 import { Input } from "../core/input";
 import { world, step as physicsStep } from "../core/physics";
 import { CameraRig, CAM } from "../player/camera";
@@ -83,6 +83,7 @@ export class Game {
     this.maxPR = Math.min(Math.max(1, window.devicePixelRatio), preset().maxRes);
     // start sharp; the governor drops it if the frame rate suffers
     this.pr = Math.min(1.5, this.maxPR);
+    if (IS_TOUCH) this.renderer.capabilities.maxTextureSize = TINY ? 512 : 1024; // three shrinks any bigger picture on its way in
     this.renderer.setPixelRatio(this.pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

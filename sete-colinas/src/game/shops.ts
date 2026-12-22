@@ -15,7 +15,7 @@ import { WEAPONS, WeaponId, ORDER, weaponModel } from "./weapons";
 import type { Combat } from "./weapons";
 import type { Player } from "../player/player";
 import type { CameraRig } from "../player/camera";
-import { OUTFITS, Person, folkLoaded } from "./folk";
+import { OUTFITS, Person, folkLoaded, loadFolk } from "./folk";
 import { sfx } from "./audio";
 import type { Blip } from "../ui/hud";
 
@@ -419,7 +419,7 @@ export class Shops {
         { name: "Pensos e desinfetante", price: 25, buy: heal(30), note: "+30 saúde" },
         { name: "Kit de primeiros socorros", price: 70, buy: heal(100), note: "saúde completa" },
       ];
-      case "roupa": return OUTFITS.map((k) => ({ name: OUTFIT_NAMES[k] ?? k, price: 60, buy: () => { p.setOutfit(k); c.select(c.current); }, note: "conjunto" }));
+      case "roupa": return OUTFITS.map((k) => ({ name: OUTFIT_NAMES[k] ?? k, price: 60, buy: () => { void loadFolk(k).then(() => { p.setOutfit(k); c.select(c.current); }); }, note: "conjunto" }));
       case "armaria": {
         const out: Item[] = [];
         for (const id of ORDER) {

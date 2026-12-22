@@ -46,15 +46,29 @@ export function defaults(preset: Preset): Settings {
   return { preset, render: p.render, sim: p.sim, res: 0, shadows: p.shadows, fps: 60 };
 }
 
+/** a phone that ran out of memory reloads the page without a word: the note left while loading is still there, so go lighter */
+const TRY = "glr7.loading";
+export let wentLighter = false;
+function crashed() { const t = +(localStorage.getItem(TRY) || 0); localStorage.setItem(TRY, String(Date.now())); return (wentLighter = t > 0 && Date.now() - t < 5 * 60000); }
+const note = (on: boolean) => { try { if (on) localStorage.setItem(TRY, String(Date.now())); else localStorage.removeItem(TRY); } catch { /* private mode */ } };
+if (typeof window !== "undefined" && IS_TOUCH) { // leaving or switching away is no crash
+  window.addEventListener("pagehide", () => note(false));
+  document.addEventListener("visibilitychange", () => note(!document.hidden));
+  setInterval(() => { if (!document.hidden) note(true); }, 60000);
+}
+
 function load(): Settings {
-  const first: Preset = (window as any).patch?.quality === "low" ? "low" : IS_TOUCH ? "medium" : "high";
+  const first: Preset = (window as any).patch?.quality === "low" ? "low" : IS_TOUCH ? "low" : "high";
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (IS_TOUCH && crashed()) { const d = defaults("potato"); localStorage.setItem(KEY, JSON.stringify(d)); return d; }
     if (s && PRESETS[s.preset as Preset]) return { ...defaults(s.preset), ...s };
   } catch { /* first visit */ }
   return defaults(first);
 }
 
 export const SETTINGS: Settings = load();
+/** a phone with very little memory: the smallest city, cast and pictures */
+export const TINY = IS_TOUCH && SETTINGS.preset === "potato";
 export const preset = () => PRESETS[SETTINGS.preset];
 export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(SETTINGS)); } catch { /* private mode */ } }

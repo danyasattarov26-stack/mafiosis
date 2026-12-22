@@ -39,7 +39,8 @@ export class TouchControls {
       .hud-veh { right: auto !important; left: 50% !important; bottom: 4px !important; margin-left: -95px; transform: scale(.62) !important; transform-origin: 50% 100%; }
       .hud-left { transform: scale(.6); transform-origin: 0 100%; }
       .hud-tr { transform: scale(.75); transform-origin: 100% 0; }
-      .hud-district { transform: scale(.7); }
+      .hud-district { right: auto !important; left: 50% !important; bottom: auto !important; top: 26% !important; transform: translateX(-50%) scale(.6) !important; white-space: nowrap; }
+      .hud-weapon { top: 62px !important; right: 150px !important; transform: scale(.75); transform-origin: 100% 0; }
     `;
     document.head.appendChild(style);
     this.root = document.createElement("div");

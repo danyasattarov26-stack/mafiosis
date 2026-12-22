@@ -4,8 +4,11 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
+import { IS_TOUCH } from "../config";
+
 const BASE = import.meta.env.BASE_URL;
 export const ktx2 = new KTX2Loader().setTranscoderPath(BASE + "basis/");
+if (IS_TOUCH) ktx2.setWorkerLimit(1); // one unpacker at a time: phones have little memory to spare
 { // which compressed formats this graphics card reads (a throwaway context: the game's own is made later)
   const r = new THREE.WebGLRenderer({ canvas: document.createElement("canvas") });
   ktx2.detectSupport(r); r.dispose(); r.forceContextLoss();
