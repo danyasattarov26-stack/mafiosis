@@ -90,7 +90,7 @@ export class Hud {
     // ---- controls card ----
     this.help = el("hud-help", `<h3>Controls</h3>
       <div><kbd>WASD</kbd> move / drive</div><div><kbd>Shift</kbd> sprint</div><div><kbd>Space</kbd> jump · handbrake</div>
-      <div><kbd>F</kbd> enter / exit / steal</div><div><kbd>G</kbd> drive the tram</div><div><kbd>V</kbd> spawn the Faísca GT</div><div><kbd>B</kbd> spawn a motorbike</div><div><kbd>Tab</kbd> hold: weapon wheel</div><div><kbd>T</kbd> time of day</div><div><kbd>N</kbd> spawn menu</div><div><kbd>H</kbd> horn · siren · bell</div>
+      <div><kbd>F</kbd> enter / exit / steal</div><div><kbd>G</kbd> drive the tram</div><div><kbd>V</kbd> spawn the Faísca GT</div><div><kbd>B</kbd> spawn a motorbike</div><div><kbd>Tab</kbd> hold: weapon wheel</div><div><kbd>T</kbd> time of day</div><div><kbd>N</kbd> spawn menu</div><div><kbd>L</kbd> phone</div><div><kbd>H</kbd> horn · siren · bell</div>
       <div><kbd>Mouse</kbd> look</div><div><kbd>M</kbd> map</div><div><kbd>C</kbd> camera</div><div><kbd>F3</kbd> stats</div>
       <div><kbd>Right mouse</kbd> aim</div><div><kbd>Left mouse</kbd> fire / punch</div><div><kbd>R</kbd> reload</div><div><kbd>1–7</kbd> <kbd>Q</kbd>/<kbd>E</kbd> <kbd>wheel</kbd> weapons</div>
       <div>Walk through a shop door to go in</div><div></div>

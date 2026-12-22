@@ -33,6 +33,8 @@ export class Player {
   health = 100;
   money = 250;
   speed = 0;
+  /** barbed wire ahead: not something to climb */
+  barred: ((x: number, z: number, dx: number, dz: number) => boolean) | null = null;
   private climbFrom = new THREE.Vector3(); private climbTo = new THREE.Vector3(); private climbT = 0;
   private downT = 0; private airT = 0;
   punchT = 0;
@@ -202,7 +204,7 @@ export class Player {
 
     // short ledge climb: blocked while pushing forward
     const want = Math.hypot(desired.x, desired.z), got = Math.hypot(mv.x, mv.z);
-    if (input && this.state === "foot" && want > 0.02 && got < want * 0.3 && (input.jumpHit || input.forward > 0.5)) this.tryClimb(t.x, feetY, t.z, mx, mz, !!input.jumpHit);
+    if (input && this.state === "foot" && want > 0.02 && got < want * 0.3 && (input.jumpHit || input.forward > 0.5) && !this.barred?.(t.x, t.z, mx, mz)) this.tryClimb(t.x, feetY, t.z, mx, mz, !!input.jumpHit);
 
     this.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz });
     this.pos.set(nx, ny - RADIUS - HALF, nz);

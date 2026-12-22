@@ -71,6 +71,8 @@ export class Game {
   /** worst CPU frame time over the last 5 s (stall detector) */
   worstMs = 0; private worstT = 0;
   onFrame: ((dt: number) => void)[] = [];
+  /** once, right after the next picture is drawn (photos) */
+  afterRender: (() => void)[] = [];
   /** run every frame, paused or not (menus, map, HUD) */
   preFrame: ((dt: number) => void)[] = [];
 
@@ -168,7 +170,7 @@ export class Game {
       this.sky.updateEnv(this.renderer, this.scene);
       nightUniform.value = this.sky.night;
       const fog = this.scene.fog as THREE.FogExp2;
-      fog.color.copy(this.sky.fogColor);
+      fog.color.copy(this.sky.fogColor); { const up = Math.min(1, Math.max(0, (this.camera.position.y - 50) / 450)); fog.density = Math.min(0.0009, 0.84 / SETTINGS.render) * (1 - 0.4 * up * up * (3 - 2 * up)); } // clearer air up high
       const skyU = (this.sky.sky.material as THREE.ShaderMaterial).uniforms;
       this.water.follow(this.camera.position.x, this.camera.position.z);
       this.water.update(this.time, this.sky.sunDir, skyU.uSunCol.value, skyU.uTop.value, skyU.uHorizon.value, this.sky.night);
@@ -182,6 +184,7 @@ export class Game {
     this.renderer.info.reset();
     if (this.post?.enabled) this.post.render(this.renderer, this.scene, this.camera, this.time, this.sky.night, { dir: this.sky.sunDir, col: (this.sky.sky.material as THREE.ShaderMaterial).uniforms.uSunCol.value, haze: this.sky.fogColor });
     else this.renderer.render(this.scene, this.camera);
+    if (this.afterRender.length) for (const f of this.afterRender.splice(0)) f();
     this.input.endFrame();
     this.frameMs = performance.now() - t0;
     this.worstT += realDt;

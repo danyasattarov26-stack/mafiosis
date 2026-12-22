@@ -110,6 +110,8 @@ export interface PoseIn {
   stunt?: Stunt | null;
   /** −1..1: leaning into a turn, pulling a brake line; 0..1: stroke, flare or crouch */
   steer?: number; drive?: number;
+  /** looking at a phone in the right hand */
+  device?: boolean;
 }
 export type Stunt = "ski" | "prone" | "surf" | "canopy" | "fall";
 export const poseIn = (): PoseIn => ({ phase: 0, gait: 0, moveYaw: 0, hold: "none", aiming: false, aimPitch: 0, strike: -1, lefty: false, sit: 0, handsUp: 0, recoil: 0 });
@@ -153,7 +155,7 @@ export class Rig {
   private inv = 1;
   private act = ""; private actT = 0; private prevAct = ""; private prevT = 0; private fade = 1;
   private idleSwap = 4 + Math.random() * 10;
-  private w = { ski: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
+  private w = { dev: 0, ski: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
   private yawS = 0;
   constructor(public model: THREE.Object3D, public key = "") {
     const byName = new Map<string, THREE.Object3D>();
@@ -337,6 +339,11 @@ export class Rig {
       this.reach(`${s}UpLeg`, `${s}Leg`, `${s}Foot`, side(g, 0.24, 0.2 + 0.12 * Math.sin(t), -0.1 + 0.25 * Math.cos(t * 0.8)), v3(g * 0.3, 0, 1), limp);
     }
     this.stunts(p, dt, H);
+    const dv = ease("dev", p.device ? 1 : 0, 1 - Math.exp(-dt * 7));
+    if (dv > 0.01) {
+      this.rotate("Head", X, 0.34 * dv); this.rotate("Spine2", X, 0.05 * dv);
+      this.reach("RightArm", "RightForeArm", "RightHand", v3(-0.1, H + 0.27, 0.3), v3(-0.7, -1, -0.3), dv); this.handTo("Right", v3(0.35, 0.8, 0.5).normalize(), v3(0.75, -0.1, -0.5).normalize(), dv); this.grip("R", dv * 0.75);
+    }
     // ---- arms: weapons, fists, handlebars, surrender
     const aimW = ease("arm", p.aiming || p.recoil > 0.3 ? 1 : 0, 1 - Math.exp(-dt * 16)), ap = p.aimPitch * aimW;
     const gun = p.hold === "pistol" || p.hold === "rifle";

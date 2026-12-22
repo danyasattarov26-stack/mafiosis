@@ -19,7 +19,8 @@ void main(){
   for (int i = 0; i < 14; i++) {
     float f = (float(i) + 0.5) / 14.0, a = ign + float(i) * 2.39996, R = i % 2 == 0 ? 0.45 : 2.2;
     vec2 o = vec2(cos(a), sin(a)) * sqrt(f) * R * vec2(uProj[0][0], uProj[1][1]) * 0.5 / z; o = clamp(o, -0.12, 0.12);
-    vec3 v = at(vUv + o) - p; float dd = dot(v, v), nd = dot(v, n) - 0.012 * z * 0.12 - 0.01;
+    vec2 q2 = vUv + o; if (q2.x < 0.0 || q2.x > 1.0) o.x = -o.x; if (q2.y < 0.0 || q2.y > 1.0) o.y = -o.y; q2 = vUv + o; // nothing is known beyond the edge: look the other way
+    vec3 v = at(q2) - p; float dd = dot(v, v), nd = dot(v, n) - 0.012 * z * 0.12 - 0.01;
     occ += max(nd, 0.0) / (sqrt(dd) + 0.05) * (1.0 - smoothstep(R * R * 0.5, R * R * 2.0, dd));
   }
   gl_FragColor = vec4(mix(1.0, pow(clamp(1.0 - occ / 14.0 * 2.1, 0.0, 1.0), 1.5), fade), z, 0.0, 1.0);
@@ -64,6 +65,7 @@ void main(){
   float d = texture2D(tDepth, vUv).r; vec4 q = uInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); float z = -q.z / q.w, ao = 0.0, w = 0.0;
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 a = texture2D(tAO, vUv + vec2(float(i), float(j)) * uAoPx).rg; float k = exp(-abs(a.g - z) / (0.12 + z * 0.02)) + 1e-4; ao += a.r * k; w += k; }
   ao /= w;
+  ao = mix(ao, 1.0, smoothstep(1.1, 1.9, c0.a)); // the sea takes none
   // light sources and sunlit faces keep most of their light; shade takes it in full, tinted by what bounces about
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722)); ao = mix(ao, 1.0, smoothstep(0.35, 2.2, lum) * 0.65);
   c *= mix(vec3(ao), pow(vec3(ao), vec3(0.86, 0.97, 1.08)), 0.8);

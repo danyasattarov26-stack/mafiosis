@@ -134,7 +134,7 @@ export function buildTerminal(): Terminal {
     for (const g of gaps) { box(B, g - gapW / 2, v, 0, 0.2, 0.2, 1.7, DARK); box(B, g + gapW / 2, v, 0, 0.2, 0.2, 1.7, DARK); }
   };
   front(HV, DOORS, 8);
-  front(-HV, GATES, 3);
+  front(-HV, [...GATES, 0].sort((a, b) => a - b), 3); // the one in the middle leads to the hangars (airfield.ts)
   // ends
   for (const u of [-HU, HU]) box(B, u, 0, 0, 0.5, HV, H / 2, CONC, true);
   // entrance canopies and kerbside bollards
@@ -249,30 +249,41 @@ export function buildTerminal(): Terminal {
 }
 
 // ---------------------------------------------------------------- people inside
-interface Walker { p: Person; u: number; v: number; tu: number; tv: number; wait: number; speed: number; fixed: boolean; face?: number }
+interface Walker { p: Person; u: number; v: number; tu: number; tv: number; wait: number; speed: number; fixed: boolean; face?: number; y?: number }
 export class Crowd {
   walkers: Walker[] = [];
   private made = false;
   constructor(private group: THREE.Group, private fy: number) {}
   private make() {
     this.made = true;
-    const add = (key: string, u: number, v: number, fixed: boolean, face?: number) => {
+    const add = (key: string, u: number, v: number, fixed: boolean, face?: number, act?: string, y?: number) => {
       if (!folkLoaded(key)) return;
       const p = new Person(key, 0.96 + Math.random() * 0.08);
-      p.pose.phase = Math.random() * 6;
+      p.pose.phase = Math.random() * 6; if (act) p.pose.act = act as typeof p.pose.act;
       this.group.add(p.root);
-      this.walkers.push({ p, u, v, tu: u, tv: v, wait: Math.random() * 3, speed: 1.1 + Math.random() * 0.4, fixed, face });
+      this.walkers.push({ p, u, v, tu: u, tv: v, wait: Math.random() * 3, speed: 1.1 + Math.random() * 0.4, fixed, face, y });
     };
     // desk staff and security
     for (const u of [-195, -145, -95, -45, 45, 95, 145, 195]) for (const v of [11, 17]) add("bf1", u + (v > 12 ? -1.2 : 1.2), v, true, v > 12 ? -1 : 1);
     for (const a of [-44, -20, 4, 28, 52]) add("guarda", a + 1.8, 2.4, true, 1);
     for (const g of [-162, -90, -18, 18, 90, 162]) add("bf1", g, -30, true, 1);
-    // crews and travellers
-    for (let i = 0; i < 6; i++) add("piloto", -150 + i * 60, -14, false);
+    // passport officers in their booths, customs behind the tables, guards at the open lanes
+    for (const u of [-5.6, -2.7, 2.7, 5.6]) add("guarda", u, -19.2, true, 1);
+    for (const u of [-6.3, 6.3]) add("guarda", u, -27.6, true, 1);
+    for (const u of [-5.9, 2.1, 10.1]) add("guarda", u, 3.4, true, 1);
+    // queues: at the open lanes and at the passports
+    const C2 = CIVILIANS, q = (i: number) => C2[(i * 5 + 3) % C2.length], acts = ["text", "idle", "phone", "look", "idle2", "text", "listen"];
+    [[-28, 0], [-28, 1], [-28, 2], [20, 0], [20, 1], [28, 0], [28, 1]].forEach(([u, k], i) => add(q(i), u + (i % 2) * 0.25, 3.4 + k * 1.15, true, -1, acts[i % 7]));
+    [[-5.6, 0], [-5.6, 1], [5.6, 0], [5.6, 1]].forEach(([u, k], i) => add(q(i + 7), u, -17.9 + k * 1.1, true, -1, acts[(i + 2) % 7]));
+    // waiting at the gates, sitting down
+    GATES.forEach((g, gi) => { if (Math.abs(g) < 130) for (let k = 0; k < 3; k++) add(q(gi * 3 + k), g - 7.5 + ((k * 2 + gi) % 6) * 3 + (k % 2 ? 0.45 : -0.45), -18 - ((k + gi) % 3) * 2.6 - 0.02, true, 1, "sit"); });
+    // mechanics and pilots in the hangars
+    for (const [u, v, k, a, f] of [[-83, -124.4, "obras", "look", -1], [9, -124.4, "obras", "idle", -1], [101, -124.4, "obras", "text", -1], [-70, -141, "obras", "talk", 1], [-70, -139.6, "piloto", "listen", -1], [20, -146, "piloto", "phone", -1], [77, -143, "obras", "idle2", -1]] as const) add(k, u, v, true, f, a, 96.63);
+    for (let i = 0; i < 6; i++) add("piloto", -150 + i * 60, -12.6, false);
     for (let i = 0; i < 30; i++) {
       const k = CIVILIANS[i % CIVILIANS.length];
       const land = i % 2 === 0;
-      add(k, -210 + Math.random() * 420, land ? 6 + Math.random() * 22 : -12 - Math.random() * 16, false);
+      add(k, -210 + Math.random() * 420, land ? 6 + Math.random() * 22 : -10.6 - Math.random() * 2.6, false);
     }
   }
   update(dt: number, fx: number, fz: number) {
@@ -280,7 +291,7 @@ export class Crowd {
     if (d > 520) { if (this.made) for (const w of this.walkers) w.p.root.visible = false; return; }
     if (!this.made) this.make();
     for (const w of this.walkers) {
-      w.p.root.visible = true;
+      const away = Math.hypot(wx(w.u, w.v) - fx, wz(w.u, w.v) - fz); w.p.root.visible = away < 130;
       let speed = 0;
       if (!w.fixed) {
         if (w.wait > 0) w.wait -= dt;
@@ -291,7 +302,7 @@ export class Crowd {
             w.wait = 2 + Math.random() * 6;
             const land = w.v > secLine;
             w.tu = THREE.MathUtils.clamp(w.u + (Math.random() - 0.5) * 60, -215, 215);
-            w.tv = land ? 5 + Math.random() * 24 : -11 - Math.random() * 6;
+            w.tv = land ? 5 + Math.random() * 24 : -10.6 - Math.random() * 2.6;
             // keep clear of the check-in islands
             if (land) for (const iu of [-195, -145, -95, -45, 45, 95, 145, 195]) if (Math.abs(w.tu - iu) < 6) w.tu = iu + (w.tu > iu ? 6 : -6);
           } else {
@@ -302,11 +313,11 @@ export class Crowd {
         }
       }
       const r = w.p.root;
-      r.position.set(wx(w.u, w.v), this.fy, wz(w.u, w.v));
+      r.position.set(wx(w.u, w.v), w.y ?? this.fy, wz(w.u, w.v));
       // heading in hall coordinates → world yaw
       const hu = w.face === undefined ? 0 : w.fixed ? 0 : Math.sin(w.face), hv = w.face === undefined ? 1 : w.fixed ? w.face : Math.cos(w.face);
       r.rotation.y = Math.atan2(hu * T.x + hv * S.x, hu * T.z + hv * S.z);
-      if (d < 120) w.p.animate(dt, speed);
+      if (away < 60 || (away < 130 && Math.random() < 0.34)) w.p.animate(away < 60 ? dt : dt * 3, speed);
     }
   }
 }

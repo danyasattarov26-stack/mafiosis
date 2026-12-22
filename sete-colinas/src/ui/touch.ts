@@ -89,6 +89,7 @@ export class TouchControls {
     }
     tab("CAMERA", "KeyC");
     tab("WEAPONS", "Tab", true);
+    tab("PHONE", "KeyL");
     tab("SPAWN", "KeyN");
     tab("TIME", "KeyT");
     tab("⚙", "KeyO");

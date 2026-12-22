@@ -5,6 +5,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
 import { heightAt } from "../world/heightmap";
 import { instance, fitObject, ModelKey } from "../core/assets";
+import { fighter, type Surfaces } from "./fighter";
 import type { Input } from "../core/input";
 import { clamp, damp } from "../core/math";
 
@@ -13,7 +14,7 @@ export interface PlaneSpec { name: string; length: number; noseYaw: number; stal
   /** the model to use (default: the one passed in); twin: two fuselages this far apart (m), joined by one wing */
   model?: ModelKey; twin?: number }
 export const PLANES: Record<string, PlaneSpec> = {
-  fighter: { name: "Fighter jet", length: 15, noseYaw: Math.PI / 2, stall: 62, rotate: 72, maxV: 300, cruise: 190, gear: 0.15, burner: true, roll: 2.6, pitch: 1.5, accel: 0.35, box: [4.5, 1.3, 7] },
+  fighter: { name: "Fighter jet", length: 15, noseYaw: Math.PI / 2, stall: 62, rotate: 72, maxV: 300, cruise: 190, gear: 0.02, burner: true, roll: 2.6, pitch: 1.5, accel: 0.35, box: [4.5, 1.3, 7] },
   prop: { name: "Light aircraft", length: 11, noseYaw: 0, stall: 28, rotate: 33, maxV: 75, cruise: 62, gear: 0.05, burner: false, roll: 1.6, pitch: 1.1, accel: 0.3, box: [5, 1.2, 3.6] },
   ultralight: { name: "Ultraleve", model: "propPlane", length: 6.5, noseYaw: 0, stall: 18, rotate: 22, maxV: 48, cruise: 40, gear: 0.03, burner: false, roll: 2.0, pitch: 1.4, accel: 0.45, box: [3, 0.8, 2.2] },
   bizjet: { name: "Jato executivo", model: "jet", length: 21, noseYaw: 0, stall: 55, rotate: 62, maxV: 260, cruise: 210, gear: 0.05, burner: false, roll: 1.3, pitch: 0.9, accel: 0.2, box: [5, 1.8, 10] },
@@ -41,6 +42,7 @@ export class Jet {
   length: number;
   spec: PlaneSpec;
   private prop: THREE.Object3D | null = null;
+  private surf: Surfaces | null = null; private ctl = { p: 0, r: 0, y: 0, f: 0, w: 0, t: 0 };
   /** landing gear: down, and how far down it is (1 down, 0 up), and the model's gear parts */
   gearDown = true; gearT = 1; belly = false;
   private gearParts: { o: THREE.Object3D; p: THREE.Vector3; s: THREE.Vector3; up: THREE.Vector3 }[] = [];
@@ -53,7 +55,7 @@ export class Jet {
     this.home = { x, z, yaw };
     const mk = this.spec.model ?? key, tw = this.spec.twin ?? 0;
     const holder = new THREE.Group();
-    for (const side of tw ? [-1, 1] : [0]) {
+    if (this.spec.burner) { const f = fighter(key === "fighterSand" ? 1 : 0); this.surf = f.surfaces; holder.add(f); } else for (const side of tw ? [-1, 1] : [0]) {
       const m = instance(mk);
       if (!m) continue;
       fitObject(m, this.length, "length");
@@ -73,7 +75,7 @@ export class Jet {
       const em = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.4, metalness: 0.6 });
       for (const x of [-tw * 0.28, -tw * 0.12, tw * 0.12, tw * 0.28]) { const e = new THREE.Mesh(eng, em); e.position.set(x, this.length * 0.05, this.length * 0.08); holder.add(e); }
     }
-    holder.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (!this.surf) holder.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.root.add(holder);
     // the gear legs and wheels (not their doors), topmost of each, to fold up into the belly
     this.root.updateMatrixWorld(true);
@@ -104,6 +106,7 @@ export class Jet {
     this.sync();
   }
 
+  dispose(scene: THREE.Scene) { scene.remove(this.root, this.flash); world.removeRigidBody(this.body); }
   get forward() { return _f.set(0, 0, 1).applyQuaternion(this.q); }
   get heading() { const f = this.forward; return Math.atan2(f.x, f.z); }
   get roll() { _r.set(-1, 0, 0).applyQuaternion(this.q); return Math.asin(clamp(_r.y, -1, 1)); }
@@ -126,7 +129,10 @@ export class Jet {
       g.o.visible = t > 0.03;
     }
   }
+  private shade = true;
   private sync() {
+    // at speed the shadow map lags a frame behind and the aircraft would stand in its own shadow
+    const s = this.speed < 30; if (s !== this.shade) { this.shade = s; this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.receiveShadow = s; }); }
     this.root.position.copy(this.pos);
     this.root.quaternion.copy(this.q);
     this.body.setNextKinematicTranslation(this.pos);
@@ -172,6 +178,8 @@ export class Jet {
       else pitchUp = damp(pitchUp, 0, 4, dt);
       this.q.setFromEuler(_e.set(-pitchUp, _e.y, 0, "YXZ"));
       const gh = heightAt(this.pos.x, this.pos.z) + gearH;
+      // walls, fences and hangars stop you on the ground
+      if (this.speed > 0.5) { const h = world.castRay(new R.Ray({ x: this.pos.x, y: this.pos.y + 1.8, z: this.pos.z }, _u.copy(this.forward).setY(0).normalize()), this.length * 0.42 + this.speed * dt, true, undefined, groups(0x8000, G_STATIC)); if (h) { if (this.speed > 28) return this.crash(); this.speed = 0; } }
       this.pos.addScaledVector(this.forward, this.speed * dt);
       if (pitchUp > 0.12 && this.speed > this.spec.rotate && !this.belly) { this.onGround = false; this.vy = 0; }
       else this.pos.y = gh;
@@ -212,7 +220,11 @@ export class Jet {
       this.pos.y = Math.min(this.pos.y, 2200);
     }
     const fl = this.flame.material as THREE.MeshBasicMaterial;
-    fl.opacity = !sp.burner ? 0 : this.throttle > 0.85 ? 0.85 : this.throttle * 0.25;
+    fl.opacity = 0; this.flame.visible = false;
+    if (this.surf) { // the surfaces go where the stick sends them, flaps come out slow with the gear
+      const C = this.ctl, k = 1 - Math.exp(-dt * 9); C.p += (pitchIn - C.p) * k; C.r += (rollIn - C.r) * k; C.y += (yawIn - C.y) * k; C.f += ((this.gearT > 0.5 && this.speed < 130 ? 1 : 0) - C.f) * dt * 0.8; C.w += (this.throttle - C.w) * dt * 2; C.t = (C.t + dt) % 1000;
+      this.surf.set(-C.p, C.r, C.y, C.f, brake, C.w, C.t);
+    }
     if (this.prop) this.prop.rotation.z += this.throttle * 60 * dt;
     this.flame.scale.set(1, 1, 0.4 + this.throttle);
     this.sync();

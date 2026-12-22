@@ -4,6 +4,7 @@
 // paths (no physics), a handful of draw calls. Each keeps a short trail and a callsign for the map's
 // live radar.
 import * as THREE from "three";
+import { fighter } from "../vehicles/fighter";
 import { instance, fitObject, ModelKey } from "../core/assets";
 import { AIRPORT as A } from "../world/layout";
 import { heightAt } from "../world/heightmap";
@@ -47,6 +48,7 @@ const callsign = (cls: AirClass) =>
 /** a model sized and turned so its nose points along local +z */
 function craftModel(key: ModelKey, len: number, noseYaw = 0) {
   const root = new THREE.Group(), rotors: THREE.Object3D[] = [];
+  if (key === "fighterOrange" || key === "fighterSand") { const f = fighter(key === "fighterSand" ? 1 : 0); f.surfaces.set(0, 0, 0, 0, 0, 0.6, 0); f.traverse((o) => { if (o.name.startsWith("gear")) o.visible = false; }); f.position.y = -2; root.add(f); return { root, rotors }; }
   const m = instance(key);
   if (m) {
     fitObject(m, len, "length");

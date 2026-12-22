@@ -103,6 +103,8 @@ export const sfx = {
     burst(0.25 * big, 380, 0.5, 0.7 * big, x, z);
     tone(160 * big, 45, 0.12 * big, 0.5, "sine", x, z);
   },
+  /** a missile's seeker: a slow growl while it looks, a fast high tone once it has you */
+  seeker(locked: boolean) { tone(locked ? 1650 : 720, locked ? 1650 : 690, locked ? 0.1 : 0.09, 0.09, "square"); },
   click() { tone(1800, 1200, 0.03, 0.2, "square"); },
   reload() { if (play("reload", 0.6)) return; tone(900, 700, 0.05, 0.15, "square"); setTimeout(() => tone(600, 500, 0.06, 0.18, "square"), 260); },
   punch(x?: number, z?: number) { if (play("punch", 0.7, x, z)) return; burst(0.08, 900, 1, 0.6, x, z); tone(110, 50, 0.1, 0.5, "sine", x, z); },

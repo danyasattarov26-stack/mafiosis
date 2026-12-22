@@ -9,8 +9,10 @@ import { seaAt, seaNormal, SWELL } from "../world/sea";
 import { surfboard } from "../vehicles/shapes";
 import type { Player } from "./player";
 
+const _at = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _n = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Matrix4(), _v = new THREE.Vector3();
 const PAINT = [[0xf4efe2, 0xd8492f], [0xf4efe2, 0x1f6fb5], [0xf0d060, 0x20242a], [0xe9f2f0, 0x1c8a76]];
+const grabbed = (w: { steep: number; crest: number }) => w.steep * clamp(w.crest * 4, 0, 1);
 export type Spray = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) => void;
 
 export class Surf {
@@ -19,7 +21,7 @@ export class Surf {
   active = false; up = false; down = 0;
   pos = new THREE.Vector3(); yaw = 0; speed = 0; steer = 0;
   /** metres ridden on this wave, and the best so far */
-  ride = 0; best = 0;
+  ride = 0; best = 0; /** a wave has you: stand now */ can = false;
   private board: THREE.Object3D | null = null; private lean = 0; private stroke = 0; private under = 0; private carry = 0; private low = 0;
   constructor(private scene: THREE.Scene, private spray: Spray) {}
   addBoard(x: number, z: number, yaw: number) {
@@ -49,33 +51,40 @@ export class Surf {
     this.steer = damp(this.steer, clamp(input.steer, -1, 1), 5, dt);
     const down = (n.x * sn + n.z * cs) / Math.max(0.3, n.y); // how much the water falls away ahead
     this.speed += 9.8 * clamp(down, -0.7, 0.9) * dt * (this.up ? 1 : 0.55);
+    this.can = !this.up && this.down <= 0 && this.speed > 3.2 && w.steep > 0.25 && w.c > -0.08 && w.c < 0.3 && along > 0.2 && w.crest > 0.12;
     if (this.up) {
-      this.speed -= (0.032 * this.speed * this.speed + 0.25 + Math.abs(this.steer) * 0.8) * dt;
+      this.speed -= ((w.speed > 12 ? 0.012 : 0.032) * this.speed * this.speed + 0.25 + Math.abs(this.steer) * 0.8) * dt;
       this.yaw -= this.steer * (0.9 + 5 / (4 + this.speed)) * dt; this.ride += this.speed * dt;
       if (input.forward > 0) this.speed += 1.6 * dt; // pumping
       if (input.forward < 0) this.speed -= 3 * dt; // back foot down: stall into the pocket
       this.under = w.broken > 0.75 && w.crest > 0.55 && along < 0.8 ? this.under + dt : Math.max(0, this.under - dt);
-      if (this.speed < 1.4 || this.under > 1.1) this.under > 1.1 ? this.fall() : (this.up = false, this.best = Math.max(this.best, this.ride));
+      if ((this.speed < 1.4 && grabbed(w) < 0.2) || this.under > 1.1) this.under > 1.1 ? this.fall() : (this.up = false, this.best = Math.max(this.best, this.ride));
       if (input.jumpHit && this.ride > 3) this.up = false;
     } else {
       this.down -= dt; const go = this.down > 0 ? 0 : clamp(input.forward, 0, 1); this.stroke = damp(this.stroke, go, 4, dt);
-      this.speed += (go * (input.sprint ? 2.6 : 1.7) - this.speed * (this.speed > 3 ? 0.35 : 0.8)) * dt; this.yaw -= this.steer * 1.1 * dt;
+      this.speed += (go * (input.sprint ? 2.1 : 1.4) - this.speed * (this.speed > 3 ? 0.35 : 0.8)) * dt; this.yaw -= this.steer * 1.1 * dt;
       if (w.broken > 0.5 && w.crest > 0.3) this.speed += (along * 7 - this.speed) * dt * 1.2; // white water shoves you in
-      if (input.jumpHit && this.speed > 2.4) this.stand();
+      if (w.steep > 0.25 && w.c > -0.06 && w.c < 0.28 && go > 0 && along > 0.4) this.speed += (w.speed * along - this.speed) * dt * w.crest * 1.5; // paddling hard: it takes you
+      if (input.jumpHit && this.can) this.stand();
     }
-    this.speed = clamp(this.speed, -2, 16);
+    this.speed = clamp(this.speed, -2, 27);
     if (depth < 0.45 && along > 0) { this.speed = Math.min(this.speed, 0.4); this.up = false; }
     // the lip's throw carries the board, and a set wave takes hold of it once it's running
-    const hold = this.up ? w.steep * clamp(w.crest * 2, 0, 1) * 1.1 : 0;
+    // the feel of it: the face draws you along with the wave. S sits deep under the lip, W runs out on the shoulder; point
+    // the board out to sea and it lets go over the back
+    const want = input.forward > 0 ? 0.1 : input.forward < 0 ? 0.03 : 0.062, grab = this.up ? w.steep * clamp(w.crest * 4, 0, 1) * clamp((along + 0.05) / 0.3, 0, 1) * (w.c > -0.1 && w.c < 0.3 ? 1 : 0) : 0;
+    const hold = grab * clamp(w.speed + (want - w.c) * w.len * 0.9 - this.speed * along, -5, 6);
     p.x += (sn * this.speed + SWELL.x * hold) * dt; p.z += (cs * this.speed + SWELL.z * hold) * dt;
     const s = seaAt(p.x, p.z); p.y = damp(p.y, s.y + 0.03, 22, dt); if (Math.abs(p.y - s.y) > 1) p.y = s.y;
     // the board lies on the water, and leans into its turns
     this.lean = damp(this.lean, this.up ? this.steer * 0.5 : 0, 6, dt); this.low = damp(this.low, Math.abs(this.steer), 4, dt);
-    const m = seaNormal(p.x, p.z, 0.9); _n.set(m.x, m.y, m.z); _f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).addScaledVector(_n, -(_n.x * Math.sin(this.yaw) + _n.z * Math.cos(this.yaw))).normalize(); _r.crossVectors(_n, _f);
+    const m = seaNormal(p.x, p.z, 0.9); _n.set(m.x, m.y, m.z);
+    // on a steep face the inside rail bites and the board stays flatter than the water; it rides on the surface, not in it
+    const at = _at.copy(p).addScaledVector(_n, 0.05 + 0.3 * (1 - m.y)); _n.y += 0.75 * (1 - m.y); _n.normalize(); _f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).addScaledVector(_n, -(_n.x * Math.sin(this.yaw) + _n.z * Math.cos(this.yaw))).normalize(); _r.crossVectors(_n, _f);
     _q.setFromRotationMatrix(_m.makeBasis(_r, _n, _f)).multiply(_q2.setFromAxisAngle(_v.set(0, 0, 1), this.lean)).multiply(_q2.setFromAxisAngle(_v.set(1, 0, 0), this.up ? -0.05 : -0.02));
-    if (this.board) { this.board.visible = true; this.board.position.copy(p); this.board.quaternion.copy(_q); }
-    if (this.up) { _v.set(0, 0.02, -0.12).applyQuaternion(_q).add(p); player.stunt(dt, "surf", _v, _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2)), this.steer, this.low); }
-    else { _v.set(0, 0.14, -1.12).applyQuaternion(_q).add(p); player.stunt(dt, "prone", _v, _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)), 0, this.stroke); }
+    if (this.board) { this.board.visible = true; this.board.position.copy(at); this.board.quaternion.copy(_q); }
+    if (this.up) { _v.set(0, 0.02, -0.12).applyQuaternion(_q).add(at); player.stunt(dt, "surf", _v, _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2)), this.steer, this.low); }
+    else { _v.set(0, 0.14, -1.12).applyQuaternion(_q).add(at); player.stunt(dt, "prone", _v, _q2.copy(_q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)), 0, this.stroke); }
     player.pos.copy(p);
     // the rail throws water off the tail
     const v = this.speed; if (v > 3) for (let k = dt * (this.up ? 26 + 120 * this.low : 14) * (v / 8) + this.carry; ; k--) {

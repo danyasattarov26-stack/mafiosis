@@ -61,6 +61,8 @@ export class DayNight {
   readonly sky: THREE.Mesh;
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
+  /** 0…1 inside a big lit hall */
+  inside = 0;
   readonly fogColor = new THREE.Color();
   private mat: THREE.ShaderMaterial;
   private tmpA = new THREE.Color(); private tmpB = new THREE.Color();
@@ -113,7 +115,7 @@ export class DayNight {
     this.sun.position.copy(focus).addScaledVector(dir, 400);
     this.sun.target.position.copy(focus);
     mix(a.ambSky, b.ambSky, this.hemi.color); mix(a.ambGround, b.ambGround, this.hemi.groundColor);
-    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * (0.42 + 0.18 * this.night);
+    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * (0.42 + 0.18 * this.night) * (1 + 1.7 * this.inside) + 0.5 * this.inside;
     u.uTime.value += dt;
     this.sky.position.copy(focus);
   }

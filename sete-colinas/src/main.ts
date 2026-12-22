@@ -27,6 +27,7 @@ import { buildPraca, planPraca } from "./world/praca";
 import { makeKing } from "./world/king";
 import { buildMonuments, KING } from "./world/monuments";
 import { buildTerminal, TERMINAL } from "./world/terminal";
+import { Airfield, airside, indoors, levelApron } from "./world/airfield";
 import { Islands } from "./world/islands";
 import { Flights } from "./world/flights";
 import { planMetro, Metro, metroStations } from "./world/metro";
@@ -56,7 +57,8 @@ import { placeAlta, buildAltaSigns } from "./world/alta";
 import { Car, SPEC_FOR_TRAFFIC, CAR_SPECS } from "./vehicles/car";
 import { Craft, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
-import { seaHeight } from "./world/sea";
+import { forecast, sea, storm, swell } from "./world/sea";
+import { Phone } from "./ui/phone";
 import { TimeCtl } from "./ui/timeCtl";
 import { SettingsPanel } from "./ui/settings";
 import { SETTINGS, preset } from "./core/settings";
@@ -91,6 +93,8 @@ async function boot() {
   await loadWorldData((n) => { parts++; bar.style.width = `${Math.round((0.08 + (parts / 6) * 0.17) * 100)}%`; hint.textContent = `Downloading the map of Lisbon… ${n}`; });
   progress(0.25, "Raising the seven hills…"); await nextFrame();
   buildHeightGrid();
+  levelApron();
+  layout.smoothBeaches();
   layout.buildShore();
   progress(0.35, "Laying calçada and tram rails…"); await nextFrame();
   buildRoads();
@@ -99,7 +103,7 @@ async function boot() {
   progress(0.5, `Building ${Math.round(worldData.bCount / 1000)},000 buildings…`); await nextFrame();
   generateCity();
   const monuments = buildMonuments();
-  const terminal = buildTerminal();
+  const terminal = buildTerminal(), airfield = new Airfield();
   placeLandmarks();
   placeAlta();
   const wonder = buildWonderland();
@@ -118,7 +122,7 @@ async function boot() {
   if (KING.y) void makeKing().then((k) => { k.position.copy(KING); k.updateMatrixWorld(true); k.traverse((o) => { o.matrixAutoUpdate = false; }); game.scene.add(k); }).catch((e) => console.warn("king", e));
   buildAltaSigns(game.scene);
   (window as any).game = game;
-  game.scene.add(terminal.group, wonder.group);
+  game.scene.add(terminal.group, airfield.group, wonder.group);
   (window as any).__term = TERMINAL;
   (window as any).__data = worldData;
   (window as any).__dbg = { allBuildings, chunkData, layout, raster, footprintFree, blockedZone, occAt, phys, hm, kits, roads };
@@ -357,7 +361,7 @@ async function boot() {
   let enterCool = 0;
   // ---- vehicle camera views (C / CAMERA): chase, cockpit, side, under, above, cinematic fly-by
   const VIEWS = ["Chase", "Cockpit", "Side", "Underneath", "Above", "Cinematic"];
-  let camView = 0, missileCool = 0;
+  let camView = 0, missileCool = 0, lockable: Target[] = [];
   const cine = { p: new THREE.Vector3(), set: false };
   const viewCam = (pos: THREE.Vector3, fwd: THREE.Vector3, up: THREE.Vector3, len: number, speed: number): number[] => {
     const right = new THREE.Vector3().crossVectors(fwd, up).normalize();
@@ -390,8 +394,8 @@ async function boot() {
   const crafts: Craft[] = [];
   const spray = new THREE.Color(0xf2f7f9);
   const splash = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) => {
-    for (let k = 0; k < 3; k++) { const j = () => (Math.random() - 0.5) * 1.5; fx.solid.emit(x + j() * 0.15, y, z + j() * 0.15, vx + j(), vy * (0.7 + Math.random() * 0.6), vz + j(), 0.45 + Math.random() * 0.6, size * (0.16 + Math.random() * 0.3), spray, 0.9, 0, 9.8); }
-    if (Math.random() < 0.4) fx.solid.emit(x, y, z, vx * 0.7, vy * 0.55, vz * 0.7, 0.8 + Math.random() * 0.5, size * 2.2, spray, 0.2, 1.5, 3.5);
+    for (let k = 0; k < 4; k++) { const j = () => (Math.random() - 0.5) * 1.5; fx.solid.emit(x + j() * 0.15, y, z + j() * 0.15, vx + j(), vy * (0.7 + Math.random() * 0.6), vz + j(), 0.45 + Math.random() * 0.6, size * (0.07 + Math.random() * 0.16), spray, 0.8, 0, 9.8); }
+    if (Math.random() < 0.4) fx.solid.emit(x, y, z, vx * 0.7, vy * 0.55, vz * 0.7, 0.8 + Math.random() * 0.5, size * 2.6, spray, 0.17, 1.9, 3.2);
   };
   const addCraft = (key: string, x: number, z: number, yaw: number) => {
     const c = new Craft(game.scene, key, x, z, yaw);
@@ -503,6 +507,21 @@ async function boot() {
   const lights = new Headlights(game.scene);
   const litPool: LitCar[] = [];
   const litE = new THREE.Euler();
+  let airTick = false, arms: Combat["owned"] | null = null;
+  const visiting: (Jet | Craft)[] = [];
+  airfield.deps = {
+    stars: () => police.stars, armed: () => combat.owned.size > 1, notify: (h, s) => hud.notify(h, s),
+    takeArms: () => { arms = new Map(combat.owned); combat.strip(); }, giveArms: () => { if (!arms) return; for (const [k, v] of arms) if (!combat.owned.has(k)) combat.owned.set(k, v); arms = null; combat.refresh(); },
+    alarm: () => { police.heat = Math.max(police.heat, 2.05); police.unseenT = 0; sfx.star(); },
+    spawn: (key, x, z, _y, yaw, big) => {
+      // whatever you ordered here before goes back into storage
+      for (const v of [...visiting]) if (!v.driven && Math.hypot(v.pos.x - x, v.pos.z - z) < (big ? 90 : 30)) { visiting.splice(visiting.indexOf(v), 1); v.dispose(game.scene); const i = jets.indexOf(v as Jet), k = crafts.indexOf(v as Craft); if (i >= 0) jets.splice(i, 1); if (k >= 0) crafts.splice(k, 1); }
+      if (key === "heli") { addCraft(key, x, z, yaw); visiting.push(crafts[crafts.length - 1]); return; }
+      const kind = PLANES[key] ? key : "fighter", j = new Jet(game.scene, (PLANES[kind].model ?? (key === "prop" ? "propPlane" : key)) as ModelKey, x, z, yaw, kind); jets.push(j); visiting.push(j);
+    },
+  };
+  player.barred = (x, z, dx, dz) => airside(x, z) !== airside(x + dx * 2, z + dz * 2);
+  Object.assign(window as any, { airfield, police, combat, airside });
   // ---- spawn menu (N): any vehicle in front of you; boats on the nearest water, aircraft on open ground
   const spawnMenu = (() => {
     const L: [string, string][] = [["coupe", "Faísca GT"], ["sports", "Desportivo"], ["compact", "Compacto"], ["taxi", "Táxi"], ["police", "Polícia"], ["van", "Carrinha"], ["suv", "SUV"], ["apex", "Apex GT"], ["wedge", "Wedge V12"], ["brute", "Brute 70"], ["kestrel", "Kestrel R"], ["volt", "Volt EV"], ["ranger", "Ranger 4x4"],
@@ -543,7 +562,26 @@ async function boot() {
   const settings = new SettingsPanel(input, () => { game.applySettings(); applyRanges(); }, IS_TOUCH);
   game.preFrame.push(() => settings.update(game.fps));
   const wheel = new WeaponWheel(combat, input);
-  Object.assign(window as any, { timeCtl, wheel }); console.info('[boot] +', Math.round(performance.now() - t0), 'timeCtl');
+  // ---- the phone (L)
+  let hourWas = game.sky.hours, warned = -1, stormOn = false;
+  const near = (x: number, z: number) => { let X = x; for (let i = 0; i < 400 && hm.heightAt(X, z) < 1; i++) X += 20; return { x: X, z }; };
+  const phone = new Phone({
+    input, clock: () => game.sky.clock, hours: () => game.sky.hours, setHours: (h) => { hourWas = game.sky.hours = h; }, money: () => player.money, pay: (n) => { if (player.money < n) return false; player.money -= n; return true; }, earn: (n) => { player.money += n; },
+    pos: () => game.focus, onFoot: () => mode === "foot" && !player.underground && !shops.inside && !failKind && player.state === "foot", notify: (t) => hud.notify(t), waypoint: (x, z) => hud.setWaypoint(x, z), map: () => { hud.openMap(true); game.paused = true; },
+    go: (x, z) => { const T = terminal.spawn; if (Math.hypot(T.x - x, T.z - z) < 60) { toFoot(T.x, T.z, T.y); return; } const p = near(x, z); toFoot(p.x, p.z); }, photo: () => new Promise((ok) => game.afterRender.push(() => ok(game.renderer.domElement.toDataURL("image/jpeg", 0.92)))),
+    tune: new Loop("cavaquinho", 18), heal: () => { player.health = 100; }, stars: () => police.stars, clearStars: () => police.clear(),
+    car: () => { const yaw = rig.yaw + Math.PI, x = player.pos.x + Math.sin(yaw) * 7, z = player.pos.z + Math.cos(yaw) * 7; spawnCar({ key: "coupe", x, y: hm.heightAt(x, z) + 0.8, z, yaw: yaw + Math.PI / 2, v: 0 }); },
+    jetski: () => { let w = null as { x: number; z: number } | null; const P = player.pos; for (let r = 0; !w && r <= 900; r += 60) for (let a = 0; a < 8 && !w; a++) w = waterSpot(P.x + Math.cos(a * 0.785) * r, P.z + Math.sin(a * 0.785) * r); if (!w) return false; addCraft("jetski", w.x, w.z, rig.yaw); hud.setWaypoint(w.x, w.z); return true; },
+    skydive: () => { sky.start(new THREE.Vector3(player.pos.x, player.pos.y + 1700, player.pos.z), new THREE.Vector3(Math.sin(player.facing) * 30, 0, Math.cos(player.facing) * 30), player.facing); player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; camView = 0; hud.notify("Free fall · WASD to steer · <kbd>F</kbd> / <kbd>Space</kbd> opens the parachute", 5); },
+  });
+  game.onFrame.push((dt) => {
+    const h = game.sky.hours; if (h < hourWas - 12) swell.day++; hourWas = h;
+    const f = swell.set ? { h: Math.min(4.4, swell.set), big: swell.set > 5 ? swell.set : 0 } : forecast(swell.day * 24 + h), ks = Math.min(1, dt * 0.3); sea.h += (f.h - sea.h) * ks; sea.big += (f.big - sea.big) * ks; if (sea.big < 0.05 && !f.big) sea.big = 0;
+    const warn = Math.floor(swell.day * 24 + h); if (warn !== warned) { warned = warn; let top = 0; for (let i = 0; i < 8; i++) top = Math.max(top, storm(warn + i)); if (top > 5 && !stormOn) { stormOn = true; hud.notify(`📱 <b>Ondas</b> · Storm swell on its way: up to <b>${Math.round(Math.min(20, top * 1.35))} m</b>`, 8); } else if (!top) stormOn = false; }
+    phone.update(dt, player.person, mode === "foot");
+  });
+  sea.h = forecast(game.sky.hours).h;
+  Object.assign(window as any, { timeCtl, wheel, phone, sea, swell }); console.info('[boot] +', Math.round(performance.now() - t0), 'timeCtl');
   game.preFrame.push(() => {
     if (!hud.mapOpen) timeCtl.update();
     const w = wheel.update(!game.paused && mode === "foot" && !metro.riding && !metro.walking && !failKind && player.state !== "down" && !shops.inside);
@@ -599,7 +637,7 @@ async function boot() {
         for (const c of [...cars, ...police.vehicles]) if (c !== car && !c.wrecked) targets.push({ ref: c, pos: c.position, hit: () => c.wreck() });
         for (const t of traffic.cars) if (t.alive) targets.push({ ref: t, pos: new THREE.Vector3(t.x, t.y + 1, t.z), hit: () => { const g = traffic.take(t.x, t.z, 1); if (g) spawnCar({ ...g, v: 0 }).wreck(); } });
       }
-      missiles.update(dt, nose, targets, game.camera);
+      lockable = targets; missiles.update(dt, nose, targets, game.camera);
     }
     // the tram stops for whatever is in front of it (unless you're driving it)
     fwd.set(Math.sin(tram.heading), 0, Math.cos(tram.heading)).multiplyScalar(8).add(tram.pos);
@@ -649,12 +687,13 @@ async function boot() {
         game.focus.copy(jet.pos);
         rig.update(dt, input, jet.pos, jet.heading, jet.speed, jet.roll, jet.pitch);
         const fighter = jet.spec.burner;
+        if (fighter && input.hit("KeyX")) missiles.cycle({ pos: jet.pos, fwd: jet.forward.clone() }, lockable);
         if (fighter && (input.hit("KeyR") || input.fireHit) && missileCool <= 0) {
           const f = jet.forward, up = new THREE.Vector3(0, 1, 0).applyQuaternion(jet.q);
-          missiles.fire(jet.pos.clone().addScaledVector(up, -1.2).addScaledVector(f, jet.length * 0.1), f.clone(), jet.speed);
-          missileCool = 0.6; sfx.explosion(jet.pos.x, jet.pos.z);
+          const away = missiles.fire(jet.pos.clone().addScaledVector(up, -1.2).addScaledVector(f, jet.length * 0.1), f.clone(), jet.speed);
+          missileCool = 0.6; if (away) sfx.explosion(jet.pos.x, jet.pos.z);
         }
-        metro.setPrompt(jet.canExit ? "<kbd>F</kbd> Exit" : jet.onGround ? "" : `<kbd>F</kbd> Bail out${fighter ? " · <kbd>R</kbd> missile" : ""} · <kbd>C</kbd> camera`);
+        metro.setPrompt(jet.canExit ? "<kbd>F</kbd> Exit" : jet.onGround ? "" : `<kbd>F</kbd> Bail out${fighter ? ` · <kbd>R</kbd> missile (${missiles.ammo}) · <kbd>X</kbd> next target` : ""} · <kbd>C</kbd> camera`);
         if (camView) game.camOverride = viewCam(jet.pos, jet.forward.clone(), new THREE.Vector3(0, 1, 0).applyQuaternion(jet.q), jet.length + (jet.spec.twin ?? 0), jet.speed);
       }
     } else if (mode === "sky") {
@@ -700,7 +739,7 @@ async function boot() {
       surf.update(dt, input, player); const p = surf.pos; ensure(p.x, p.z); game.focus.copy(p);
       rig.update(dt, input, p, surf.yaw, Math.max(surf.speed, 2));
       if (input.enterHit && surf.canLeave) { const e = surf.leave(); toFoot(e.x, e.z); }
-      metro.setPrompt(surf.up ? `<b>${Math.round(surf.ride)} m</b> · A/D turn · W pump · S stall · <kbd>Space</kbd> lie down` : surf.down > 0 ? "Wipeout!" : `W paddle · Shift hard · ${surf.speed > 2.4 ? "<kbd>Space</kbd> STAND UP" : "point at the beach and catch a wave"}${surf.canLeave ? " · <kbd>F</kbd> beach" : ""}`);
+      metro.setPrompt(surf.up ? `<b>${Math.round(surf.ride)} m</b> · A/D turn · W pump · S stall · <kbd>Space</kbd> lie down` : surf.down > 0 ? "Wipeout!" : `W paddle · Shift hard · ${surf.can ? "<kbd>Space</kbd> <b>STAND UP</b>" : "point at the beach and catch a wave"}${surf.canLeave ? " · <kbd>F</kbd> beach" : ""}`);
     } else if (mode === "craft" && craft) {
       metro.update(dt, input, player, rig, ensure, false);
       const cp = craft.pos;
@@ -781,8 +820,10 @@ async function boot() {
       cabinWas = cabin;
       const anything = !!nearJet || !!nearCar || trafficNear || tramNear || !!nearCraft || !!platform || cabin || !!desk;
       const riding = metro.update(dt, input, player, rig, ensure, !anything);
+      const gateMsg = failKind || player.underground || metro.riding || metro.walking ? null : airfield.update(dt, pp, canEnter, game.focus); airTick = true;
       const board = !failKind && !nearJet && !nearCraft && !nearCar && !player.underground ? surf.near(pp.x, pp.z) : null;
-      if (board) {
+      if (gateMsg !== null) metro.setPrompt(gateMsg);
+      else if (board) {
         metro.setPrompt("<kbd>F</kbd> Take the board and go surfing");
         if (canEnter) { player.setInVehicle(true); surf.take(board); rig.setProfile(CAM.surf); rig.yaw = surf.yaw + Math.PI; mode = "surf"; camView = 0; }
       } else if (nearJet) {
@@ -879,6 +920,8 @@ async function boot() {
       else if (exploded.has(c) && (burning.get(c) ?? 0) > 0) { burning.set(c, burning.get(c)! - dt); fx.burn(c.position, dt); }
     }
     fx.update(dt);
+    if (!airTick) { airfield.update(dt, null, false, game.focus); if (mode === "jet" || mode === "craft") airfield.cleared = true; else if (mode === "car" && car && !airfield.cleared && airside(car.position.x, car.position.z) && police.stars < 2) { police.heat = 2.05; sfx.star(); hud.notify("🚨 <b>Restricted area!</b> No cars on the airfield", 5); } } airTick = false;
+    game.sky.inside += (indoors(game.camera.position) - game.sky.inside) * Math.min(1, dt * 3);
     terminal.crowd.update(dt, game.focus.x, game.focus.z);
     wonder.update(dt, game.focus.x, game.focus.z);
     setListener(game.focus.x, game.focus.z);

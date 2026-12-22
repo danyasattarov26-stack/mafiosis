@@ -2,8 +2,10 @@
 // moment to lock (the brackets turn red), then R / left click / the MISSILE button fires. The missile chases
 // what it locked, trailing smoke, and blows up on contact, on the ground, or after 10 s. No lock: it flies straight.
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { heightAt } from "../world/heightmap";
 import type { Fx } from "./fx";
+import { sfx } from "./audio";
 
 export interface Target { ref: object; pos: THREE.Vector3; hit: () => void }
 interface Missile { pos: THREE.Vector3; vel: THREE.Vector3; ref: object | null; life: number; mesh: THREE.Mesh }
@@ -16,9 +18,11 @@ export class Missiles {
   list: Missile[] = [];
   lock: object | null = null;
   lockT = 0;
-  private cand: object | null = null;
+  private cand: object | null = null; private beep = 0;
+  /** six on the rails; a new one is ready every five seconds */
+  ammo = 6; private load = 0;
   private box: HTMLDivElement;
-  private geo = new THREE.CylinderGeometry(0.12, 0.16, 2.6, 8).rotateX(Math.PI / 2);
+  private geo = mergeGeometries([new THREE.CylinderGeometry(0.085, 0.085, 2.5, 12).rotateX(Math.PI / 2), new THREE.ConeGeometry(0.085, 0.42, 12).rotateX(Math.PI / 2).translate(0, 0, 1.46), ...[0, 1].flatMap((k) => [[-1.05, 0.62, 0.4], [0.75, 0.4, 0.2]].map(([z, w, l]) => new THREE.BoxGeometry(k ? w : 0.015, k ? 0.015 : w, l).translate(0, 0, z)))])!;
   private mat = new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.5 });
   onBoom: (p: THREE.Vector3) => void = () => {};
 
@@ -28,17 +32,26 @@ export class Missiles {
     document.getElementById("ui")!.append(this.box);
   }
 
+  /** lock the next thing ahead instead */
+  cycle(nose: { pos: THREE.Vector3; fwd: THREE.Vector3 }, targets: Target[]) {
+    const L = targets.filter((t) => { _d.subVectors(t.pos, nose.pos); const d = _d.length(); return d > 30 && d < RANGE && _d.dot(nose.fwd) / d > CONE; }).sort((a, b) => a.pos.distanceToSquared(nose.pos) - b.pos.distanceToSquared(nose.pos)); if (!L.length) return;
+    const i = L.findIndex((t) => t.ref === (this.lock ?? this.cand)); this.lock = null; this.lockT = 0; this.cand = L[(i + 1) % L.length].ref; this.held = 2.5;
+  }
+  private held = 0;
+  /** false: the rails are empty */
   fire(from: THREE.Vector3, fwd: THREE.Vector3, speed: number) {
+    if (this.ammo < 1) { sfx.deny(); return false; } this.ammo--;
     const mesh = new THREE.Mesh(this.geo, this.mat);
     const pos = from.clone();
     mesh.position.copy(pos);
     this.scene.add(mesh);
-    this.list.push({ pos, vel: fwd.clone().multiplyScalar(speed + 80), ref: this.lock, life: 10, mesh });
+    this.list.push({ pos, vel: fwd.clone().multiplyScalar(speed + 80), ref: this.lock, life: 10, mesh }); return true;
   }
 
   /** nose: where the jet points (null when you're not flying a fighter). targets: everything that can be hit */
   update(dt: number, nose: { pos: THREE.Vector3; fwd: THREE.Vector3 } | null, targets: Target[], camera: THREE.Camera) {
     // ---- lock-on
+    if (this.ammo < 6 && (this.load += dt) > 5) { this.load = 0; this.ammo++; } this.held -= dt;
     const find = (r: object | null) => (r ? targets.find((t) => t.ref === r) ?? null : null);
     if (nose) {
       let best: Target | null = null, bd = -1;
@@ -55,10 +68,12 @@ export class Missiles {
         if (_d.dot(nose.fwd) / _d.length() < Math.cos(0.9) || _d.length() > RANGE * 1.2) { this.lock = null; this.lockT = 0; }
       } else this.lock = null;
       if (!this.lock) {
+        if (this.held > 0 && find(this.cand)) best = find(this.cand);
         if (best && best.ref === this.cand) { this.lockT += dt; if (this.lockT > LOCK_TIME) this.lock = best.ref; }
         else { this.cand = best?.ref ?? null; this.lockT = 0; }
       }
       const show = find(this.lock) ?? find(this.cand);
+      if (show && (this.beep -= dt) < 0) { this.beep = this.lock ? 0.14 : 0.42; sfx.seeker(!!this.lock); }
       if (show) {
         _p.copy(show.pos).project(camera);
         if (_p.z < 1) {
@@ -68,7 +83,7 @@ export class Missiles {
           this.box.style.borderColor = locked ? "#ff3b30" : "#fff";
           this.box.style.color = locked ? "#ff3b30" : "#fff";
           this.box.style.transform = `scale(${locked ? 1 : 1.6 - Math.min(1, this.lockT / LOCK_TIME) * 0.6})`;
-          this.box.textContent = locked ? "LOCK" : "";
+          const km = show.pos.distanceTo(nose.pos) / 1000; this.box.innerHTML = `<span style="white-space:nowrap;margin:0 -30px">${locked ? "LOCK " : ""}${km.toFixed(1)} km</span>`;
         } else this.box.style.display = "none";
       } else this.box.style.display = "none";
     } else { this.lock = null; this.cand = null; this.lockT = 0; this.box.style.display = "none"; }

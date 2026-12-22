@@ -187,7 +187,7 @@ export class Craft {
     if (!isWater(this.pos.x + dx + Math.sin(this.yaw) * ahead, this.pos.z + dz + Math.cos(this.yaw) * ahead)) this.speed *= -0.3; // the shore: bounce off
     else { const got = this.move(dx, 0, dz); if (got < 0.4) this.speed *= -0.3; }
     // it floats on the real surface: four points of the hull on the water, gravity when a crest drops away beneath it
-    const [bx, , bz] = s.box, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), sit = s.ski ? 0.16 - 0.1 * clamp(this.speed / 14, 0, 1) : 0.15;
+    const [bx, , bz] = s.box, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), sit = s.ski ? 0.24 - 0.1 * clamp(this.speed / 14, 0, 1) : 0.15;
     const near = Math.abs(this.pos.x - cam.x) + Math.abs(this.pos.z - cam.z) < 900, at = (l: number, w: number) => (near ? seaHeight(this.pos.x + sn * l + cs * w, this.pos.z + cs * l - sn * w) : 0);
     const bow = at(bz * 0.8, 0), aft = at(-bz * 0.8, 0), lf = at(0, bx), rt = at(0, -bx), sea = WATER_LEVEL + (bow + aft + lf + rt) / 4 - sit;
     this.vy -= 9.8 * dt; this.pos.y += this.vy * dt;
