@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { downed } from "./wreck";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
+import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC, retire } from "../core/physics";
 import { heightAt } from "../world/heightmap";
 import { groundAt } from "../world/layout";
 import { G } from "../world/data";
@@ -14,12 +14,13 @@ import { instance, fitObject, ModelKey } from "../core/assets";
 import type { Input } from "../core/input";
 import { clamp, damp } from "../core/math";
 import { seaHeight } from "../world/sea";
+import { BIKE_PAINT, mota } from "./mota";
 import { jetski } from "./shapes";
 
 export type CraftKind = "bike" | "boat" | "heli";
 export interface CraftSpec { name: string; model: ModelKey; kind: CraftKind; length: number; maxV: number; accel: number; turn: number; box: [number, number, number]; ski?: boolean }
 export const CRAFTS: Record<string, CraftSpec> = {
-  motorbike: { name: "Mota", model: "motorbike", kind: "bike", length: 2.3, maxV: 55, accel: 13, turn: 2.0, box: [0.4, 0.6, 1.05] },
+  motorbike: { name: "Mota", model: "jet", kind: "bike", length: 2.3, maxV: 55, accel: 13, turn: 2.0, box: [0.4, 0.6, 1.05] },
   speedboat: { name: "Lancha", model: "speedboat", kind: "boat", length: 6.5, maxV: 32, accel: 7, turn: 0.95, box: [1.5, 0.8, 3.1] },
   speedboat2: { name: "Semirrígido", model: "speedboat2", kind: "boat", length: 5.5, maxV: 26, accel: 8, turn: 1.1, box: [1.6, 0.7, 2.6] },
   jetski: { name: "Mota de água", model: "speedboat", kind: "boat", length: 3.3, maxV: 31, accel: 13, turn: 1.7, box: [0.6, 0.45, 1.6], ski: true },
@@ -34,6 +35,7 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export const cam = { x: 0, z: 0 };
 export const isWater = (x: number, z: number) => groundAt(x, z) === G.Water && heightAt(x, z) < WATER_LEVEL + 0.4;
 
+let bikes = 0;
 export class Craft {
   root = new THREE.Group();
   private model = new THREE.Group();
@@ -56,7 +58,7 @@ export class Craft {
   private collider: RAPIER.Collider;
   private ctrl: RAPIER.KinematicCharacterController;
   private rotors: { o: THREE.Object3D; axis: "y" | "x" }[] = [];
-  private wheels: THREE.Object3D[] = [];
+  private wheels: THREE.Object3D[] = []; private fork: THREE.Object3D | null = null;
   private home: { x: number; z: number; yaw: number };
   /** set by the game: white spray for wakes */
   wake: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) => void) | null = null;
@@ -64,9 +66,9 @@ export class Craft {
   constructor(scene: THREE.Scene, key: keyof typeof CRAFTS, x: number, z: number, yaw: number) {
     this.spec = CRAFTS[key];
     this.home = { x, z, yaw };
-    const m = this.spec.ski ? jetski(skis++) : instance(this.spec.model);
+    const m = this.spec.ski ? jetski(skis++) : this.spec.kind === "bike" ? mota(BIKE_PAINT[bikes++ % BIKE_PAINT.length]) : instance(this.spec.model);
     if (m) {
-      if (!this.spec.ski) fitObject(m, this.spec.length, "length");
+      if (this.spec.kind === "bike") { this.fork = m.userData.fork; this.wheels.push(...m.userData.wheels); } else if (!this.spec.ski) fitObject(m, this.spec.length, "length");
       this.model.add(m);
       m.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; }
@@ -178,7 +180,8 @@ export class Craft {
     this.lean = damp(this.lean, this.fallen ? 1.42 : clamp(Math.atan((sp * rate) / 9.8), -0.88, 0.88), this.fallen ? 5 : 9, dt);
     this.rollV = this.lean; this.model.position.y = this.fallen ? 0.22 * Math.sin(Math.min(1.57, Math.abs(this.lean))) : 0;
     this.pitchV = damp(this.pitchV, c?.sprint && this.speed > 3 && this.speed < 20 ? -0.35 : 0, 5, dt); // wheelie on Shift
-    for (const w of this.wheels) w.rotation.x += (this.speed / 0.33) * dt;
+    for (const w of this.wheels) w.rotation.x += (this.speed / 0.315) * dt;
+    if (this.fork) this.fork.rotation.y = this.fallen ? damp(this.fork.rotation.y, 0.5, 4, dt) : -this.turnV * 0.5 / (1 + Math.abs(this.speed) / 5);
     return null;
   }
 
@@ -309,7 +312,7 @@ export class Craft {
 
   dispose(scene: THREE.Scene) {
     scene.remove(this.root);
-    world.removeRigidBody(this.body);
+    this.body = retire(this.body);
   }
 }
 

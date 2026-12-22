@@ -4,7 +4,7 @@ import { sfx } from "../game/audio";
 import { rdObject, type RdName } from "../world/rdCars";
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { R, world, groups, G_VEHICLE, G_STATIC, G_PLAYER, G_PED, impactHandlers } from "../core/physics";
+import { R, world, groups, G_VEHICLE, G_STATIC, G_PLAYER, G_PED, impactHandlers, retire } from "../core/physics";
 import { instance, fitObject, ModelKey } from "../core/assets";
 import type { Input } from "../core/input";
 import { heightAt } from "../world/heightmap";
@@ -390,7 +390,7 @@ export class Car {
   dispose() {
     impactHandlers.delete(this.collider.handle);
     world.removeVehicleController(this.ctrl);
-    world.removeRigidBody(this.body);
+    this.body = retire(this.body);
     this.scene.remove(this.root);
     for (const d of this.debris) this.scene.remove(d.o);
   }

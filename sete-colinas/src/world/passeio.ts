@@ -86,6 +86,7 @@ export class Pavement {
   private stones: THREE.InstancedMesh; private kerbMat: THREE.Material; private at = { x: 1e9, z: 0 }; private dirty = false;
   constructor(private scene: THREE.Scene, private chunks: ChunkManager, shadows: boolean) {
     this.kerbMat = stone(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.75 }), 0.8);
+    this.kerbMat.stencilWrite = true; this.kerbMat.stencilFunc = THREE.NotEqualStencilFunc; this.kerbMat.stencilRef = 1; this.kerbMat.stencilWriteMask = 0; // not over the metro stairs
     // one little limestone block, its edges worn round
     const g = new THREE.BoxGeometry(1, 1, 1, 3, 2, 3), p = g.attributes.position, V = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const l = Math.pow(Math.abs(V.x * 2) ** 5 + Math.abs(V.y * 2) ** 5 + Math.abs(V.z * 2) ** 5, 0.2); if (l > 0) V.multiplyScalar(Math.max(Math.abs(V.x), Math.abs(V.y), Math.abs(V.z)) * 2 / l); p.setXYZ(i, V.x, V.y, V.z); }

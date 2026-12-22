@@ -30,7 +30,6 @@ Patch's asset library (patch.gg, `pch assets add`), which keeps each source's li
 | town/stall-red, stall-green, lantern, banner-red, fountain-round-detail .glb | Alfama festa lanterns and stalls, Comércio fountain | Kenney Fantasy Town Kit via Patch | CC0 1.0 |
 | poly/*.glb (prewar apartment, apartment block, slab blocks, townhouse, brownstone, parish church, brick church, lighthouse, plaza fountain, three kiosks, castle gatehouse, arched passage) | apartment blocks, churches (Sé, Graça, São Roque), Cascais lighthouse, Rossio fountains, miradouro kiosks | Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
 | airport/control-tower, airfield-control-tower, vehicle-depot-hangar, shuttle-hangar, windsock, widebody-airliner, twin-engine-piston-light, runway-guard-light .glb | airport | Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
-| metro/train-electric-subway-a.glb, train-electric-subway-c.glb | metro trains | Kenney Train Kit via Patch | CC0 1.0 |
 | jets/fighter-orange.glb | fighter jet | "Orange fighter jet" by Scenario (AI-generated with Meshy) via Patch, decimated to 3% with gltf-transform | CC BY 4.0 (credit: Scenario) |
 | jets/fighter-sand.glb | fighter jet | "Sand-coloured sci-fi fighter" by Scenario (AI-generated with Meshy) via Patch, decimated to 3% with gltf-transform | CC BY 4.0 (credit: Scenario) |
 | heli/helicopter-9d1986.glb | civil helicopter | "Helicopter" by Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
@@ -38,11 +37,11 @@ Patch's asset library (patch.gg, `pch assets add`), which keeps each source's li
 | planes/single-engine-light-aircraft-24478f.glb | prop plane | "Single-Engine Light Aircraft" by Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
 | planes/business-jet-684611.glb | jet | "Business Jet" by Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
 | planes/narrow-body-airliner-619183.glb | parked airliners at the airport | "Narrow-Body Airliner" by Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
-| bikes/touring-motorcycle-3b1ad3.glb | motorbike | "Touring Motorcycle" by Polyfork via Patch | CC BY 4.0 (credit: Polyfork) |
 
 ## Built in code (procedural, original)
 
 - Metro tunnels, tiled stations, platforms, name signs, street entrances and the red "M" sign (Canvas 2D textures).
+- The motorbike, its helmets, the metro trains and the wetsuit (the suit is modelled over a Microsoft Rocketbox body, MIT).
 - Road paint: lane lines, zebra crossings, runway and taxiway markings.
 
 Terrain and heightmap, river and sea, sky, all city buildings (instanced boxes with a façade shader for

@@ -17,8 +17,8 @@ void main(){
   float occ = 0.0;
   // two scales at once: a tight one for frames, kerbs and feet, a wide one for corners and arcades
   for (int i = 0; i < 14; i++) {
-    float f = (float(i) + 0.5) / 14.0, a = ign + float(i) * 2.39996, R = i % 2 == 0 ? 0.45 : 2.2;
-    vec2 o = vec2(cos(a), sin(a)) * sqrt(f) * R * vec2(uProj[0][0], uProj[1][1]) * 0.5 / z; o = clamp(o, -0.12, 0.12);
+    float f = (float(i) + 0.5) / 14.0, a = ign + float(i) * 2.39996, R = i % 2 == 0 ? 0.45 : 2.2; R *= min(1.0, 0.11 * z / (R * uProj[1][1] * 0.5)); // close up, look less far rather than bunch the samples at a rim (that prints ghosts)
+    vec2 o = vec2(cos(a), sin(a)) * sqrt(f) * R * vec2(uProj[0][0], uProj[1][1]) * 0.5 / z;
     vec2 q2 = vUv + o; if (q2.x < 0.0 || q2.x > 1.0) o.x = -o.x; if (q2.y < 0.0 || q2.y > 1.0) o.y = -o.y; q2 = vUv + o; // nothing is known beyond the edge: look the other way
     vec3 v = at(q2) - p; float dd = dot(v, v), nd = dot(v, n) - 0.012 * z * 0.12 - 0.01;
     occ += max(nd, 0.0) / (sqrt(dd) + 0.05) * (1.0 - smoothstep(R * R * 0.5, R * R * 2.0, dd));

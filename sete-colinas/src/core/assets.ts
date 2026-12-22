@@ -46,7 +46,6 @@ export const MODEL_FILES = {
   propPlane: "models/planes/single-engine-light-aircraft-24478f.glb",
   jet: "models/planes/business-jet-684611.glb",
   airliner: "models/planes/narrow-body-airliner-619183.glb",
-  motorbike: "models/bikes/touring-motorcycle-3b1ad3.glb",
   player: "models/people/criminalMaleA.glb",
   player2: "models/people/skaterMaleA.glb",
   p_humanMaleA: "models/people/humanMaleA.glb",

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { R, world, impactHandlers } from "../core/physics";
+import { R, world, impactHandlers, retire } from "../core/physics";
 import { CamProfile } from "../player/camera";
 import { Input } from "../core/input";
 
@@ -76,7 +76,7 @@ export abstract class Vehicle {
     if (!this.body) return;
     this.readPose();
     for (const c of this.colliders) impactHandlers.delete(c.handle);
-    world.removeRigidBody(this.body);
+    this.body = retire(this.body);
     this.body = null;
     this.colliders = [];
     this.onSleep();

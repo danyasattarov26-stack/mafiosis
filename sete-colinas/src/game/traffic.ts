@@ -7,16 +7,16 @@ import { slots, type Slot } from "../world/kerb";
 import * as THREE from "three";
 import { inView } from "../core/view";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
 import { edges, edgesNear, nodes, RoadEdge } from "../world/roads";
 import { inAirfield } from "../world/layout";
 import { WORLD_X0, WORLD_Z0 } from "../config";
 import { heightAt } from "../world/heightmap";
-import { prepared, makeGroupMaterial } from "../world/kits";
 import { carVisual, CAR_SPECS } from "../vehicles/car";
 import { carroGeometry, carroInfo, carroLoaded } from "../vehicles/carros";
 import { preset } from "../core/settings";
+import { BIKE_PAINT, helmet, mota } from "../vehicles/mota";
+import { Person, folkLoaded } from "./folk";
 import { Lamps, Mind, type Obstacle } from "./drivers";
 
 // [car (CAR_SPECS key), weight]: small hatchbacks and old saloons, as on any Lisbon street
@@ -30,7 +30,7 @@ const PAINT = [0xf2f2f0, 0xc4c8cc, 0x8a9097, 0x2b2f36, 0x101114, 0x8f1c1c, 0x1f3
 const FAST_PAINT = [0xb01212, 0xd6a21a, 0x173f9c, 0xf0f0f0, 0x101114, 0xd9591a];
 const SPEED: Record<string, number> = { street: 10, avenue: 14, motorway: 24, alley: 6, dirt: 7 };
 const DRIVE = (k: string) => k === "street" || k === "avenue" || k === "motorway";
-const W4 = new THREE.Matrix4(), WQ = new THREE.Quaternion(), SQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0), YA = new THREE.Vector3(0, 1, 0);
+const W4 = new THREE.Matrix4(), WQ = new THREE.Quaternion(), SQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0), YA = new THREE.Vector3(0, 1, 0), ZA = new THREE.Vector3(0, 0, 1);
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
 
 /** a signal's state for traffic arriving along an east-west or north-south road: 0 red, 1 amber, 2 green */
@@ -45,7 +45,7 @@ type Errand = "garage" | "shop";
 interface Car {
   key: string; e: RoadEdge; from: number; to: number; t: number; v: number; vmax: number;
   x: number; y: number; z: number; yaw: number; pitch: number;
-  mesh: THREE.BatchedMesh | null; id: number; obj: THREE.Object3D | null;
+  mesh: THREE.BatchedMesh | null; id: number; obj: THREE.Object3D | null; yaw0?: number; time0?: number; lean?: number;
   /** the pieces of a realistic car, each in its material's batch; wheels have a hub and turn */
   bits: { m: THREE.BatchedMesh; id: number; hub: THREE.Vector3 | null; full: number; lod: number }[]; colour: number; spin: number; r: number; steer?: number;
   body: RAPIER.RigidBody; half: THREE.Vector3; alive: boolean; bike: boolean; heavy: boolean;
@@ -74,7 +74,6 @@ function pick(i: number) {
 export class Traffic {
   cars: Car[] = [];
   private batches: THREE.BatchedMesh[] = [];
-  meshB: THREE.BatchedMesh;
   private grid = new Map<number, RoadEdge[]>();
   time = 0;
   /** cars exist within this distance of the focus */
@@ -108,15 +107,11 @@ export class Traffic {
     }
     const ids = new Map<THREE.BufferGeometry, number>();
     for (const l of geos.values()) for (const g of l) { ids.set(g.geo, batch.get(g.mat)!.addGeometry(g.geo)); ids.set(lods.get(g.geo)!, batch.get(g.mat)!.addGeometry(lods.get(g.geo)!)); }
-    const bike = keys.includes("bike") ? this.bikeGeometry() : null;
-    this.meshB = new THREE.BatchedMesh(count, Math.max(bike?.attributes.position.count ?? 3, 3), Math.max(bike?.index!.count ?? 3, 3), makeGroupMaterial("poly"));
-    const bikeId = bike ? this.meshB.addGeometry(bike) : -1;
-    this.meshB.castShadow = shadows; this.meshB.receiveShadow = true; this.meshB.frustumCulled = false; scene.add(this.meshB);
+    let bikeN = 0;
     keys.forEach((key, i) => {
       if (key === "bike") {
-        if (!bike) return;
-        const id = this.meshB.addInstance(bikeId); this.meshB.setColorAt(id, C.set(0xffffff)); this.meshB.setVisibleAt(id, false);
-        return this.add(key, this.meshB, id, null, bike.boundingBox!.getSize(new THREE.Vector3()));
+        if (bikeN >= (preset().quality === "high" ? 5 : preset().quality === "medium" ? 4 : 2)) return; const o = this.motard(bikeN++); o.visible = false; scene.add(o);
+        return this.add(key, null, -1, o, new THREE.Vector3(0.8, 1.6, 2.1));
       }
       const fast = /sports|coupe|apex/.test(key), P = fast ? FAST_PAINT : PAINT, colour = P[(i * 31) % P.length], info = carroInfo(CAR_SPECS[key].carro!)!;
       const c = this.add(key, null, -1, null, new THREE.Vector3(...info.size)); c.colour = colour; c.r = info.r || 0.3;
@@ -149,30 +144,9 @@ export class Traffic {
     this.cars.push(car); return car;
   }
 
-  /** the motorbike with a helmeted rider sat on it (boxes, vertex-coloured like the bike) */
-  private bikeGeometry() {
-    const p = prepared.get("trBike");
-    if (!p) return null;
-    const s = p.size, seatY = s.y * 0.62, seatZ = -s.z * 0.08;
-    const part = (w: number, h: number, d: number, x: number, y: number, z: number, col: number, rx = 0) => {
-      const g = new THREE.BoxGeometry(w, h, d); g.rotateX(rx); g.translate(x, y, z); g.deleteAttribute("uv");
-      const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-      g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-      return g;
-    };
-    const jacket = 0x22252c, jeans = 0x2c3d5c, helmet = 0xd8d8d8;
-    const rider = [
-      part(0.42, 0.62, 0.26, 0, seatY + 0.36, seatZ + 0.08, jacket, 0.45), // torso, leaning on the bars
-      part(0.3, 0.3, 0.32, 0, seatY + 0.78, seatZ + 0.3, helmet), // helmet
-      part(0.16, 0.16, 0.5, 0.15, seatY + 0.1, seatZ + 0.25, jeans), part(0.16, 0.16, 0.5, -0.15, seatY + 0.1, seatZ + 0.25, jeans), // thighs
-      part(0.14, 0.45, 0.14, 0.17, seatY - 0.15, seatZ + 0.5, jeans), part(0.14, 0.45, 0.14, -0.17, seatY - 0.15, seatZ + 0.5, jeans), // shins
-      part(0.1, 0.1, 0.5, 0.24, seatY + 0.45, seatZ + 0.45, jacket, 0.5), part(0.1, 0.1, 0.5, -0.24, seatY + 0.45, seatZ + 0.45, jacket, 0.5), // arms
-    ];
-    const g = mergeGeometries([p.geometry, ...rider], false);
-    if (!g) return p.geometry;
-    g.computeBoundingBox(); g.computeBoundingSphere();
-    return g;
+  /** a motorbike with somebody on it, in a helmet */
+  private motard(i: number) {
+    const o = mota(BIKE_PAINT[(i * 2 + 1) % BIKE_PAINT.length]), who = ["m04", "m09", "f07", "m17", "bm2"].filter(folkLoaded); if (who.length) o.add(new Person(who[i % who.length]).statue("moto", helmet([0xe4e4de, 0x15171a, 0xa31812, 0x20304a, 0xd8a81c][i % 5]))); return o;
   }
 
   /** Pull the nearest traffic car within r out of the pool (carjacking, crashes): its pose and speed. */
@@ -529,7 +503,10 @@ export class Traffic {
         b.m.setMatrixAt(b.id, W4.compose(b.hub, WQ, S).premultiply(M4));
       }
     }
-    if (c.obj) { c.obj.position.set(c.x, c.y, c.z); c.obj.quaternion.copy(Q); for (const w of (c.obj.userData.wheels ??= [0, 1, 2, 3].map((i) => c.obj!.getObjectByName(`wheel-${i < 2 ? "front" : "back"}-${i % 2 ? "right" : "left"}`)).filter(Boolean)) as THREE.Object3D[]) w.rotation.set(c.spin, w.position.z > 0 ? c.steer ?? 0 : 0, 0, "YXZ"); }
+    if (c.obj && c.bike) { // leans into bends as hard as its speed asks for
+      const d = Math.atan2(Math.sin(c.yaw - (c.yaw0 ?? c.yaw)), Math.cos(c.yaw - (c.yaw0 ?? c.yaw))); const dt = Math.max(0.008, Math.min(0.1, this.time - (c.time0 ?? 0))); c.time0 = this.time; c.yaw0 = c.yaw; c.lean = (c.lean ?? 0) + (Math.max(-0.6, Math.min(0.6, -Math.atan(c.v * d / dt / 9.8))) - (c.lean ?? 0)) * Math.min(1, dt * 4);
+      c.obj.position.set(c.x, c.y, c.z); c.obj.quaternion.copy(Q).multiply(SQ.setFromAxisAngle(ZA, c.lean)); for (const w of c.obj.userData.wheels) w.rotation.x = c.spin; c.obj.userData.fork.rotation.y = c.steer ?? 0;
+    } else if (c.obj) { c.obj.position.set(c.x, c.y, c.z); c.obj.quaternion.copy(Q); for (const w of (c.obj.userData.wheels ??= [0, 1, 2, 3].map((i) => c.obj!.getObjectByName(`wheel-${i < 2 ? "front" : "back"}-${i % 2 ? "right" : "left"}`)).filter(Boolean)) as THREE.Object3D[]) w.rotation.set(c.spin, w.position.z > 0 ? c.steer ?? 0 : 0, 0, "YXZ"); }
     c.body.setNextKinematicTranslation({ x: c.x, y: c.y, z: c.z });
     c.body.setNextKinematicRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w });
   }

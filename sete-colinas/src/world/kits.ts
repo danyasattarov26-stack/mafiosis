@@ -65,12 +65,10 @@ export const MODELS: ModelDef[] = [
   M("tLantern", "town/lantern.glb", "town", 2.6, false), M("tBanner", "town/banner-red.glb", "town", 3, false),
   M("tFountain", "town/fountain-round-detail.glb", "town", 2, false),
   // Kenney train kit (metro) and car kit (traffic), already real-size from Patch
-  M("metroA", "metro/train-electric-subway-a.glb", "metro", undefined, false, 0.85), M("metroC", "metro/train-electric-subway-c.glb", "metro", undefined, false, 0.85),
   ...["sedan", "hatchback-sports", "taxi", "police", "van", "suv"].map((f) => M(`car_${f}`, `cars/${f}.glb`, "cars", undefined, false, CAR_SCALE)),
   M("car_truck", "cars/truck.glb", "cars", undefined, false, CAR_SCALE * 1.45), M("car_delivery", "cars/delivery.glb", "cars", undefined, false, CAR_SCALE * 1.3),
   M("car_garbage-truck", "cars/garbage-truck.glb", "cars", undefined, false, CAR_SCALE * 1.5), M("car_ambulance", "cars/ambulance.glb", "cars", undefined, false, CAR_SCALE * 1.2),
   M("car_race", "cars/race.glb", "cars", undefined, false, CAR_SCALE * 1.15), M("car_race-future", "cars/race-future.glb", "cars", undefined, false, CAR_SCALE * 1.15),
-  M("trBike", "bikes/touring-motorcycle-3b1ad3.glb", "poly", undefined, false, 1),
 ];
 export const MODEL_BY_KEY = new Map(MODELS.map((m) => [m.key, m]));
 

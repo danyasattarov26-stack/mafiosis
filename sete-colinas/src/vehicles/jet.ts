@@ -5,7 +5,7 @@
 // on the ground), V flaps, G landing gear, F exit (landed) or bail out.
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
+import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC, retire } from "../core/physics";
 import { heightAt } from "../world/heightmap";
 import { instance, fitObject, ModelKey } from "../core/assets";
 import { fighter, type Surfaces } from "./fighter";
@@ -137,7 +137,7 @@ export class Jet {
     this.sync();
   }
 
-  dispose(scene: THREE.Scene) { scene.remove(this.root, this.flash); world.removeRigidBody(this.body); }
+  dispose(scene: THREE.Scene) { scene.remove(this.root, this.flash); this.body = retire(this.body); }
   get forward() { return _f.set(0, 0, 1).applyQuaternion(this.q); }
   get heading() { const f = this.forward; return Math.atan2(f.x, f.z); }
   get roll() { _r.set(-1, 0, 0).applyQuaternion(this.q); return Math.asin(clamp(_r.y, -1, 1)); }

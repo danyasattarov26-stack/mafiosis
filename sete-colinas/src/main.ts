@@ -43,7 +43,7 @@ import { Peds } from "./game/peds";
 import { loadCarros } from "./vehicles/carros";
 import { loadPesados, lightPesados } from "./vehicles/pesados";
 import { TRAFFIC_CARS } from "./game/traffic";
-import { loadFolkAll, OUTFITS, CIVILIANS, COPS, STAFF } from "./game/folk";
+import { folkLoaded, loadFolk, loadFolkAll, OUTFITS, CIVILIANS, COPS, STAFF } from "./game/folk";
 import { Fx } from "./game/fx";
 import { Combat, loadWeapons, Shootable } from "./game/weapons";
 import { Police } from "./game/police";
@@ -58,6 +58,7 @@ import { placeAlta, buildAltaSigns } from "./world/alta";
 import { Car, SPEC_FOR_TRAFFIC, CAR_SPECS } from "./vehicles/car";
 import { Craft, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
+import { BIKE_PAINT, helmet } from "./vehicles/mota";
 import { forecast, sea, storm, swell } from "./world/sea";
 import { Wrecks, downed } from "./vehicles/wreck";
 import { FarTraffic } from "./game/farTraffic";
@@ -92,7 +93,7 @@ async function boot() {
   const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
   const matP = Promise.all([loadMaterials(), loadArvores()]).catch((e) => console.warn("materials", e));
   const folkP = loadFolkAll([...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
-  const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "motorbike", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
+  const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
   const modelsP = loadAll(models);
   const kitsP = Promise.all([loadKits(), loadRdCars()]);
   progress(0.05, "Starting physics…");
@@ -178,7 +179,7 @@ async function boot() {
     islands.update(game.focus.x, game.focus.z);
     for (const k of islands.loaded.keys()) flights.ensureHall(k);
   });
-  (window as any).metro = metro;
+  (window as any).metro = metro; metro.clock = () => game.sky.clock; game.preFrame.push(() => { game.sky.under = metro.below; });
   await bigP;
   const traffic = new Traffic(game.scene, preset().traffic, shadows, preset().parked);
   { const q = preset().quality; traffic.addShowroom("bus", q === "low" ? 1 : 3); traffic.addShowroom("truck", q === "low" ? 1 : 2); traffic.addShowroom("garbage", 1); }
@@ -378,7 +379,7 @@ async function boot() {
       const at = shops.nearest(failKind === "dead" ? "hospital" : "policia", player.pos.x, player.pos.z);
       const o = at ? shops.outside(at) : { x: 2050, z: 3030, yaw: 0 };
       const x = o.x, z = o.z;
-      player.underground = false; rig.underground = false; metro.underground = null;
+      player.underground = false; rig.underground = false; metro.leave();
       if (failKind === "busted") combat.strip();
       police.clear();
       player.health = 100; if (failKind === "busted") player.armour = 0;
@@ -603,6 +604,16 @@ async function boot() {
   game.preFrame.push(() => settings.update(game.fps));
   const wheel = new WeaponWheel(combat, input);
   // ---- the phone (L)
+  // ---- dressing for it: a helmet on the motorbike, a wetsuit on the water (kept on till you leave the beach)
+  let suited = "", dressT = 0; const hat = helmet(BIKE_PAINT[1]);
+  game.onFrame.push((dt) => {
+    const onBike = (mode === "craft" && craft?.kind === "bike") || (player.person.hatted && mode === "foot" && player.state === "down"); // it stays on through a fall
+    if (onBike !== player.person.hatted) player.person.wear(onBike ? hat : null);
+    const wet = mode === "surf" || (mode === "craft" && !!craft?.spec.ski);
+    if (wet && !suited && folkLoaded("fato")) { suited = player.person.key; player.setOutfit("fato"); }
+    else if (suited && !wet && (mode === "car" || onBike || shops.inside || (mode === "foot" && player.state === "foot" && game.focus.y > 9))) { player.setOutfit(suited); suited = ""; }
+    if ((dressT -= dt) < 0) { dressT = 2; const P = game.focus; if (!folkLoaded("fato") && (wet || surf.racks.some((r) => Math.hypot(r.x - P.x, r.z - P.z) < 500) || crafts.some((c) => c.spec.ski && c.pos.distanceTo(P) < 200))) loadFolk("fato"); }
+  });
   let hourWas = game.sky.hours, warned = -1, stormOn = false;
   const near = (x: number, z: number) => { let X = x; for (let i = 0; i < 400 && hm.heightAt(X, z) < 1; i++) X += 20; return { x: X, z }; };
   const save = readSave();
@@ -829,7 +840,7 @@ async function boot() {
         if (craft.kind === "bike") {
           // the rider stays on the bike
           const q = skiQ.setFromEuler(new THREE.Euler(craft.pitch, craft.heading, craft.roll, "YXZ"));
-          player.stunt(dt, "moto", skiP.set(0, -0.13, -0.27).applyQuaternion(q).add(cp), q, craft.roll * 1.1, Math.min(1, craft.groundSpeed / 40));
+          player.stunt(dt, "moto", skiP.set(0, 0, 0).applyQuaternion(q).add(cp), q, craft.roll * 1.1, Math.min(1, craft.groundSpeed / 40));
           if (craft.groundSpeed > 5 && peds.points.some((p) => Math.hypot(p.x - cp.x, p.z - cp.z) < 1.1)) peds.hit(cp, 1.1, 0, true, { x: Math.sin(craft.heading) * craft.groundSpeed, y: 0, z: Math.cos(craft.heading) * craft.groundSpeed });
         }
         metro.setPrompt(craft.canExit ? "<kbd>F</kbd> Exit" : "");
@@ -970,7 +981,7 @@ async function boot() {
           rig.update(dt, input, player.pos, null, 2);
         } else if (riding) {
           game.focus.copy(metro.ridePos);
-          rig.update(dt, input, metro.ridePos, metro.rideHeading, 15);
+          metro.camera(dt, input, rig);
         } else {
           player.update(dt, failKind ? null : input, rig.yaw);
           game.focus.copy(player.pos);

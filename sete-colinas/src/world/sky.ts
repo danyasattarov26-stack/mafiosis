@@ -63,6 +63,8 @@ export class DayNight {
   readonly hemi: THREE.HemisphereLight;
   /** 0…1 inside a big lit hall */
   inside = 0;
+  /** down in the metro: lit by its own lamps, whatever the sun is doing */
+  under = false;
   readonly fogColor = new THREE.Color();
   private mat: THREE.ShaderMaterial;
   private tmpA = new THREE.Color(); private tmpB = new THREE.Color();
@@ -115,7 +117,8 @@ export class DayNight {
     this.sun.position.copy(focus).addScaledVector(dir, 400);
     this.sun.target.position.copy(focus);
     mix(a.ambSky, b.ambSky, this.hemi.color); mix(a.ambGround, b.ambGround, this.hemi.groundColor);
-    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * (0.42 + 0.18 * this.night) * (1 + 1.7 * this.inside) + 0.5 * this.inside;
+    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * (0.62 - 0.02 * this.night) * (1 + 1.7 * this.inside) + 0.5 * this.inside;
+    if (this.under) { this.sun.color.set(0xfff3df); this.sun.intensity = 2.3; this.sun.position.set(focus.x + 26, focus.y + 400, focus.z + 18); this.hemi.color.set(0xfff6e8); this.hemi.groundColor.set(0xa39c90); this.hemi.intensity = 2.9; this.fogColor.set(0x1b1a18); }
     u.uTime.value += dt;
     this.sky.position.copy(focus);
   }
@@ -127,7 +130,7 @@ export class DayNight {
     this.pm ??= new THREE.PMREMGenerator(r);
     if (!this.envScene.children.length) { const m = new THREE.Mesh(this.sky.geometry, this.mat); m.frustumCulled = false; m.scale.setScalar(50); this.envScene.add(m); }
     const old = this.env; this.mat.uniforms.uEnv.value = 1; this.env = this.pm.fromScene(this.envScene, 0.015, 1, 100); this.mat.uniforms.uEnv.value = 0;
-    scene.environment = this.env.texture; scene.environmentIntensity = 0.55 - 0.05 * (1 - this.night); old?.dispose();
+    scene.environment = this.env.texture; scene.environmentIntensity = 0.55 + 0.15 * (1 - this.night); old?.dispose();
   }
 
   get clock() {

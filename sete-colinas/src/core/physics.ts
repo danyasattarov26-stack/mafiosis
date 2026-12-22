@@ -39,3 +39,9 @@ export function rayStatic(ox: number, oy: number, oz: number, dx: number, dy: nu
   const hit = world.castRay(ray, max, true, undefined, undefined, undefined, exclude);
   return hit ? hit.timeOfImpact : -1;
 }
+
+/** Take a body out of the world and leave a stand-in where it was, so late questions ("where is that car?") get its last answer instead of crashing the engine. */
+export function retire<T extends RAPIER.RigidBody>(b: T): T {
+  const t = { ...b.translation() }, r = { ...b.rotation() }, still = { x: 0, y: 0, z: 0 }; world.removeRigidBody(b);
+  return new Proxy({}, { get: (_, k) => (k === "translation" ? () => t : k === "rotation" ? () => r : k === "linvel" || k === "angvel" ? () => still : k === "handle" ? -1 : k === "then" ? undefined : () => (k === "isEnabled" ? false : k === "mass" ? 1 : undefined)) }) as T;
+}

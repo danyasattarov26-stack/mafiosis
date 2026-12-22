@@ -27,7 +27,7 @@ const falloff = (x?: number, z?: number) => (x === undefined || z === undefined 
 // ---------- samples ----------
 const FILES = ["engine", "city", "birds", "pistol", "shotgun", "rifle", "punch", "explosion", "crash", "horn", "siren",
   "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash"] as const;
-export type SoundKey = typeof FILES[number] | "cavaquinho";
+export type SoundKey = typeof FILES[number] | "cavaquinho" | "metro";
 const BUF: Partial<Record<SoundKey, AudioBuffer>> = {};
 /** the busker's tune: our own little fado-ish waltz, plucked string by string (Karplus–Strong) */
 function cavaquinho(c: AudioContext) {
@@ -38,7 +38,13 @@ function cavaquinho(c: AudioContext) {
   chords.forEach((ch, i) => { for (let k = 0; k < 6; k++) { const t = (i * 6 + k) * beat; if (k === 0) pluck(t, ch[0] - 0, 0.34, 0.996); else if (k % 2) ch.slice(1).forEach((m, j) => pluck(t + j * 0.012, m, 0.13, 0.985)); } for (let k = 0; k < 3; k++) { const m = tune[i * 3 + k]; if (m) pluck((i * 6 + k * 2) * beat + Math.random() * 0.015, m + 12, 0.42, 0.994); } });
   BUF.cavaquinho = b;
 }
+/** steel wheels in a tunnel: a low roar with a whine on it and the joints going by */
+function rails(c: AudioContext) {
+  const sr = 22050, len = sr * 4, b = c.createBuffer(1, len, sr), d = b.getChannelData(0); let a = 0, h = 0; for (let i = 0; i < len; i++) { const n = Math.random() * 2 - 1, t = i / sr; a += (n - a) * 0.025; h += (n - h) * 0.3; const k = t % 0.8, j = Math.exp(-k * 38) + (k > 0.13 ? Math.exp(-(k - 0.13) * 38) : 0); d[i] = a * 2.4 + h * 0.05 + (Math.sin(t * 6.2832 * 170) + Math.sin(t * 6.2832 * 343)) * 0.022 + j * a * 5; }
+  const f = 2000; for (let i = 0; i < f; i++) d[i] = d[i] * i / f + d[len - f + i] * (1 - i / f); BUF.metro = b;
+}
 function loadSamples(c: AudioContext) {
+  setTimeout(() => rails(c), 2500);
   setTimeout(() => cavaquinho(c), 1500);
   for (const k of FILES) {
     fetch(`${import.meta.env.BASE_URL}sounds/${k}.mp3`).then((r) => r.arrayBuffer()).then((a) => c.decodeAudioData(a))
@@ -107,6 +113,8 @@ export const sfx = {
   },
   /** a missile's seeker: a slow growl while it looks, a fast high tone once it has you */
   seeker(locked: boolean) { tone(locked ? 1650 : 720, locked ? 1650 : 690, locked ? 0.1 : 0.09, 0.09, "square"); },
+  /** a carriage's doors: chime, then air */
+  doors(x: number, z: number, open: boolean) { if (!open) [988, 784, 988, 784].forEach((f, i) => setTimeout(() => tone(f, f, 0.14, 0.12, "sine", x, z), i * 150)); else tone(660, 660, 0.2, 0.1, "sine", x, z); setTimeout(() => burst(0.5, 2600, 0.8, 0.16, x, z), open ? 60 : 500); },
   click() { tone(1800, 1200, 0.03, 0.2, "square"); },
   reload() { if (play("reload", 0.6)) return; tone(900, 700, 0.05, 0.15, "square"); setTimeout(() => tone(600, 500, 0.06, 0.18, "square"), 260); },
   punch(x?: number, z?: number) { if (play("punch", 0.7, x, z)) return; burst(0.08, 900, 1, 0.6, x, z); tone(110, 50, 0.1, 0.5, "sine", x, z); },

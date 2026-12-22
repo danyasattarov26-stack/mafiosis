@@ -57,6 +57,10 @@
       "news": [
         {
           "date": "2026-12-22",
+          "text": "The metro is brand new: tiled stations, trains with seats, straps and passengers, and you walk on, ride and walk off. The motorbike is a new model, riders wear helmets, and surfing and jet skiing now come with a wetsuit. Shade in the streets is easier to see into."
+        },
+        {
+          "date": "2026-12-22",
           "text": "Big update: ten story jobs, saved games and a title screen. Planes now bank, stall and pull Gs, with air brakes and flaps, and when one crashes it breaks into burning pieces. Motorbikes lean into corners and can throw you off. You can see traffic all the way down the avenue, trees are real scans, there are new buses and trucks, and the whole game runs lighter."
         },
         {
@@ -64,7 +68,7 @@
           "text": "Grand Lisbon Recreation 7 is here: all of Lisbon to drive, fly, sail, surf and explore, in your browser."
         }
       ],
-      "version": "0.8.0",
+      "version": "0.9.0",
       "icon": "img/glr7-icon.png",
       "image": "img/glr7.jpg",
       "price": "Free",

@@ -414,11 +414,11 @@ export class Rig {
           arm(s, v3(g * 0.31, H + 0.155, 0.6 + g * L * 0.05), v3(g * 0.9, -0.55, -0.25)); this.handTo(s, v3(-g * 0.3, -0.2, 1).normalize(), v3(-g * 0.9, 0.35, 0).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
         }
       } else if (n === "moto") { // in the saddle: feet on the pegs, knees on the tank, hands on the bars, leaning with the bike and looking through the bend
-        hips.lerp(_a.set(-L * 0.05, H + D * 0.015 * Math.sin(t * 19), -D * 0.05), w);
+        hips.lerp(_a.set(-L * 0.05, 0.915 + D * 0.012 * Math.sin(t * 19), -0.29 - D * 0.05), w);
         this.rotate("Hips", X, (0.2 + D * 0.06) * w); this.rotate("Spine1", X, (0.16 + D * 0.14) * w); this.rotate("Spine2", X, (0.1 + D * 0.1) * w); this.rotate("Spine1", Z, L * 0.1 * w); this.rotate("Head", X, -(0.34 + D * 0.26) * w); this.rotate("Head", Yv, -L * 0.4 * w);
         for (const [s, g] of SIDES) {
-          leg(s, v3(g * 0.21, H - 0.47, -0.02), v3(g * 0.42, 0.35, 1)); flat(s, 0.1);
-          arm(s, v3(g * 0.32, H + 0.2, 0.55 + g * L * 0.03), v3(g * 0.9, -0.6, -0.2)); this.handTo(s, v3(-g * 0.25, -0.2, 1).normalize(), v3(-g * 0.9, 0.35, 0).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
+          leg(s, v3(g * 0.196, 0.44, -0.27), v3(g * 0.3, 0.3, 1)); flat(s, 0.18);
+          arm(s, v3(g * 0.352, 1.1, 0.215), v3(g * 0.9, -0.6, -0.2)); this.handTo(s, v3(-g * 0.25, -0.2, 1).normalize(), v3(-g * 0.9, 0.35, 0).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
         }
       } else if (n === "prone") { // on the belly, chest arched up, long strokes down both sides
         hips.lerp(_a.set(0, H, 0), w); this.rotate("Spine1", X, -0.2 * w); this.rotate("Spine2", X, -0.24 * w); this.rotate("Head", X, -0.55 * w);
@@ -501,6 +501,22 @@ export class Person {
     for (const s of this.skins) s.m.castShadow = shadow;
     if (this.rough === !full) return; this.rough = !full;
     for (const s of this.skins) s.m.geometry = full ? s.full : s.full.userData.lod ?? s.full;
+  }
+  private hat: THREE.Object3D | null = null;
+  /** something worn on the head (centred on it, facing forward); null takes it off */
+  wear(o: THREE.Object3D | null) {
+    if (this.hat) { this.hat.removeFromParent(); this.hat = null; } if (!o || !this.rig) return;
+    const r = this.rig.rest, q = r.w.get(B.Head)!.clone().invert(), at = r.p.get(B.Head)!; this.hat = o; o.quaternion.copy(q); o.position.set(-at.x, 0.12, 0.022).applyQuaternion(q); this.rig.b.Head.add(o);
+  }
+  get hatted() { return !!this.hat; }
+  /** frozen in a pose, as plain meshes that cost nothing to move about */
+  statue(stunt: Stunt, hat?: THREE.Object3D) {
+    this.pose.stunt = stunt; this.pose.drive = 0.35; this.pose.steer = 0; for (let i = 0; i < 60; i++) this.animate(0.05, 0); if (hat) this.wear(hat); this.root.updateMatrixWorld(true);
+    const g = new THREE.Group(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    this.model.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; m.skeleton.update(); const src: THREE.BufferGeometry = m.geometry.userData.lod ?? m.geometry, P = m.geometry.attributes.position, N = m.geometry.attributes.normal, p = new Float32Array(P.count * 3), n = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(N, i).multiplyScalar(0.01).add(a); m.applyBoneTransform(i, a); m.applyBoneTransform(i, b); a.applyMatrix4(m.matrixWorld); b.applyMatrix4(m.matrixWorld); b.sub(a).normalize(); a.toArray(p, i * 3); b.toArray(n, i * 3); }
+      const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.BufferAttribute(p, 3)); q.setAttribute("normal", new THREE.BufferAttribute(n, 3)); q.setAttribute("uv", m.geometry.attributes.uv); q.setIndex(src.index); const s = new THREE.Mesh(q, m.material); s.castShadow = s.receiveShadow = true; g.add(s); });
+    if (hat) { hat.updateMatrixWorld(true); const w = hat.matrixWorld.clone(); hat.removeFromParent(); this.hat = null; w.decompose(hat.position, hat.quaternion, hat.scale); g.add(hat); } return g;
   }
   hold(o: THREE.Object3D | null) {
     if (this.held) this.holder.remove(this.held);
