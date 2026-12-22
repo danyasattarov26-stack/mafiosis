@@ -9,6 +9,9 @@
 <meta property="og:description" content="I make games. Pick one and play it in your browser.">
 <meta property="og:image" content="https://db10.fun/img/db10-icon-512.png">
 <link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/img/app/db10-180.png">
+<link rel="manifest" href="/img/app/db10.webmanifest">
+<meta name="apple-mobile-web-app-title" content="DB10">
 <meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@300;500&display=swap">
@@ -77,10 +80,10 @@ footer { border-top: 1px solid var(--edge); color: var(--soft); font-size: 14px;
 <section class="about page" id="about">
   <h2 class="big">About me</h2>
   <div>
-    <p>The first game I made was <a href="/skyfarer">Skyfarer</a>. The one I'm proudest of is <a href="/rarefied">Rarefied</a>: I liked making it, and I really like how it turned out.</p>
-    <p>When I'm not making games, I'm mostly playing with my friend over remote play, which I built into <a href="/launcher/">my own launcher</a>. Also Roblox.</p>
-    <p>I have a dog named Dafi. Or Duffy. Either works.</p>
-    <p>What's next? Something big. Really big.</p>
+    <p>I'm DB10. I make games, and you can play almost all of them right here, for free.</p>
+    <p>It started with <a href="/skyfarer">Skyfarer</a>, where you fly a plane through rings. The one I'm proudest of is <a href="/rarefied">Rarefied</a>. And the something big I kept promising is finally here: <a href="/glr7">Grand Lisbon Recreation 7</a>, all of Lisbon to drive, fly, surf and get lost in.</p>
+    <p>I play with my friend over remote play so much that I built it into <a href="/launcher/">my own launcher</a>. When it's not one of my games, it's probably Roblox.</p>
+    <p>I also have a dog called Dafi. Or Duffy. Either works.</p>
   </div>
 </section>
 
@@ -88,16 +91,16 @@ footer { border-top: 1px solid var(--edge); color: var(--soft); font-size: 14px;
 
 <section class="launch"><div class="page">
   <div><h2 class="big">The DB10 Launcher</h2><p>Install the games on your PC and play them offline, see what your friends are playing, and join in. It's free, for Windows and Mac.</p><a class="go" href="/launcher/">See the launcher</a></div>
-  <img class="shot" src="/img/launcher.png" alt="The DB10 Launcher showing its store" loading="lazy">
+  <img class="shot" src="/img/launcher.jpg" alt="The DB10 Launcher showing its store" loading="lazy">
 </div></section>
 </main>
-<footer><div class="page">Made by DB10. Some games are fan-made and aren't connected to the brands they mention.</div></footer>
+<footer><div class="page">Made by DB10. Some games are fan-made and aren't connected to the brands they mention. <a href="/credits.html" style="color:inherit">Credits</a></div></footer>
 
 <script>
 // links to the old front page's sections still land in the right place
 if (/^#(news|platforms|mac)$/.test(location.hash)) location.replace('/launcher/' + location.hash);
 const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const FIRST = ['crumple-zone', 'ape-outbreak', 'make-your-earth', 'standstill', 'longshot', 'moonhop', 'rasti-dino']; // the covers that open the shelf; the rest follow
+const FIRST = ['glr7', 'crumple-zone', 'ape-outbreak', 'make-your-earth', 'standstill', 'longshot', 'moonhop', 'rasti-dino']; // the covers that open the shelf; the rest follow
 let games = [], covers = [], at = 0, pos = 0, raf = 0, washN = 0; const colours = {};
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 const inBrowser = g => !g.comingSoon && !g.paid && !!g.url, linkOf = g => inBrowser(g) ? '/' + g.id : '/launcher/#' + g.id;

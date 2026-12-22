@@ -25,128 +25,173 @@
           "value": "public, max-age=0, must-revalidate"
         }
       ]
+    },
+    {
+      "source": "/glr7/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/glr7/(models|data|sounds)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/ape-outbreak",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/ape",
-      "destination": "/g.html"
-    },
-    {
       "source": "/rasti-dino",
-      "destination": "/g.html"
+      "destination": "/p/rasti-dino.html"
     },
     {
       "source": "/dino",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/gst",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/mye",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/rarefied",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/standstill",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/crumple",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/trains",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/cliff",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/aura",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/dodger",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/sombras",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/zombies",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/touchline",
-      "destination": "/g.html"
-    },
-    {
-      "source": "/skyfarer",
-      "destination": "/g.html"
+      "destination": "/p/rasti-dino.html"
     },
     {
       "source": "/longshot",
-      "destination": "/g.html"
+      "destination": "/p/longshot.html"
     },
     {
       "source": "/moonhop",
-      "destination": "/g.html"
+      "destination": "/p/moonhop.html"
     },
     {
-      "source": "/moped",
-      "destination": "/g.html"
+      "source": "/rarefied",
+      "destination": "/p/rarefied.html"
     },
     {
-      "source": "/game-store-together",
-      "destination": "/g.html"
+      "source": "/standstill",
+      "destination": "/p/standstill.html"
     },
     {
       "source": "/make-your-earth",
-      "destination": "/g.html"
+      "destination": "/p/make-your-earth.html"
+    },
+    {
+      "source": "/mye",
+      "destination": "/p/make-your-earth.html"
+    },
+    {
+      "source": "/game-store-together",
+      "destination": "/p/game-store-together.html"
+    },
+    {
+      "source": "/gst",
+      "destination": "/p/game-store-together.html"
     },
     {
       "source": "/crumple-zone",
-      "destination": "/g.html"
+      "destination": "/p/crumple-zone.html"
+    },
+    {
+      "source": "/crumple",
+      "destination": "/p/crumple-zone.html"
     },
     {
       "source": "/train-track-builder",
-      "destination": "/g.html"
+      "destination": "/p/train-track-builder.html"
+    },
+    {
+      "source": "/trains",
+      "destination": "/p/train-track-builder.html"
     },
     {
       "source": "/cliff-climber",
-      "destination": "/g.html"
+      "destination": "/p/cliff-climber.html"
+    },
+    {
+      "source": "/cliff",
+      "destination": "/p/cliff-climber.html"
     },
     {
       "source": "/aura-farming",
-      "destination": "/g.html"
+      "destination": "/p/aura-farming.html"
+    },
+    {
+      "source": "/aura",
+      "destination": "/p/aura-farming.html"
     },
     {
       "source": "/road-dodger",
-      "destination": "/g.html"
+      "destination": "/p/road-dodger.html"
+    },
+    {
+      "source": "/dodger",
+      "destination": "/p/road-dodger.html"
     },
     {
       "source": "/sombras-de-lisboa",
-      "destination": "/g.html"
+      "destination": "/p/sombras-de-lisboa.html"
+    },
+    {
+      "source": "/sombras",
+      "destination": "/p/sombras-de-lisboa.html"
     },
     {
       "source": "/zombie-survivors",
-      "destination": "/g.html"
+      "destination": "/p/zombie-survivors.html"
+    },
+    {
+      "source": "/zombies",
+      "destination": "/p/zombie-survivors.html"
+    },
+    {
+      "source": "/touchline",
+      "destination": "/p/touchline.html"
+    },
+    {
+      "source": "/skyfarer",
+      "destination": "/p/skyfarer.html"
     },
     {
       "source": "/moped-garage",
-      "destination": "/g.html"
+      "destination": "/p/moped-garage.html"
+    },
+    {
+      "source": "/moped",
+      "destination": "/p/moped-garage.html"
+    },
+    {
+      "source": "/ape-outbreak",
+      "destination": "/p/ape-outbreak.html"
+    },
+    {
+      "source": "/ape",
+      "destination": "/p/ape-outbreak.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/glr",
+      "destination": "/glr7/",
+      "permanent": false
+    },
+    {
+      "source": "/lisbon",
+      "destination": "/glr7/",
+      "permanent": false
+    },
+    {
+      "source": "/gta7",
+      "destination": "/glr7/",
+      "permanent": false
+    },
+    {
+      "source": "/gta7/:path*",
+      "destination": "/glr7/",
+      "permanent": false
+    },
+    {
+      "source": "/sete-colinas",
+      "destination": "/glr7/",
+      "permanent": false
     }
   ]
 }

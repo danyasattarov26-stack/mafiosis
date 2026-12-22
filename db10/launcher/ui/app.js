@@ -35,12 +35,13 @@ const shop = () => catalog.games.filter(g => !g.mine); // store games (not ones 
 async function getGame(g) {
   lib = await api.setGot(g.id, true);
   if (me) { const r = await api.account('get', { game: g.id }).catch(() => null); if (r && r.me) { me = r.me; renderMe(); } }
-  toast(`${g.name} is in your library. Install it to play.`); refresh(); if (document.querySelector('#library.on')) renderLibrary();
+  toast(`${g.name} is in your library. ${!g.zip && g.url ? 'Press Play.' : 'Install it to play.'}`); refresh(); if (document.querySelector('#library.on')) renderLibrary();
 }
 function playOrInstall(g) {
   if (!gotGame(g)) return openStorePage(g.id);
   if (g.external) return entry(g.id).exe ? api.launch(g.id, 'offline') : openStorePage(g.id);
   if (entry(g.id).installed) return api.launch(g.id, 'offline');
+  if (!g.zip && g.url) return api.web ? api.launch(g.id, 'online') : api.openExternal(g.url);
   if (!dl) { api.install(g.id); toast(`Installing ${g.name}…`); } else toast(`${g.name} will install after the current download.`);
 }
 const wishlist = () => { try { return JSON.parse(localStorage.getItem('db10-wishlist') || '[]'); } catch { return []; } };
@@ -163,6 +164,7 @@ function actionButtons(g, big = true) {
   if (api.web) return ownsGame(g) && g.url ? '<button class="btn play" data-act="browser">▶ Play in your browser</button>' : `<a class="btn install" href="/launcher/" target="_top">${g.url ? 'Sign in to play' : 'Play it in the DB10 launcher'}</a>`;
   if (!ownsGame(g)) return buying && buying.id === g.id ? '<button class="btn install" disabled>Waiting for payment…</button><button class="btn dark" data-act="buy">Open checkout again</button>' : `<button class="btn install" data-act="buy">Buy · ${esc(g.price)}</button>`;
   if (!gotGame(g)) return `<button class="btn install" data-act="get">＋ Get${g.paid ? '' : ' · Free'}</button>`;
+  if (!e.installed && !g.zip && g.url) return '<button class="btn play" data-act="browser">▶ Play in your browser</button>'; // too big to download
   if (!e.installed) return `<button class="btn install" data-act="install">${paused[g.id] != null ? `▶ Resume download (${paused[g.id]}%)` : '⬇ Install'}</button>`;
   return `<button class="btn play" data-act="play">▶ Play${g.url ? ' offline' : ''}</button>${needsUpdate ? '<button class="btn install" data-act="install" style="font-size:15px;padding:9px 18px">Update</button>' : ''}${online}`;
 }

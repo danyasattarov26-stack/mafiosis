@@ -95,7 +95,7 @@ export class Hud {
       <div><kbd>Right mouse</kbd> aim</div><div><kbd>Left mouse</kbd> fire / punch</div><div><kbd>R</kbd> reload</div><div><kbd>1–7</kbd> <kbd>Q</kbd>/<kbd>E</kbd> <kbd>wheel</kbd> weapons</div>
       <div>Walk through a shop door to go in</div><div></div>
       <p>Jets: <kbd>Shift</kbd>/<kbd>Ctrl</kbd> throttle, <kbd>W/S</kbd> pitch, <kbd>A/D</kbd> roll, <kbd>Q/E</kbd> rudder</p>
-      <p class="dim">Credits: 3D models from Patch's library (Kenney, KayKit, Polyfork people and weapons, Poly Haven and others, CC0 / CC BY 4.0). Faísca GT model by Scenario, CC BY 4.0, AI-generated, changed. Map: © OpenStreetMap contributors (ODbL) and Overture Maps Foundation; elevation: Mapzen Terrain Tiles (SRTM, EU-DEM/Copernicus). Full list with licences in CREDITS.md and ASSETS.md.</p>
+      <p class="dim">Map: © OpenStreetMap contributors (ODbL) and Overture Maps Foundation. Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM/Copernicus). People: Microsoft Rocketbox (MIT). Cars: Daniel Zhabotinsky (CC BY 4.0). Models and photographs from Patch's library, Poly Haven, Polyfork, Kenney and others. <a href="credits.html" target="_blank" rel="noopener" style="color:#ffb45c">Everyone, with licences</a></p>
       <p class="dim"><kbd>F1</kbd> to close</p>`);
     this.root.append(left, tr, this.veh, this.district, this.feed);
     this.vignette = el("hud-vignette");

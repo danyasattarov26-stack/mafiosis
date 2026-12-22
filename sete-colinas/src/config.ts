@@ -1,5 +1,5 @@
 /** Rename the game here before any public release. */
-export const GAME_TITLE = "Sete Colinas";
+export const GAME_TITLE = "Grand Lisbon Recreation 7";
 
 /** Greater Lisbon at 1:1: 47.36 x 37.76 km, Cabo da Roca to Montijo, Mafra to Costa da Caparica. x east, z south, metres from 38.735 N, 9.16 W. */
 export const WORLD_X0 = -29120, WORLD_Z0 = -42240, WORLD_W = 54720, WORLD_D = 68160;

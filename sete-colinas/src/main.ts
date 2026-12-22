@@ -70,7 +70,7 @@ import { CAM } from "./player/camera";
 const ui = document.getElementById("ui")!;
 const loading = document.createElement("div");
 loading.className = "screen loading";
-loading.innerHTML = `<div class="title-word">${GAME_TITLE}</div><div class="title-sub">Lisboa · open city</div><div class="bar"><i></i></div><div class="hint">Building the city…</div><div class="tiles"></div>`;
+loading.innerHTML = `<div class="title-word">GLR7</div><div class="title-sub">${GAME_TITLE}</div><div class="bar"><i></i></div><div class="hint">Building the city…</div><div class="tiles"></div>`;
 ui.appendChild(loading);
 const bar = loading.querySelector(".bar > i") as HTMLElement;
 const hint = loading.querySelector(".hint") as HTMLElement;
