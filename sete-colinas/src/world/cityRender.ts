@@ -1,4 +1,5 @@
 // Global instanced meshes for buildings, roofs, trees and lamps, refilled from the loaded chunks.
+import { facadeDetail } from "./facades";
 import { preset } from "../core/settings";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -11,7 +12,7 @@ export const nightUniform = { value: 0 };
 function buildingMaterial(detail: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = nightUniform; sh.uniforms.uMat = matTex;
+    sh.uniforms.uNight = nightUniform; sh.uniforms.uMat = matTex; sh.uniforms.uDet = facadeDetail;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 aStyle;\nvarying vec2 vFac; varying vec3 vObjN; flat varying vec2 vSt; flat varying float vH; varying vec3 vTan;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -23,7 +24,7 @@ function buildingMaterial(detail: boolean) {
         vTan = normalize((viewMatrix * instanceMatrix * vec4(abs(normal.x) > 0.5 ? vec3(0.0, 0.0, sign(normal.x)) : vec3(abs(normal.z) > 0.5 ? -sign(normal.z) : 1.0, 0.0, 0.0), 0.0)).xyz);`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-        uniform float uNight;
+        uniform float uNight; uniform float uDet;
         varying vec2 vFac; varying vec3 vObjN; flat varying vec2 vSt; flat varying float vH; varying vec3 vTan; // flat: hashes of the seed must not flicker across a wall
         float gLit = 0.0; float gGlass = 0.0; vec3 gB = vec3(0.0); float gR = 0.88;
         ${MAT_GLSL}
@@ -55,9 +56,11 @@ function buildingMaterial(detail: boolean) {
         else if (lay > 1.5 && lay < 2.5) wr = vec4(0.03, 0.97, 0.3, 0.72);
         else if (lay > 2.5) { px = fract(fr.x * 2.0); wr = vec4(0.22, 0.78, 0.2, 0.8); }
         float win = step(wr.x, px) * step(px, wr.y) * step(wr.z, fr.y) * step(fr.y, wr.w) * step(0.0, q.y);
+        // up close the ground floor has real doors, shops and barred windows (facades.ts), not painted ones
+        if (style < 2.5 || style > 5.5) win *= 1.0 - step(vFac.y - (wr.w - fr.y) * csz.y, 4.2) * step(length(vViewPosition), uDet);
         // stone sill under each window with its shadow, and a floor ledge line
-        float sill = step(wr.x - 0.03, px) * step(px, wr.y + 0.03) * step(wr.z - 0.06, fr.y) * step(fr.y, wr.z) * step(0.0, q.y) * (1.0 - isGround);
-        float sillSh = step(wr.x - 0.03, px) * step(px, wr.y + 0.03) * step(wr.z - 0.11, fr.y) * step(fr.y, wr.z - 0.06) * step(0.0, q.y) * (1.0 - isGround);
+        float sill = step(wr.x - 0.03, px) * step(px, wr.y + 0.03) * step(wr.w, fr.y) * step(fr.y, wr.w + 0.06) * step(0.0, q.y) * (1.0 - isGround);
+        float sillSh = step(wr.x - 0.03, px) * step(px, wr.y + 0.03) * step(wr.w + 0.06, fr.y) * step(fr.y, wr.w + 0.11) * step(0.0, q.y) * (1.0 - isGround);
         float ledge = step(fr.y, 0.035) * step(0.0, q.y) * step(style, 2.5) * step(0.5, fract(seed * 3.7));
         ${detail ? `
         // azulejo tiles: small blue/green patterned squares between windows
@@ -75,8 +78,8 @@ function buildingMaterial(detail: boolean) {
           vec3 pl = matS(3.0, vFac * 0.31 + seed * 7.0);
           float old = 0.35 + 0.65 * fract(seed * 17.3), big = vn(vFac * 0.35 + seed * 40.0), streak = vn(vec2(vFac.x * 3.1 + seed * 9.0, vFac.y * 0.12));
           diffuseColor.rgb *= (0.45 + 0.55 * pl.z) * (1.0 - old * 0.22 * big) * (1.0 - old * 0.28 * smoothstep(0.45, 0.9, streak) * smoothstep(9.0, 0.0, fromTop));
-          float bare = smoothstep(0.80, 0.84, vn(vFac * 0.55 + seed * 80.0) + 0.12 * pl.z * old - 0.12); // plaster fallen off
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.33, 0.26) * pl.z, bare * step(0.7, old));
+          float bare = smoothstep(0.80, 0.86, vn(vFac * 0.7 + seed * 80.0) * 0.62 + vn(vFac * 3.1 + seed * 11.0) * 0.26 + vn(vFac * 9.7) * 0.18); // plaster fallen off, with ragged edges
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.37, 0.29), diffuseColor.rgb, 0.25) * pl.z, bare * step(0.7, old));
           gB = vec3(pl.xy, 0.8);
         }
         // cornice band under the roof line
@@ -114,12 +117,12 @@ function buildingMaterial(detail: boolean) {
           if (isGround > 0.5) glass = vec3(0.03,0.027,0.022) + 0.07*vec3(rnd, rnd*0.7, 0.3);
           ` : ""}
           // depth: the lintel and left reveal cast shadow into the recess
-          float ry = (fr.y - wr.z) / (wr.w - wr.z), rx = (px - wr.x) / (wr.y - wr.x);
+          float ry = (wr.w - fr.y) / (wr.w - wr.z), rx = (px - wr.x) / (wr.y - wr.x);
           glass *= 1.0 - 0.55 * smoothstep(0.78, 1.0, ry) - 0.25 * (1.0 - smoothstep(0.0, 0.12, rx));
           diffuseColor.rgb = mix(vec3(0.62,0.60,0.55), glass, frame);
           // wrought-iron balcony over the lower part of French windows
-          if (lay > 0.5 && lay < 1.5 && isGround < 0.5 && fr.y < 0.32) {
-            float rail = max(step(0.55, fract(px * 16.0)), step(0.28, fr.y) * step(fr.y, 0.31));
+          if (lay > 0.5 && lay < 1.5 && isGround < 0.5 && fr.y > wr.w - 0.3) {
+            float rail = max(step(0.55, fract(px * 16.0)), step(wr.w - 0.3, fr.y) * step(fr.y, wr.w - 0.27));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.09, 0.1), rail);
           }
           gGlass = frame * (1.0 - shut);

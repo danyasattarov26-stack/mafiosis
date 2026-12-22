@@ -28,8 +28,8 @@ export function bronze() {
       varying vec3 vBP; varying vec3 vBN; float bk(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.5); }
       float bn(vec3 p){ vec3 f = fract(p); f = f*f*(3.0-2.0*f); vec2 e = vec2(1,0); return mix(mix(mix(bk(p),bk(p+e.xyy),f.x),mix(bk(p+e.yxy),bk(p+e.xxy),f.x),f.y),mix(mix(bk(p+e.yyx),bk(p+e.xyx),f.x),mix(bk(p+e.yxx),bk(p+e.xxx),f.x),f.y),f.z); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
-      float rain = smoothstep(-0.1, 0.8, vBN.y + 0.5 * bn(vBP * vec3(3.0, 0.7, 3.0)) - 0.25); diffuseColor.rgb = mix(vec3(0.045, 0.04, 0.03), vec3(0.17, 0.30, 0.25), rain);`)
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.38, 0.8, rain);").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.8, 0.15, rain);");
+      float rain = smoothstep(-0.1, 0.8, vBN.y + 0.5 * bn(vBP * vec3(3.0, 0.7, 3.0)) - 0.25); diffuseColor.rgb = mix(vec3(0.09, 0.075, 0.05), vec3(0.24, 0.38, 0.32), rain);`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.38, 0.8, rain);").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.55, 0.08, rain);");
   };
   return m;
 }

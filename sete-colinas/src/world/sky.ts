@@ -32,6 +32,7 @@ void main(){
     col = mix(col, cc + uSunCol * pow(sd, 24.0) * 0.5 * (1.0 - c), c * 0.88);
   }
   // below horizon: haze into the sea colour
+  if (uEnv > 0.5) col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.98), 0.6); // eyes adapt: shade isn't navy blue
   // (seen by reflections only: sunlit paving throws warm light back up into the shade)
   col = mix(col, mix(uHorizon * 0.8, vec3(0.62, 0.53, 0.40) * (0.12 + 0.88 * clamp(uSun.y * 2.0, 0.0, 1.0)) * mix(1.0, 0.1, uNight), uEnv), smoothstep(0.0, -0.15 + 0.1 * uEnv, d.y));
   gl_FragColor = vec4(col, 1.0);

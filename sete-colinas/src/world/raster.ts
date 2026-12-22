@@ -1,6 +1,7 @@
 // Ground textures. One city-wide land texture at 5 m/px (RGB = ground cover colour, A = road coverage) for
 // distant terrain, and a sharp 0.5 m/px mask per chunk near the player (R = asphalt, G = calçada pavement,
 // B = dirt) built on demand from the road graph, footways, plazas and aprons.
+import { chunkData } from "./cityGen";
 import * as THREE from "three";
 import { CHUNKS_X, CHUNKS_Z, CHUNK_SIZE, IS_TOUCH, WORLD_X0, WORLD_Z0 } from "../config";
 import { data, G, GROUND_RES } from "./data";
@@ -125,6 +126,19 @@ export function buildChunkMask(ci: number, cj: number) {
   };
   // pavements (wider), footways, pedestrian streets: calçada
   g.globalCompositeOperation = "lighter";
+  // town houses stand on paving, never straight on bare earth
+  g.fillStyle = "#00ff00";
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const cd = ci + di < 0 || ci + di >= CPS ? null : chunkData[(cj + dj) * CPS + ci + di];
+    if (cd) for (const b of cd.buildings) {
+      const big = Math.max(b.w, b.d) / 2 + 6;
+      if (b.h < 9 || Math.abs(b.x - ox - CHUNK_SIZE / 2) > CHUNK_SIZE / 2 + big || Math.abs(b.z - oz - CHUNK_SIZE / 2) > CHUNK_SIZE / 2 + big) continue;
+      const cs = Math.cos(b.rot), sn = Math.sin(b.rot), hw = b.w / 2 + 4.5, hd = b.d / 2 + 4.5;
+      g.beginPath();
+      for (const [u, v] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) g.lineTo(X(b.x + u * cs + v * sn), Z(b.z - u * sn + v * cs));
+      g.fill();
+    }
+  }
   strokeEdges(near.filter((e) => e.kind !== "dirt"), (e) => e.width + 2 * (SIDEWALK[e.kind] ?? 2), "#00ff00");
   g.strokeStyle = "#00ff00"; g.lineWidth = 2.6 / MRES;
   g.beginPath();
