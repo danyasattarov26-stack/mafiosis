@@ -6,7 +6,7 @@ import { loadMaterials } from "./world/materials";
 import * as THREE from "three";
 import { GAME_TITLE, initialQuality, IS_TOUCH, WORLD_X0 } from "./config";
 import { TouchControls } from "./ui/touch";
-import { initPhysics } from "./core/physics";
+import { rayStatic, initPhysics } from "./core/physics";
 import { loadAll, load, ModelKey } from "./core/assets";
 import { buildHeightGrid } from "./world/heightmap";
 import { buildRoads } from "./world/roads";
@@ -59,6 +59,9 @@ import { Car, SPEC_FOR_TRAFFIC, CAR_SPECS } from "./vehicles/car";
 import { Craft, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
 import { forecast, sea, storm, swell } from "./world/sea";
+import { Wrecks, downed } from "./vehicles/wreck";
+import { FarTraffic } from "./game/farTraffic";
+import { setView } from "./core/view";
 import { Phone } from "./ui/phone";
 import { Title } from "./ui/title";
 import { Missions, MISSIONS } from "./game/missions";
@@ -190,7 +193,10 @@ async function boot() {
   game.onFrame.push(() => pavement.update(game.focus.x, game.focus.z));
   game.onFrame.push(() => life.update(game.focus.x, game.focus.z));
   game.onFrame.push((dt) => game.city.arvores.update(dt, game.focus.x, game.focus.z));
-  const applyRanges = () => { peds.range = SETTINGS.sim; traffic.range = SETTINGS.sim + 70; };
+  const Q_ = preset(), far = new FarTraffic(game.scene, Math.round(Q_.traffic * (low ? 10 : 22)), Math.round(Q_.parked * (low ? 5 : 12)));
+  // the render distance counts for cars too: simulated ones near you, stand-ins on every road beyond
+  const applyRanges = () => { peds.range = SETTINGS.sim; traffic.range = SETTINGS.sim + 70; far.range = Math.max(traffic.range + 120, Math.min(low ? 900 : 2600, SETTINGS.render * 0.75)); (far as unknown as { at: { x: number } }).at.x = 1e9; };
+  Object.assign(window as any, { farTraffic: far });
   applyRanges();
   // two jets lined up at the south-west end of runway 02, pointing up the runway
   const A = layout.AIRPORT, j1 = A.at(70, -10), j2 = A.at(110, 10);
@@ -198,13 +204,13 @@ async function boot() {
   (window as any).__Jet = Jet;
   const jets = [new Jet(game.scene, "fighterOrange", j1.x, j1.z, A.yaw), new Jet(game.scene, "fighterSand", j2.x, j2.z, A.yaw),
     new Jet(game.scene, "propPlane", j3.x, j3.z, A.yaw, "prop"), new Jet(game.scene, "airliner", j4.x, j4.z, A.yaw, "airliner")];
-  for (const u of [-260, -480]) { const p = A.at(u, 0); jets.push(new Jet(game.scene, "airliner", p.x, p.z, A.yaw, "airliner")); }
+  
   (window as any).__jets = jets;
   // the giants on show at the far end of the apron
   {
     // a clear stretch of airfield beside the runway, big enough for each
     const used: { x: number; z: number }[] = [];
-    for (const k of ["colosso", "tita"] as const) {
+    for (const k of ["airliner", "airliner", "colosso", "tita"] as const) {
       const sp = PLANES[k], half = Math.max(sp.length, (sp.twin ?? 0) + sp.length * 0.6) / 2 + 6;
       search: for (let t = 300; t < A.len - 300; t += 40) for (const side of [-130, 130, -180, 180, -240, 240]) {
         const p = A.at(t, side);
@@ -301,6 +307,29 @@ async function boot() {
   const burning = new Map<Car, number>();
   const exploded = new WeakSet<Car>();
   // missile blasts near the ground: people, cars and you
+  // something that flies has come down: the airframe breaks up, the fuel goes, and everything near it pays
+  const wrecks = new Wrecks(game.scene, fx), later: { t: number; f: () => void }[] = []; let crashView: { p: THREE.Vector3; yaw: number; t: number; r: number } | null = null, stallBeep = 0; const clampN = (x: number) => Math.min(1, Math.max(0, x));
+  const blast = (p: THREE.Vector3, R: number, power: number) => {
+    peds.hit(p, R, 200, true); traffic.scare(p.x, p.z, R * 6);
+    for (const c of [...cars, ...police.vehicles]) { const d = c.position.distanceTo(p); if (d < R * 1.3) { const k = 1 - d / (R * 1.3), m = c.spec.mass; if (!c.wrecked && d < R) c.wreck(); const u = new THREE.Vector3().subVectors(c.position, p).setY(0).normalize(); c.body.applyImpulse({ x: u.x * m * 14 * k, y: m * 9 * k, z: u.z * m * 14 * k }, true); } }
+    for (let i = 0; i < 4; i++) { const g = traffic.take(p.x, p.z, R); if (!g) break; spawnCar({ ...g, v: 0 }).wreck(); }
+    for (const t of police.people(p.x, p.z, R)) t.hurt(150, new THREE.Vector3(0, 1, 0), p, false, false);
+    const d = game.focus.distanceTo(p); if (d < R * 2 && player.health > 0 && mode !== "jet") { player.hurt(power * (1 - d / (R * 2))); if (mode === "foot") player.knockDown(new THREE.Vector3().subVectors(player.pos, p).setY(0).normalize().multiplyScalar(9).setY(5), 2.4); }
+  };
+  const boom = (p: THREE.Vector3, s: number) => { fx.explosion(p, s); sfx.explosion(p.x, p.z); rig.shake = Math.max(rig.shake, 1.7 - Math.min(1.7, p.distanceTo(game.focus) / (90 * s))); };
+  downed.hook = (root, vel, len) => {
+    const p = root.position.clone(), g = Math.max(0, hm.heightAt(p.x, p.z)), low = p.y - g < 16, s = Math.max(1.3, Math.min(4.4, 0.9 + len / 16)), R = 9 + len * 0.7;
+    ensure(p.x, p.z); boom(p, s); wrecks.shatter(root, vel, len);
+    if (low) { blast(p, R, 190); wrecks.scorch(p.x, p.z, 5 + len * 0.45); }
+    // the tanks go one after another along the way it was heading
+    const u = vel.clone().setY(0); const v = Math.min(60, u.length()); u.normalize();
+    if (low) for (let i = 1; i <= Math.round(2 + s); i++) later.push({ t: i * 0.22 + Math.random() * 0.2, f: () => { const q = p.clone().addScaledVector(u, v * 0.16 * i + Math.random() * 4).add(new THREE.Vector3((Math.random() - 0.5) * len * 0.4, 0, (Math.random() - 0.5) * len * 0.4)); q.y = Math.max(0, hm.heightAt(q.x, q.z)) + 0.5; boom(q, s * (0.75 - i * 0.07)); blast(q, R * 0.5, 70); } });
+  };
+  wrecks.onImpact = (p, r) => { boom(p.clone().setY(p.y + 0.5), Math.min(2.4, 0.7 + r * 0.22)); blast(p, 4 + r * 1.3, 110); wrecks.scorch(p.x, p.z, 2 + r); };
+  game.onFrame.push((dt) => {
+    for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].f();
+    wrecks.update(dt, game.focus);
+  });
   missiles.onBoom = (p) => {
     sfx.explosion(p.x, p.z);
     rig.shake = Math.max(rig.shake, 1 - Math.min(1, p.distanceTo(game.focus) / 120));
@@ -355,7 +384,7 @@ async function boot() {
       player.health = 100; if (failKind === "busted") player.armour = 0;
       toFoot(x, z);
       player.state = "foot"; player.vel.set(0, 0, 0);
-      hud.bigText(""); fade.classList.remove("on");
+      hud.bigText(""); fade.classList.remove("on"); crashView = null;
       hud.notify(failKind === "dead" ? "The <b>hospital</b> let you go" : "You're out of the <b>police station</b>", 4);
       failKind = null;
     }
@@ -466,7 +495,7 @@ async function boot() {
     cars.push(c);
     // keep a handful of loose cars around
     while (cars.length > 8) {
-      const far = cars.filter((o) => o !== car).sort((a, b) => b.position.distanceTo(game.focus) - a.position.distanceTo(game.focus))[0];
+      const far = cars.filter((o) => o !== car && o !== c && o !== missions.ride).sort((a, b) => b.position.distanceTo(game.focus) - a.position.distanceTo(game.focus))[0];
       if (!far) break;
       far.dispose(); cars.splice(cars.indexOf(far), 1);
     }
@@ -490,7 +519,7 @@ async function boot() {
       bumped.delete(c);
     }
   };
-  Object.assign(window as any, { bumped, spawnCar, __mode: () => mode, wonder, toFoot, player, rig, input, heightAt }); console.info('[boot] +', Math.round(performance.now() - t0), 'spawnCar');
+  Object.assign(window as any, { wrecks, fly: (j: Jet) => { jet = j; j.driven = true; player.setInVehicle(true); mode = "jet"; }, bumped, spawnCar, __mode: () => mode, wonder, toFoot, player, rig, input, heightAt }); console.info('[boot] +', Math.round(performance.now() - t0), 'spawnCar');
   // ?spawn=airport|metro|tram for quick testing
   const sp = new URLSearchParams(location.search).get("spawn");
   const SPAWNS: Record<string, string> = { castle: "castelo", belem: "belem_tower", valsassina: "valsassina", lumiar: "lumiar", cristo: "cristo_rei", oriente: "oriente", rossio: "rossio", marques: "marques" };
@@ -654,10 +683,15 @@ async function boot() {
   game.onFrame.push((dt) => {
     game.camOverride = null;
     for (const j of jets) {
-      if (j.update(dt, j === jet ? input : null) === "crash") {
-        fx.explosion(j.pos.clone(), Math.max(2, Math.min(4, j.length / 12))); sfx.explosion(j.pos.x, j.pos.z);
-        rig.shake = Math.max(rig.shake, 1.4 - Math.min(1.4, j.pos.distanceTo(game.focus) / 150));
-        if (j === jet) { jet.driven = false; jet = null; toFoot(j.pos.x, j.pos.z); }
+      const jr = j.update(dt, j === jet ? input : null);
+      if (jr === "hard" && j === jet) { player.hurt(35); rig.shake = 1.4; sfx.crash(28, j.pos.x, j.pos.z); hud.notify("The landing gear <b>collapsed</b>"); if (player.health <= 0) { jet.driven = false; jet = null; toFoot(j.pos.x + 6, j.pos.z); } }
+      if (j.belly && j.onGround && j.speed > 6) for (let i = 0; i < 2; i++) fx.sparks(new THREE.Vector3(j.pos.x + (Math.random() - 0.5) * 2, j.pos.y + 0.1, j.pos.z + (Math.random() - 0.5) * 2), j.forward.x * j.speed * 0.4, j.forward.z * j.speed * 0.4);
+      if (j === jet && !j.onGround) {
+        const f = clampN((j.n - (j.spec.burner ? 4.2 : 3)) / 3); if (f > 0 && j.speed > 90) for (const s of [-1, 1]) for (let i = 0; i < 8; i++) { const q = new THREE.Vector3(j.wingTip * s, j.spec.burner ? 1.95 : j.length * 0.06, -j.length * 0.14).applyQuaternion(j.q).add(j.pos).addScaledVector(j.forward, -j.speed * dt * i / 8); fx.vapour(q.x, q.y, q.z, 0.22 * f, 0.4); }
+        const low = j.speed < j.stallV * 1.08; rig.shake = Math.max(rig.shake, low ? 0.12 : 0, j.brake * 0.05 * Math.min(1, j.speed / 150), f * 0.06); if (low && (stallBeep -= dt) < 0) { stallBeep = 0.32; sfx.seeker(false); }
+      }
+      if (jr === "crash") {
+        if (j === jet) { const v = j.velocity; jet.driven = false; jet = null; toFoot(j.pos.x, j.pos.z); player.health = 0; crashView = { p: j.pos.clone(), yaw: Math.atan2(v.x, v.z), t: 0, r: 16 + j.length * 0.8 }; }
       }
     }
     if (input.cameraHit && (mode === "jet" || mode === "car" || mode === "craft")) { camView = (camView + 1) % VIEWS.length; cine.set = false; hud.notify(`Camera: <b>${VIEWS[camView]}</b>`, 1.5); }
@@ -687,13 +721,12 @@ async function boot() {
     for (const c of crafts) {
       const r = c.update(dt, c === craft ? input : null);
       if (r === "crash") {
-        fx.explosion(c.pos.clone()); sfx.explosion(c.pos.x, c.pos.z);
-        if (c === craft) { craft = null; c.driven = false; toFoot(c.pos.x, c.pos.z); player.health = 0; }
+        if (c === craft) { crashView = { p: c.pos.clone(), yaw: c.heading, t: 0, r: 20 }; craft = null; c.driven = false; toFoot(c.pos.x, c.pos.z); player.health = 0; }
       } else if (r === "eject" && c === craft) {
         craft = null; c.driven = false;
         const fx_ = Math.sin(c.heading), fz_ = Math.cos(c.heading);
         toFoot(c.pos.x - fx_ * 0.5, c.pos.z - fz_ * 0.5);
-        player.knockDown(new THREE.Vector3(fx_ * 6, 5, fz_ * 6), 2.2); player.hurt(12); rig.shake = 0.8;
+        const v = c.impact; player.knockDown(new THREE.Vector3(fx_ * v * 0.35, 3 + v * 0.13, fz_ * v * 0.35), 2.2 + v * 0.03); player.hurt(Math.min(130, 8 + Math.max(0, v - 9) ** 1.35)); rig.shake = 0.5 + v * 0.03; sfx.crash(v, c.pos.x, c.pos.z); fx.sparks(c.pos.clone().setY(c.pos.y + 0.4), -fx_ * 3, -fz_ * 3); fx.sparks(c.pos.clone().setY(c.pos.y + 0.6), -fx_ * 2, -fz_ * 2);
       }
     }
     traffic.blockers.length = 0;
@@ -729,7 +762,7 @@ async function boot() {
           const away = missiles.fire(jet.pos.clone().addScaledVector(up, -1.2).addScaledVector(f, jet.length * 0.1), f.clone(), jet.speed);
           missileCool = 0.6; if (away) sfx.explosion(jet.pos.x, jet.pos.z);
         }
-        metro.setPrompt(jet.canExit ? "<kbd>F</kbd> Exit" : jet.onGround ? "" : `<kbd>F</kbd> Bail out${fighter ? ` · <kbd>R</kbd> missile (${missiles.ammo}) · <kbd>X</kbd> next target` : ""} · <kbd>C</kbd> camera`);
+        metro.setPrompt(jet.canExit ? "<kbd>F</kbd> Exit" : jet.onGround ? "" : `<kbd>F</kbd> Bail out${fighter ? ` · <kbd>R</kbd> missile (${missiles.ammo}) · <kbd>X</kbd> next target` : ""} · <kbd>Space</kbd> air brake · <kbd>V</kbd> flaps${jet.flaps ? ` ${jet.flaps}` : ""} · <kbd>G</kbd> gear · <kbd>C</kbd> camera`);
         if (camView) game.camOverride = viewCam(jet.pos, jet.forward.clone(), new THREE.Vector3(0, 1, 0).applyQuaternion(jet.q), jet.length + (jet.spec.twin ?? 0), jet.speed);
       }
     } else if (mode === "sky") {
@@ -795,8 +828,8 @@ async function boot() {
         }
         if (craft.kind === "bike") {
           // the rider stays on the bike
-          player.root.visible = true;
-          player.ride(dt, new THREE.Vector3(0, 0.82, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), craft.heading).add(cp), new THREE.Quaternion().setFromEuler(new THREE.Euler(craft.pitch, craft.heading, craft.roll, "YXZ")));
+          const q = skiQ.setFromEuler(new THREE.Euler(craft.pitch, craft.heading, craft.roll, "YXZ"));
+          player.stunt(dt, "moto", skiP.set(0, -0.13, -0.27).applyQuaternion(q).add(cp), q, craft.roll * 1.1, Math.min(1, craft.groundSpeed / 40));
           if (craft.groundSpeed > 5 && peds.points.some((p) => Math.hypot(p.x - cp.x, p.z - cp.z) < 1.1)) peds.hit(cp, 1.1, 0, true, { x: Math.sin(craft.heading) * craft.groundSpeed, y: 0, z: Math.cos(craft.heading) * craft.groundSpeed });
         }
         metro.setPrompt(craft.canExit ? "<kbd>F</kbd> Exit" : "");
@@ -982,7 +1015,7 @@ async function boot() {
     if (player.health <= 0 && !failKind) fail("dead");
     updateFail(dt);
     const avoid = mode === "jet" && jet ? jet.pos : mode === "car" && car ? car.position : player.pos;
-    traffic.update(dt, game.focus, peds.points);
+    setView(game.camera); traffic.update(dt, game.focus, peds.points); far.update(dt, game.focus, traffic.range - 14, traffic.kerbs);
     peds.posts = life.posts; peds.instrument ??= () => life.instrument();
     if (!player.underground || mode !== "foot") peds.update(dt, game.focus, mode === "foot" ? player.pos : avoid);
     // forget wrecks and loose cars far away
@@ -1012,6 +1045,17 @@ async function boot() {
       }
       lights.update(game.camera, game.sky.night, mine);
     }
+  });
+  game.onFrame.push((dt) => {
+    if (!crashView) return; if (!failKind && crashView.t > 1) { crashView = null; return; }
+    // you see where it ended, from a little way off, slowly going round
+    const v = crashView; if (v.t === 0) { // look from where there's room: the way it came in first, then round either side
+      const o = v.p.clone().add(new THREE.Vector3(-Math.sin(v.yaw) * 10, 0, -Math.cos(v.yaw) * 10)); o.y = Math.max(o.y, Math.max(0, hm.heightAt(o.x, o.z)) + 4); let best = 0, far = 0;
+      for (let k = 0; k < 14 && far < v.r + 9; k++) { const a = v.yaw + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.42, d = new THREE.Vector3(Math.sin(a), 0.42, Math.cos(a)).normalize(), h = rayStatic(o.x, o.y, o.z, d.x, d.y, d.z, v.r + 10), q = h < 0 ? v.r + 10 : h; if (q > far + 2) { far = q; best = a; } }
+      v.yaw = best; v.r = Math.max(5, Math.min(v.r, far - 2.5)); o.lerp(v.p, 0.35); v.p.copy(o);
+    }
+    const a = v.yaw + Math.sin((v.t += dt) * 0.12) * 0.16, r = v.r + Math.min(1.5, v.t * 0.3), x = v.p.x + Math.sin(a) * r * 0.92, z = v.p.z + Math.cos(a) * r * 0.92, y = Math.max(v.p.y + r * 0.39, Math.max(0, hm.heightAt(x, z)) + 2);
+    player.root.visible = false; game.camOverride = [x, y, z, v.p.x, Math.max(v.p.y - 6, Math.max(0, hm.heightAt(v.p.x, v.p.z)) + 1.5), v.p.z];
   });
   game.onFrame.push((dt) => { if (title?.open) game.camOverride = title.camera(dt); });
   canvas.addEventListener("click", () => { unlockAudio(); game.input.lock(); });

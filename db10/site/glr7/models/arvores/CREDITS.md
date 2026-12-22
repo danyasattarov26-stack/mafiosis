@@ -1,0 +1,7 @@
+# Credits
+
+- "Island Tree 02" by Rob Tuytel and Rico Cilliers (Poly Haven, https://polyhaven.com/a/island_tree_02), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file, alpha maps restored, simplified LODs added.
+- "Island Tree 01" by Rob Tuytel and Rico Cilliers (Poly Haven, https://polyhaven.com/a/island_tree_01), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file, alpha maps restored, simplified LODs added.
+- "Tree Small 02" by Rico Cilliers (Poly Haven, https://polyhaven.com/a/tree_small_02), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file, alpha maps restored, simplified LODs added.
+- "Jacaranda Tree" by Rob Tuytel and Rico Cilliers (Poly Haven, https://polyhaven.com/a/jacaranda_tree), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file, alpha maps restored, simplified LODs added.
+- Umbrella pine and palm: made for this game.

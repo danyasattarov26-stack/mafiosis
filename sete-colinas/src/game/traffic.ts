@@ -5,6 +5,7 @@
 import { coarseCopy } from "../core/lod";
 import { slots, type Slot } from "../world/kerb";
 import * as THREE from "three";
+import { inView } from "../core/view";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
@@ -287,8 +288,9 @@ export class Traffic {
 
   /** Put a car on a random lane 70–230 m from the focus. */
   private spawn(c: Car, fx: number, fz: number) {
-    for (let k = 0; k < 12; k++) {
-      const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * (this.range - 110);
+    for (let k = 0; k < 24; k++) {
+      // out at the edge, or closer in when it's behind you; anywhere only when you've just got here
+      const a = Math.random() * Math.PI * 2, r = this.fresh > 0 ? 50 + Math.random() * (this.range - 70) : k < 14 ? this.range * (0.82 + Math.random() * 0.15) : 90 + Math.random() * (this.range - 120);
       const list = this.grid.get(this.cell(fx + Math.cos(a) * r, fz + Math.sin(a) * r));
       if (!list) continue;
       const e = list[Math.floor(Math.random() * list.length)];
@@ -298,6 +300,7 @@ export class Traffic {
       c.t = 4 + Math.random() * (e.len - 8);
       // don't spawn on top of another car
       if (this.cars.some((o) => o !== c && o.alive && o.e === e && o.to === c.to && Math.abs(o.t - c.t) < 9)) continue;
+      { const A = nodes[c.from], B = nodes[c.to], q = c.t / e.len, x = A.x + (B.x - A.x) * q, z = A.z + (B.z - A.z) * q, d = Math.hypot(x - fx, z - fz); if (d > this.range || (this.fresh <= 0 && d < this.range * 0.8 && inView(x, heightAt(x, z) + 1, z))) continue; }
       c.vmax = this.vmax(c, e);
       c.v = c.vmax * 0.7;
       c.alive = true; c.phase = 0; c.kerb = 0; c.path = null; c.errand = null; c.next = null; c.uturn = null; c.mind.reset(); c.acc = 0;
@@ -362,8 +365,12 @@ export class Traffic {
     return ne;
   }
 
+  /** seconds left in which cars may turn up anywhere: you've just arrived */
+  private fresh = 2; private was = new THREE.Vector3(1e9, 0, 0);
+  /** where the parked cars were last filled in, and how far out they reach */
+  kerbs = { x: 1e9, z: 1e9, r: 170 };
   update(dt: number, focus: THREE.Vector3, peds: { x: number; z: number }[]) {
-    this.time += dt;
+    this.time += dt; if (this.was.distanceTo(focus) > 150) this.fresh = 1.2; else this.fresh -= dt; this.was.copy(focus);
     this.think(dt, focus, peds);
     this.lights();
   }
@@ -501,7 +508,7 @@ export class Traffic {
     const pool = this.cars.filter((c) => c.still), R = Math.min(170, this.range); if (!pool.length) return;
     const want: { s: Slot; d: number }[] = [];
     edgesNear(focus.x, focus.z, R, (e) => { for (const s of slots(e)) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.gone && d > 160) s.gone = false; if (/car|van|police/.test(s.kind) && !s.gone && d < R) want.push({ s, d }); } });
-    want.sort((a, b) => a.d - b.d); want.length = Math.min(want.length, pool.length);
+    want.sort((a, b) => a.d - b.d); const full = want.length > pool.length; want.length = Math.min(want.length, pool.length); this.kerbs = { x: focus.x, z: focus.z, r: full ? want[want.length - 1].d + 0.01 : R };
     const keep = new Set(want.map((w) => w.s)), free: Car[] = [];
     for (const c of pool) { if (c.alive && c.parked && keep.has(c.parked)) keep.delete(c.parked); else { if (c.alive) this.hide(c); free.push(c); } }
     for (const { s } of want) {

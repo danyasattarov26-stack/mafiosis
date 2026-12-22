@@ -3,17 +3,18 @@
 import * as THREE from "three";
 
 const N = 3600;
-const VERT = `attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
+const VERT = `attribute float aSeed; varying float vS; attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
 varying float vA; varying vec3 vC;
 void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
-  gl_PointSize = aSize * 600.0 / max(0.5, -mv.z); vA = aAlpha; vC = aColor; }`;
-const FRAG = `varying float vA; varying vec3 vC;
+  gl_PointSize = aSize * 600.0 / max(0.5, -mv.z); vA = aAlpha; vC = aColor; vS = aSeed; }`;
+const FRAG = `varying float vA; varying vec3 vC; varying float vS;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard;
-  // a lumpy puff, not a flat disc
-  vec2 q = floor(gl_PointCoord * 6.0); float n = 0.75 + 0.25 * h(q + floor(vA * 7.0));
-  float a = pow(1.0 - r, 1.6) * n;
-  gl_FragColor = vec4(vC * (0.85 + 0.3 * (1.0 - r)), vA * a); }`;
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
+void main(){ float cs = cos(vS * 6.28), sn = sin(vS * 6.28); vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard;
+  // billows: no two puffs alike, ragged at the edge, lit from above
+  vec2 q = mat2(cs, sn, -sn, cs) * d * 5.0 + vS * 40.0; float n = n2(q) * 0.6 + n2(q * 2.3 + 7.0) * 0.4;
+  float a = smoothstep(0.0, 0.55, 1.0 - r - (1.0 - n) * 0.62);
+  gl_FragColor = vec4(vC * (0.62 + 0.75 * n - d.y * 0.55), vA * a); }`;
 
 class Pool {
   geo = new THREE.BufferGeometry();
@@ -25,6 +26,7 @@ class Pool {
     this.geo.setAttribute("aColor", new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute("aSize", new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute("aAlpha", new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    { const sd = new Float32Array(N); for (let i = 0; i < N; i++) sd[i] = Math.random(); this.geo.setAttribute("aSeed", new THREE.BufferAttribute(sd, 1)); }
     const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
     this.points = new THREE.Points(this.geo, m);
@@ -64,7 +66,7 @@ class Pool {
 
 const C = (h: number) => new THREE.Color(h);
 const HOT = new THREE.Color(1, 0.93, 0.7), SOOT = new THREE.Color(0x1c1a19), DEBRIS = new THREE.Color(0x2b2622);
-const FLASH = C(0xffc860), SPARK = C(0xffd890), DUST = C(0xb9ad98), BLOOD = C(0x8a0d0d), SMOKE = C(0x3a3836), FIRE = C(0xff7a20), GREY = C(0x8f8b86);
+const FLASH = C(0xffc860), SPARK = C(0xffd890), DUST = C(0xb9ad98), BLOOD = C(0x8a0d0d), SMOKE = C(0x3a3836), FIRE = C(0xff7a20), GREY = C(0x8f8b86), WHITE = C(0xe9eef2);
 
 export class Fx {
   glow: Pool; solid: Pool;
@@ -128,9 +130,19 @@ export class Fx {
     // shock ring
     const ring = this.rings[this.ringNext]; this.ringNext = (this.ringNext + 1) % this.rings.length;
     ring.position.set(p.x, p.y + 0.4, p.z); ring.scale.setScalar(0.5); ring.visible = true; ring.userData.t = 0; ring.userData.s = s;
-    this.light.position.copy(p).setY(p.y + 3); this.light.distance = 60 * s; this.light.intensity = 900 * s; this.lightT = 0.5;
+    this.light.position.copy(p).setY(p.y + 3); this.light.distance = 60 * s; this.light.intensity = 900 * s; this.lightT = s > 1.5 ? 1.4 : 0.5;
     this.fires.push({ p: p.clone(), t: 3 + 3 * s });
   }
+  /** steel on tarmac */
+  sparks(p: THREE.Vector3, vx: number, vz: number) { for (let i = 0; i < 8; i++) this.glow.emit(p.x, p.y, p.z, vx + (Math.random() - 0.5) * 6, 1 + Math.random() * 4, vz + (Math.random() - 0.5) * 6, 0.35 + Math.random() * 0.3, 0.07, SPARK, 1, 0, 12); }
+  /** a proper fuel fire: flames licking up through black smoke that climbs away */
+  blaze(p: THREE.Vector3, dt: number, s: number) {
+    const R = Math.random; if (R() < dt * 26) this.glow.emit(p.x + (R() - 0.5) * s * 1.6, p.y + 0.2, p.z + (R() - 0.5) * s * 1.6, (R() - 0.5), 2.4 + R() * 2.6 * s, (R() - 0.5), 0.55 + R() * 0.4, (0.8 + R() * 0.5) * s, R() < 0.35 ? HOT : FIRE, 0.95, 0.5 * s, 0, 1);
+    if (R() < dt * 7) this.solid.emit(p.x + (R() - 0.5) * s, p.y + 1.6 * s, p.z + (R() - 0.5) * s, 1.4 + R(), 3.4 + R() * 1.6, (R() - 0.5) * 1.4, 6 + R() * 4, 1.2 * s, SOOT, 0.72, 1.3 * s);
+  }
+  smoulder(p: THREE.Vector3, dt: number, s: number) { if (Math.random() < dt * 2.2) this.solid.emit(p.x, p.y + 0.4, p.z, 0.9 + Math.random() * 0.6, 1.6, (Math.random() - 0.5), 6, 0.7 * s, GREY, 0.3, 0.8 * s); }
+  /** air squeezed off a wing */
+  vapour(x: number, y: number, z: number, a: number, size = 0.5) { this.solid.emit(x, y, z, 0, 0, 0, 0.7, size, WHITE, a, 1.2); }
   /** burning wreck: a little fire and smoke each frame */
   burn(p: THREE.Vector3, dt: number) {
     if (Math.random() < dt * 30) this.glow.emit(p.x + (Math.random() - 0.5), p.y, p.z + (Math.random() - 0.5), 0, 2 + Math.random() * 2, 0, 0.5, 0.6, FIRE, 0.9, 0.5);

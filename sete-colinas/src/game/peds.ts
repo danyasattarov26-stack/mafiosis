@@ -1,6 +1,7 @@
 // Pedestrians: Lisbon's people walking the pavements, pausing at corners, cowering from guns, fleeing
 // from trouble, and falling when hit. Each is a Polyfork character on the procedural rig (folk.ts).
 import * as THREE from "three";
+import { inView } from "../core/view";
 import { edges, nodes, RoadEdge } from "../world/roads";
 import { WORLD_X0, WORLD_Z0 } from "../config";
 import { sfx } from "./audio";
@@ -37,6 +38,7 @@ export interface Ped {
 }
 
 const ACTS = ["phone", "phone", "text", "talk", "listen", "photo", "look", "idle", "wave"];
+let focusY = 0;
 export class Peds {
   peds: Ped[] = [];
   private grid = new Map<number, RoadEdge[]>();
@@ -128,7 +130,7 @@ export class Peds {
     const fair = Math.hypot(fx - WONDERLAND.park.x, fz - WONDERLAND.park.z) < 300;
     if (Math.random() < (fair ? 0.75 : 0.4)) for (let k = 0; k < 8; k++) {
       const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 100, x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r;
-      if (!this.openGround(x, z)) continue;
+      if (!this.openGround(x, z) || (this.t > 3 && r < 95 && inView(x, focusY + 1, z, 1.5))) continue;
       p.wander = true; p.x = x; p.z = z; p.tx = x; p.tz = z; this.newTarget(p);
       p.speed = 0.9 + Math.random() * 0.4; p.pause = Math.random() < 0.3 ? 3 + Math.random() * 8 : 0; p.down = 0; p.flee = 0; p.cower = 0; p.angry = null; p.join = null;
       p.alive = true; p.root.visible = true; p.health = 100; p.dead = false; p.deadT = 0;
@@ -146,7 +148,7 @@ export class Peds {
       p.t = Math.random() * e.len; p.side = Math.random() < 0.5 ? 1 : -1;
       p.speed = 1.15 + Math.random() * 0.45; p.pause = 0; p.down = 0; p.flee = 0; p.cower = 0; p.angry = null; p.join = null;
       const pos = this.pos(p);
-      if (landDistance(pos.x, pos.z) < 3) continue;
+      if (landDistance(pos.x, pos.z) < 3 || (this.t > 3 && Math.hypot(pos.x - fx, pos.z - fz) < 95 && inView(pos.x, focusY + 1, pos.z, 1.5))) continue;
       p.x = pos.x; p.z = pos.z; p.alive = true; p.root.visible = true;
       p.health = 100; p.dead = false; p.deadT = 0;
       p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag(); p.rag = null; p.person.pose.limp = 0;
@@ -280,7 +282,7 @@ export class Peds {
   }
 
   update(dt: number, focus: THREE.Vector3, player: THREE.Vector3) {
-    this.points.length = 0; this.t += dt;
+    this.points.length = 0; this.t += dt; focusY = focus.y;
     // somewhere new (the start, a flight, a train): everybody here has been here a while already
     if (Math.hypot(focus.x - this.last.x, focus.z - this.last.z) > 60) { this.t = 0; this.stale = true; }
     this.last.x = focus.x; this.last.z = focus.z;

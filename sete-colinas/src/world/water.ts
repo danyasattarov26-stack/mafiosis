@@ -91,7 +91,7 @@ void main(){
 /** a square of sea, fine round the middle (under half a metre) and coarser and coarser out to the horizon */
 function sheet() {
   // cells grow by a fixed share of the distance, so a wave is as well drawn half a kilometre out as it is alongside
-  const q = preset().quality, [s0, c] = q === "high" ? [0.42, 0.027] : q === "medium" ? [0.75, 0.045] : [1.4, 0.085], M = Math.ceil(Math.log(30000 * c / s0) / Math.log(1 + c)), N = M * 2 + 1;
+  const q = preset().quality, [s0, c] = q === "high" ? [0.45, 0.037] : q === "medium" ? [0.75, 0.055] : [1.4, 0.085], M = Math.ceil(Math.log(30000 * c / s0) / Math.log(1 + c)), N = M * 2 + 1;
   const at = (i: number) => Math.sign(i - M) * (s0 / c) * (Math.pow(1 + c, Math.abs(i - M)) - 1);
   const pos = new Float32Array(N * N * 3), idx = new Uint32Array((N - 1) * (N - 1) * 6);
   for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k += 3) { pos[k] = at(i); pos[k + 2] = at(j); }

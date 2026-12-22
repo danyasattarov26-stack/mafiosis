@@ -335,7 +335,7 @@ export class Car {
       const front = i < 2;
       this.ctrl.setWheelSteering(i, front ? this.steerAng + this.pull : 0);
       this.ctrl.setWheelEngineForce(i, (force * (front ? 1 - rd : rd)) / 2);
-      const b = brake * this.spec.mass * 9 + (hb && !front ? this.spec.mass * 7 : 0) + (!c && this.speed < 3 ? this.spec.mass * 3 : 0);
+      const b = brake * this.spec.mass * 9 + (hb && !front ? this.spec.mass * 7 : 0) + ((!c && this.speed < 3) || (!throttle && !reverse && this.speed < 0.9) ? this.spec.mass * 3 : 0); // stopped with your feet off: it holds itself on a hill
       this.ctrl.setWheelBrake(i, b / 400);
       // handbrake: the rear lets go and the car slides
       this.ctrl.setWheelFrictionSlip(i, !front && hb && c ? this.spec.grip * 0.5 : this.spec.grip);

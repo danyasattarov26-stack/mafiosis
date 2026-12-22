@@ -45,8 +45,9 @@
       "description": "All of Greater Lisbon, from Torres Vedras to Setúbal, built from real map data: the hills, the bridges, the river and the ocean. Walk, drive, ride the tram, sail, fly and jump out with a parachute. Cars dent, people get out of your way, and now and then the Atlantic sends a wave as big as a house. It's still being built and gets better all the time. Best on a computer with a keyboard and mouse: the first load is big, so give it a minute.",
       "features": [
         "Greater Lisbon from real map data, plus Madeira and São Miguel",
+        "Ten story jobs, with saved games",
+        "Jets with air brakes, flaps, stalls and lock-on missiles",
         "Cars that dent, with drivers who honk, brake and drive round you",
-        "Jets with lock-on missiles, helicopters and an airport with security",
         "Jet skis, surfing and waves that can reach 20 metres",
         "A parachute that moves with the wind",
         "Streets with cafés, trams, buskers and police",
@@ -56,10 +57,14 @@
       "news": [
         {
           "date": "2026-12-22",
+          "text": "Big update: ten story jobs, saved games and a title screen. Planes now bank, stall and pull Gs, with air brakes and flaps, and when one crashes it breaks into burning pieces. Motorbikes lean into corners and can throw you off. You can see traffic all the way down the avenue, trees are real scans, there are new buses and trucks, and the whole game runs lighter."
+        },
+        {
+          "date": "2026-12-22",
           "text": "Grand Lisbon Recreation 7 is here: all of Lisbon to drive, fly, sail, surf and explore, in your browser."
         }
       ],
-      "version": "0.7.0",
+      "version": "0.8.0",
       "icon": "img/glr7-icon.png",
       "image": "img/glr7.jpg",
       "price": "Free",

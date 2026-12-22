@@ -3,6 +3,7 @@
 // land on the ground or on roofs). Kinematic, moved by a Rapier character controller so they slide
 // along walls. The police helicopter flies itself (autopilot).
 import * as THREE from "three";
+import { downed } from "./wreck";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
 import { heightAt } from "../world/heightmap";
@@ -48,6 +49,8 @@ export class Craft {
   crashed = 0;
   /** helicopter rotor speed 0..1 */
   rpm = 0;
+  /** how fast it was going when it threw you off */
+  impact = 0;
   private lean = 0; private pitchV = 0; private rollV = 0; private bob = Math.random() * 6;
   private body: RAPIER.RigidBody;
   private collider: RAPIER.Collider;
@@ -141,7 +144,8 @@ export class Craft {
   update(dt: number, input: Input | null): "crash" | "eject" | null {
     if (this.crashed > 0) { this.crashed -= dt; if (this.crashed <= 0) this.reset(); return null; }
     const c = this.driven ? input : null;
-    if (!c && this.kind !== "heli" && Math.abs(this.speed) < 0.05 && this.kind !== "boat") return null;
+    if (this.driven) this.fallen = false;
+    if (!c && this.kind !== "heli" && Math.abs(this.speed) < 0.05 && this.kind !== "boat" && !(this.fallen && Math.abs(this.lean) < 1.3) && !(!this.fallen && Math.abs(this.lean) > 0.02)) return null;
     let r: "crash" | "eject" | null = null;
     if (this.kind === "bike") r = this.bike(dt, c);
     else if (this.kind === "boat") this.boat(dt, c);
@@ -150,6 +154,8 @@ export class Craft {
     return r;
   }
 
+  /** lying on its side after throwing you off */
+  fallen = false; private turnV = 0;
   private bike(dt: number, c: Input | null) {
     const s = this.spec;
     const thr = c ? c.throttle : 0, brk = c ? c.brake : 0, steer = c ? c.steer : 0;
@@ -158,18 +164,19 @@ export class Craft {
     if (c?.handbrake) this.speed = damp(this.speed, 0, 2.5, dt);
     this.speed = clamp(this.speed - this.speed * 0.15 * dt * (thr > 0 ? 0 : 1), -6, s.maxV);
     if (!c) this.speed = damp(this.speed, 0, 1.5, dt);
-    const grip = clamp(Math.abs(this.speed) / 6, 0, 1) / (1 + Math.abs(this.speed) / 28);
-    this.yaw -= steer * s.turn * grip * Math.sign(this.speed || 1) * dt;
+    // the bars answer quickly but not at once, and the tyres only hold so much: about 50 degrees of lean
+    this.turnV = damp(this.turnV, steer, 6, dt); const sp = Math.abs(this.speed), grip = clamp(sp / 6, 0, 1) / (1 + sp / 28), rate = this.turnV * Math.min(s.turn * grip, 11.4 / Math.max(sp, 1)) * Math.sign(this.speed || 1);
+    if (!this.fallen) this.yaw -= rate * dt; else { this.speed = damp(this.speed, 0, 1.4, dt); this.yaw += this.speed * 0.12 * dt; }
     const f = this.speed * dt;
     const gy = heightAt(this.pos.x, this.pos.z);
     const fall = this.pos.y > gy + 0.05 ? -Math.min(1, 9.8 * dt) * dt * 40 : -0.05;
     const got = this.move(Math.sin(this.yaw) * f, fall, Math.cos(this.yaw) * f);
     this.pos.y = Math.max(this.pos.y, heightAt(this.pos.x, this.pos.z));
     // hit a wall at speed: off you go
-    if (got < 0.35 && Math.abs(this.speed) > 15) { this.speed = 0; return "eject" as const; }
+    if (got < 0.35 && Math.abs(this.speed) > 9 && !this.fallen) { this.impact = Math.abs(this.speed); this.speed *= -0.22; this.fallen = true; return "eject" as const; }
     if (got < 0.35) this.speed *= 0.5;
-    this.lean = damp(this.lean, -steer * clamp(Math.abs(this.speed) / 22, 0, 1) * 0.55, 6, dt);
-    this.rollV = this.lean;
+    this.lean = damp(this.lean, this.fallen ? 1.42 : clamp(Math.atan((sp * rate) / 9.8), -0.88, 0.88), this.fallen ? 5 : 9, dt);
+    this.rollV = this.lean; this.model.position.y = this.fallen ? 0.22 * Math.sin(Math.min(1.57, Math.abs(this.lean))) : 0;
     this.pitchV = damp(this.pitchV, c?.sprint && this.speed > 3 && this.speed < 20 ? -0.35 : 0, 5, dt); // wheelie on Shift
     for (const w of this.wheels) w.rotation.x += (this.speed / 0.33) * dt;
     return null;
@@ -282,7 +289,8 @@ export class Craft {
   }
 
   crash(): "crash" {
-    this.crashed = 10; this.speed = 0; this.vel.set(0, 0, 0); this.rpm = 0;
+    downed.hook?.(this.root, this.kind === "heli" ? this.vel.clone() : new THREE.Vector3(Math.sin(this.yaw) * this.speed, 0, Math.cos(this.yaw) * this.speed), this.spec.length);
+    this.crashed = 40; this.speed = 0; this.vel.set(0, 0, 0); this.rpm = 0;
     this.root.visible = false; this.collider.setEnabled(false);
     return "crash";
   }

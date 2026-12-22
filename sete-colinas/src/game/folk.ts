@@ -113,7 +113,7 @@ export interface PoseIn {
   /** looking at a phone in the right hand */
   device?: boolean;
 }
-export type Stunt = "ski" | "prone" | "surf" | "canopy" | "fall";
+export type Stunt = "ski" | "moto" | "prone" | "surf" | "canopy" | "fall";
 export const poseIn = (): PoseIn => ({ phase: 0, gait: 0, moveYaw: 0, hold: "none", aiming: false, aimPitch: 0, strike: -1, lefty: false, sit: 0, handsUp: 0, recoil: 0 });
 
 const B = {
@@ -155,7 +155,7 @@ export class Rig {
   private inv = 1;
   private act = ""; private actT = 0; private prevAct = ""; private prevT = 0; private fade = 1;
   private idleSwap = 4 + Math.random() * 10;
-  private w = { dev: 0, ski: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
+  private w = { dev: 0, ski: 0, moto: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
   private yawS = 0;
   constructor(public model: THREE.Object3D, public key = "") {
     const byName = new Map<string, THREE.Object3D>();
@@ -402,7 +402,7 @@ export class Rig {
   private stunts(p: PoseIn, dt: number, H: number) {
     const W = this.w, f = 1 - Math.exp(-dt * 7); this.st += dt; const t = this.st;
     this.lean += ((p.stunt ? p.steer ?? 0 : 0) - this.lean) * (1 - Math.exp(-dt * 6)); const L = this.lean, D = p.drive ?? 0;
-    for (const n of ["ski", "prone", "surf", "canopy", "fall"] as const) {
+    for (const n of ["ski", "moto", "prone", "surf", "canopy", "fall"] as const) {
       const w = (W[n] += ((p.stunt === n ? 1 : 0) - W[n]) * f); if (w < 0.01) continue;
       const hips = this.b.Hips.position, arm = (s: "Left" | "Right", at: V3, pole: V3) => this.reach(`${s}Arm`, `${s}ForeArm`, `${s}Hand`, at, pole, w), leg = (s: "Left" | "Right", at: V3, pole: V3) => this.reach(`${s}UpLeg`, `${s}Leg`, `${s}Foot`, at, pole, w);
       const flat = (s: "Left" | "Right", a = 0) => this.to(`${s}Foot`, _hq.setFromAxisAngle(X, a).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
@@ -412,6 +412,13 @@ export class Rig {
         for (const [s, g] of SIDES) {
           leg(s, v3(g * 0.33, H - 0.44, 0.24), v3(g * 0.55, 0.5, 1)); flat(s);
           arm(s, v3(g * 0.31, H + 0.155, 0.6 + g * L * 0.05), v3(g * 0.9, -0.55, -0.25)); this.handTo(s, v3(-g * 0.3, -0.2, 1).normalize(), v3(-g * 0.9, 0.35, 0).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
+        }
+      } else if (n === "moto") { // in the saddle: feet on the pegs, knees on the tank, hands on the bars, leaning with the bike and looking through the bend
+        hips.lerp(_a.set(-L * 0.05, H + D * 0.015 * Math.sin(t * 19), -D * 0.05), w);
+        this.rotate("Hips", X, (0.2 + D * 0.06) * w); this.rotate("Spine1", X, (0.16 + D * 0.14) * w); this.rotate("Spine2", X, (0.1 + D * 0.1) * w); this.rotate("Spine1", Z, L * 0.1 * w); this.rotate("Head", X, -(0.34 + D * 0.26) * w); this.rotate("Head", Yv, -L * 0.4 * w);
+        for (const [s, g] of SIDES) {
+          leg(s, v3(g * 0.21, H - 0.47, -0.02), v3(g * 0.42, 0.35, 1)); flat(s, 0.1);
+          arm(s, v3(g * 0.32, H + 0.2, 0.55 + g * L * 0.03), v3(g * 0.9, -0.6, -0.2)); this.handTo(s, v3(-g * 0.25, -0.2, 1).normalize(), v3(-g * 0.9, 0.35, 0).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
         }
       } else if (n === "prone") { // on the belly, chest arched up, long strokes down both sides
         hips.lerp(_a.set(0, H, 0), w); this.rotate("Spine1", X, -0.2 * w); this.rotate("Spine2", X, -0.24 * w); this.rotate("Head", X, -0.55 * w);

@@ -4,6 +4,7 @@
 // paths (no physics), a handful of draw calls. Each keeps a short trail and a callsign for the map's
 // live radar.
 import * as THREE from "three";
+import { downed } from "../vehicles/wreck";
 import { fighter } from "../vehicles/fighter";
 import { instance, fitObject, ModelKey } from "../core/assets";
 import { AIRPORT as A } from "../world/layout";
@@ -188,7 +189,7 @@ export class AirTraffic {
   }
 
   /** shot down: gone in the blast, a new one turns up later */
-  kill(pl: Plane) { pl.root.visible = false; pl.trail.length = 0; pl.wait = 90 + Math.random() * 60; }
+  kill(pl: Plane) { downed.hook?.(pl.root, pl.dir.clone().multiplyScalar(pl.v), pl.cls === "heavy" ? 62 : pl.cls === "light" || pl.cls === "heli" ? 11 : pl.cls === "fighter" ? 15 : pl.cls === "bizjet" ? 21 : 38); pl.root.visible = false; pl.trail.length = 0; pl.wait = 90 + Math.random() * 60; }
 
   /** where they are, for the map */
   blips() {

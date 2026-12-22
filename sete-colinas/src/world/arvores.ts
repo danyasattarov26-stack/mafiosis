@@ -5,10 +5,20 @@ import type { Tree } from "./cityGen";
 import { preset } from "../core/settings";
 
 const KINDS = ["pine", "street", "palm", "jacaranda", "olive"] as const;
-const CAP = [16000, 20000, 6000, 8000, 6000];
+const SECTORS = 8;
 type Lod = { geo: THREE.BufferGeometry };
-const lib: { near: Lod; far: Lod; map: THREE.Texture; alpha: THREE.Texture }[] = [];
+const lib: { near: Lod; far: Lod; tiny: Lod; map: THREE.Texture; alpha: THREE.Texture }[] = [];
 const time = { value: 0 };
+
+/** for trees way down the street: one leaf card in three, grown to fill the gaps, on the thickest bits of trunk */
+function thin(g: THREE.BufferGeometry): Lod {
+  const P = g.attributes.position, U = g.attributes.uv, n = P.count; let leaf = 0; while (leaf < n && Math.max(U.getX(leaf), U.getY(leaf)) <= 0.505) leaf += 3;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), wood: { i: number; s: number }[] = []; for (let i = 0; i < leaf; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1).sub(a); c.fromBufferAttribute(P, i + 2).sub(a); wood.push({ i, s: b.cross(c).length() }); }
+  wood.sort((p, q) => q.s - p.s); const keep: number[] = []; for (const w of wood.slice(0, 26)) keep.push(w.i, w.i + 1, w.i + 2); const first = keep.length, step = n - leaf > 700 ? 18 : n - leaf > 400 ? 12 : 6; for (let i = leaf; i + 5 < n; i += step) for (let k = 0; k < 6; k++) keep.push(i + k);
+  const o = new THREE.BufferGeometry(); for (const name in g.attributes) { const s = g.attributes[name], k = s.itemSize, A = new Float32Array(keep.length * k); keep.forEach((v, i) => { for (let j = 0; j < k; j++) A[i * k + j] = s.getComponent(v, j); }); o.setAttribute(name, new THREE.BufferAttribute(A, k)); }
+  const p = o.attributes.position, grow = step === 18 ? 1.65 : step === 12 ? 1.38 : 1; for (let i = first; i < keep.length; i += 6) { a.set(0, 0, 0); for (let k = 0; k < 6; k++) a.add(b.fromBufferAttribute(p, i + k)); a.multiplyScalar(1 / 6); for (let k = 0; k < 6; k++) { b.fromBufferAttribute(p, i + k).sub(a).multiplyScalar(grow).add(a); p.setXYZ(i + k, b.x, b.y, b.z); } }
+  return { geo: o };
+}
 
 export async function loadArvores() {
   const base = `${import.meta.env.BASE_URL}models/arvores/`;
@@ -25,7 +35,7 @@ export async function loadArvores() {
     g.setAttribute("color", new THREE.BufferAttribute(rgb, 3, true));
     return { geo: g };
   };
-  for (const k of KINDS) { const e = idx[k]; lib.push({ near: geo(e.near), far: geo(e.far), map: await get(e.tex, true), alpha: await get(`${e.tex}_a`, false) }); }
+  for (const k of KINDS) { const e = idx[k]; lib.push({ near: geo(e.near), far: geo(e.far), tiny: thin(geo(e.far).geo), map: await get(e.tex, true), alpha: await get(`${e.tex}_a`, false) }); }
 }
 
 /** cards are lit as one round crown: no flipped backs, half-soft shade inside, and alpha that holds up far away */
@@ -55,15 +65,19 @@ function material(map: THREE.Texture, alpha: THREE.Texture) {
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
 export class Arvores {
-  private near: THREE.InstancedMesh[] = []; private far: THREE.InstancedMesh[] = [];
-  private list: Tree[] = []; private ax = 1e9; private az = 0;
-  private R = preset().quality === "low" ? 26 : preset().quality === "medium" ? 48 : 75;
-  constructor(scene: THREE.Scene, shadows: boolean) {
+  private near: THREE.InstancedMesh[] = [];
+  /** beyond the near ring: kind × (light, lightest) × compass slice, so what's behind you isn't drawn */
+  private far: { m: THREE.InstancedMesh; n: number; box: THREE.Box3 }[][] = [];
+  private list: Tree[] = []; private ax = 1e9; private az = 0; private mats: THREE.Material[] = [];
+  private R = preset().quality === "low" ? 26 : preset().quality === "medium" ? 60 : 76; private R2 = preset().quality === "low" ? 120 : preset().quality === "medium" ? 190 : 280;
+  constructor(private scene: THREE.Scene, private shadows: boolean) {
     lib.forEach((l, i) => {
-      const mat = material(l.map, l.alpha);
-      const mk = (g: THREE.BufferGeometry, cap: number) => { const m = new THREE.InstancedMesh(g, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); return m; };
-      this.near.push(mk(l.near.geo, 900)); this.far.push(mk(l.far.geo, CAP[i]));
+      this.mats.push(material(l.map, l.alpha)); this.near.push(this.mk(l.near.geo, i, 900, shadows));
+      this.far.push(Array.from({ length: SECTORS * 2 }, (_, s) => ({ m: this.mk(s < SECTORS ? l.far.geo : l.tiny.geo, i, 64, false), n: 0, box: new THREE.Box3() })));
     });
+  }
+  private mk(g: THREE.BufferGeometry, kind: number, cap: number, cast: boolean) {
+    const m = new THREE.InstancedMesh(g, this.mats[kind], cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.count = 0; m.frustumCulled = cast ? false : true; m.matrixAutoUpdate = false; m.castShadow = cast; m.receiveShadow = this.shadows; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); this.scene.add(m); return m;
   }
   set(list: Tree[]) { this.list = list; this.ax = 1e9; }
   /** moves the detailed ring along with you */
@@ -71,13 +85,18 @@ export class Arvores {
     time.value += dt;
     if (!lib.length || Math.hypot(x - this.ax, z - this.az) < 10) return;
     this.ax = x; this.az = z;
-    const n = [0, 0, 0, 0, 0], f = [0, 0, 0, 0, 0], R2 = this.R * this.R;
+    const n = [0, 0, 0, 0, 0], N2 = this.R * this.R, F2 = this.R2 * this.R2; for (const k of this.far) for (const s of k) { s.n = 0; s.box.makeEmpty(); }
     for (const t of this.list) {
       const h = (t.rot * 7.31) % 1;
       // jacarandas among the street trees, olives among the pines
       const k = t.type === 0 ? (h < 0.24 ? 4 : 0) : t.type === 1 ? (h < 0.3 ? 3 : 1) : 2;
-      const near = (t.x - x) ** 2 + (t.z - z) ** 2 < R2 && n[k] < 900, m = near ? this.near[k] : this.far[k], i = near ? n[k]++ : f[k]++;
-      if (!near && i >= CAP[k]) continue;
+      const dx = t.x - x, dz = t.z - z, d2 = dx * dx + dz * dz; let m: THREE.InstancedMesh, i: number;
+      if (d2 < N2 && n[k] < 900) { m = this.near[k]; i = n[k]++; }
+      else {
+        const s = this.far[k][(d2 < F2 ? 0 : SECTORS) + Math.min(SECTORS - 1, Math.floor(((Math.atan2(dx, dz) + Math.PI) / (Math.PI * 2)) * SECTORS))]; i = s.n++; s.box.expandByPoint(P.set(t.x, t.y, t.z));
+        const cap = s.m.instanceMatrix.count; if (i >= cap) { const o = s.m, b = this.mk(o.geometry, k, cap * 2, false); (b.instanceMatrix.array as Float32Array).set(o.instanceMatrix.array); (b.instanceColor!.array as Float32Array).set(o.instanceColor!.array); this.scene.remove(o); o.dispose(); s.m = b; }
+        m = s.m;
+      }
       Q.setFromAxisAngle(Y, t.rot);
       M.compose(P.set(t.x, t.y - 0.15, t.z), Q, S.set(t.s, t.s * (0.92 + h * 0.2), t.s));
       m.setMatrixAt(i, M);
@@ -87,7 +106,7 @@ export class Arvores {
       else C.setRGB(v, v, v);
       m.setColorAt(i, C);
     }
-    this.near.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; });
-    this.far.forEach((m, k) => { m.count = Math.min(f[k], CAP[k]); m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; });
+    this.near.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; });
+    for (const k of this.far) for (const s of k) { s.m.count = s.n; s.m.visible = s.n > 0; if (!s.n) continue; s.box.getBoundingSphere(s.m.boundingSphere!); s.m.boundingSphere!.radius += 18; s.m.instanceMatrix.needsUpdate = true; s.m.instanceColor!.needsUpdate = true; }
   }
 }

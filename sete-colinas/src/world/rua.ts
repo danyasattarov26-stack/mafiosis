@@ -74,7 +74,7 @@ export class StreetLife {
     const add = (k: string, parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[], max: number) => {
       const box = new THREE.Box3(); for (const p of parts) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox!); }
       const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean) => { const m = new THREE.InstancedMesh(geo, mat, max); m.count = 0; m.frustumCulled = false; m.castShadow = cast && !/manhole/.test(k); m.receiveShadow = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3); this.scene.add(m); return m; };
-      this.kinds.set(k, { parts: parts.map((p) => { const tris = (p.geo.index?.count ?? 0) / 3; return { near: mk(p.geo, p.mat, shadows), far: tris > 1200 ? mk(coarseShared(p.geo, Math.min(1, Math.max(0.2, 900 / tris)), 0.025), p.mat, false) : null }; }), size: box.getSize(new THREE.Vector3()), mass: MASS[k] ?? 0, max, list: [] });
+      this.kinds.set(k, { parts: parts.map((p) => { const tris = (p.geo.index?.count ?? 0) / 3; return { near: mk(p.geo, p.mat, shadows), far: tris > 1200 ? mk(coarseShared(p.geo, Math.min(1, Math.max(0.04, 900 / tris)), 0.06, true), p.mat, false) : null }; }), size: box.getSize(new THREE.Vector3()), mass: MASS[k] ?? 0, max, list: [] });
     };
     for (const n of g.scene.children) {
       if (n.name === "chair") { n.scale.y *= 1.25; n.updateMatrixWorld(true); } // a grown-up's seat height

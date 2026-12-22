@@ -3,9 +3,9 @@ import * as THREE from "three";
 import type { SaveGame } from "../game/save";
 /** slow camera moves over the city: from, to (x, height above sea, z) and where it looks */
 const SHOTS: [THREE.Vector3Tuple, THREE.Vector3Tuple, THREE.Vector3Tuple, THREE.Vector3Tuple][] = [
-  [[2010, 30, 3215], [2075, 22, 3150], [2030, 24, 2950], [2030, 22, 2950]],
   [[1750, 95, 2950], [1960, 120, 2760], [2300, 90, 2345], [2305, 88, 2343]],
   [[2110, 5.5, 3100], [2082, 5, 3088], [2040, 13, 3040], [2020, 14, 2990]],
+  [[2010, 30, 3215], [2075, 22, 3150], [2030, 24, 2950], [2030, 22, 2950]],
 ];
 export class Title {
   open = true; private root: HTMLElement; private t = 0; private el: HTMLElement[] = []; private sel = 0; private cam = [0, 0, 0, 0, 0, 0];

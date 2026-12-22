@@ -125,6 +125,8 @@ export class Missions {
   private big(title: string, sub: string, cls: string) { this.card.className = `ms-card on ${cls}`; this.card.innerHTML = `${title}<small>${sub}</small>`; this.cardT = 5; }
   /** leaves a car for you a few steps away */
   park(key: string) { const s = onRoad([this.start.x + 9, this.start.z + 9]), k = Math.max(0, s.side - 1.3), x = s.x + Math.cos(s.yaw) * k, z = s.z - Math.sin(s.yaw) * k; this.mine = this.d.spawn(key, x, z, s.yaw); this.at = { x, z, yaw: s.yaw, side: 0 }; }
+  /** the car the job is about, so nothing tidies it away */
+  get ride() { return this.active ? this.mine : null; }
   inMine() { return this.d.mode() === "car" && this.d.car() === this.mine; }
   private has(n: Need) { const m = this.d.mode(), c = this.d.car(); return n === "car" ? m === "car" : n === "heavy" ? m === "car" && !!c?.spec.heavy : n === "taxi" ? m === "car" && c?.spec.livery === "taxi" : n === "foot" ? m === "foot" : n === "boat" ? m === "craft" && this.d.boating() : m === n; }
   begin(m: Mission) { this.active = m; this.began = this.t; this.mine = null; if (m.hour !== undefined) this.d.setHour(m.hour); this.big(m.name, m.brief, "start"); sfx.mission(0); this.enter(0); }

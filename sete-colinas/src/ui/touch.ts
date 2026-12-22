@@ -73,6 +73,8 @@ export class TouchControls {
     add(cluster, { foot: "FIRE", car: "GAS", craft: "UP", jet: "THRUST" }, [7, 2], [0, 40], true);
     add(cluster, { foot: "AIM", car: "BRAKE", craft: "DOWN", jet: "BRAKE" }, [6], [92, 0]);
     add(cluster, { foot: "JUMP", car: "DRIFT", craft: "", jet: "" }, [0], [96, 76]);
+    add(cluster, { foot: "", car: "", craft: "", jet: "AIR BRAKE" }, [0], [166, 190]);
+    add(cluster, { foot: "", car: "", craft: "", jet: "FLAPS" }, [], [236, 60], false, "KeyV", false);
     add(cluster, { foot: "ENTER", car: "EXIT", craft: "EXIT", jet: "EXIT" }, [3], [8, 136]);
     add(cluster, { foot: "RUN", car: "HORN", craft: "", jet: "" }, [1, 11], [166, 30]);
     add(cluster, { foot: "", car: "", craft: "◀ TURN", jet: "◀ YAW" }, [4], [166, 110]);
