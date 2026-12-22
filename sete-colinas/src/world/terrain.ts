@@ -32,7 +32,7 @@ vec3 paveStyle(float st, vec2 cp, float n){
   }
   if (st < 1.5) { // Rossio waves: black basalt bands through the white
     vec2 q = cp*4.0; float w = sin(cp.x*0.7 + sin(cp.y*0.5)*2.4);
-    float b = step(0.55,w)*(1.0-step(0.85,w));
+    float aa = max(fwidth(w), 0.012); float b = smoothstep(0.55-aa,0.55+aa,w)*(1.0-smoothstep(0.85-aa,0.85+aa,w));
     return mix(LIME, BASALT, b);
   }
   if (st < 2.5) { // leque: setts laid in fans
@@ -43,7 +43,7 @@ vec3 paveStyle(float st, vec2 cp, float n){
   }
   if (st < 3.5) { // diamonds: black and white geometric pattern
     vec2 g = fract(cp*0.42)-0.5; float d = abs(g.x)+abs(g.y);
-    float b = step(0.36,d)*(1.0-step(0.46,d)) + step(d,0.08);
+    float aa = max(fwidth(d), 0.006); float b = smoothstep(0.36-aa,0.36+aa,d)*(1.0-smoothstep(0.46-aa,0.46+aa,d)) + 1.0-smoothstep(0.08-aa,0.08+aa,d); b = mix(b, 0.26, smoothstep(0.1, 0.5, aa));
     vec2 q = cp*4.0;
     return mix(LIME, BASALT, clamp(b,0.0,1.0));
   }
@@ -69,10 +69,10 @@ vec3 pave(vec2 cp, float n){
   vec2 b = floor((cp + vec2(vnoise(cp*0.05), vnoise(cp*0.05+7.0))*14.0)/60.0);
   float r = h21(b*0.137 + 3.1);
   float st = r < 0.45 ? uPave.x : r < 0.7 ? uPave.y : r < 0.88 ? uPave.z : uPave.w;
-  // the pattern snaps to whole stones, so black setts have stone edges, not drawn ones
-  vec2 sp = st < 3.5 ? (floor(cp*9.0)+0.5)/9.0 : cp;
+  // masons chip each stone to the line, so an edge wanders by a finger's width and no more
+  vec2 sp = st < 3.5 ? cp + (vec2(vnoise(cp*17.0), vnoise(cp*17.0+31.0))-0.5)*0.05 : cp;
   vec3 col = paveStyle(st, sp, n);
-  if (st < 3.5) { vec3 m = matS(0.0, cp*0.6); gBump = vec3(m.xy, 0.9); gRough = 0.78; col *= 0.35 + 0.65*m.z; }
+  if (st < 3.5) { vec3 m = matS(0.0, cp*0.6); gBump = vec3(m.xy, 0.9); gRough = 0.6 + 0.25*vnoise(cp*0.9); col *= 0.35 + 0.65*m.z; col *= mix(vec3(1.0), vec3(0.80,0.77,0.71), smoothstep(0.35,0.8,vnoise(cp*0.13)*0.6+vnoise(cp*0.9)*0.4)); }
   else if (st < 4.5) { vec3 m = matS(3.0, cp*0.5); gBump = vec3(m.xy, 0.6); gRough = 0.85; col *= 0.3 + 0.7*m.z; }
   else if (st < 5.5) { vec3 m = matS(3.0, cp*0.9); gBump = vec3(m.xy, 0.5); col *= 0.4+0.6*m.z; }
   else if (st < 6.5) { vec3 m = matS(1.0, cp*0.46); gBump = vec3(m.xy, 1.0); gRough = 0.8; col *= m.z; }

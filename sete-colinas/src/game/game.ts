@@ -1,3 +1,4 @@
+import { Post } from "./post";
 import { lampField } from "../world/lampfield";
 import * as THREE from "three";
 import { SETTINGS, preset } from "../core/settings";
@@ -40,6 +41,7 @@ export class Game {
   fps = 60;
   private fpsAcc = 0; private fpsN = 0;
   frameMs = 0;
+  post: Post | null = null;
   // ---- adaptive resolution: hold the frame rate by trading pixels
   private pr = 1; private maxPR = 1; private prT = 0; private prFrames = 0; private prGood = 0; private prCeil = 9; private prCeilT = 0;
   private govern(realDt: number) {
@@ -56,6 +58,8 @@ export class Game {
     if (fps < tgt * 0.8) { next = Math.max(0.55, this.pr - (fps < 35 ? 0.2 : 0.1)); this.prGood = 0; this.prCeil = this.pr - 0.01; this.prCeilT = 40; }
     else if (fps > tgt * 0.95) { if (++this.prGood >= 3) { next = Math.min(this.maxPR, this.prCeil, this.pr + 0.1); this.prGood = 0; } }
     else this.prGood = 0;
+    // still too slow at a low resolution: the lens effects go before any more pixels do
+    if (this.post?.enabled && fps < tgt * 0.6 && this.pr <= 0.8) { this.post.enabled = false; return; }
     if (Math.abs(next - this.pr) > 0.01) {
       this.pr = next;
       this.renderer.setPixelRatio(next);
@@ -84,6 +88,7 @@ export class Game {
     this.renderer.shadowMap.enabled = quality !== "low" || SETTINGS.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
+    if (quality === "high") this.post = new Post();
     this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 9500);
     this.scene.fog = new THREE.FogExp2(0xbfd3e2, 0.00028);
     this.input = new Input(canvas);
@@ -175,7 +180,8 @@ export class Game {
     const ov = this.camOverride ?? (window as any).__cam;
     if (ov) { this.camera.position.set(ov[0], ov[1], ov[2]); this.camera.lookAt(ov[3], ov[4], ov[5]); this.focus.set(ov[3], ov[4], ov[5]); }
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.camera);
+    if (this.post?.enabled) this.post.render(this.renderer, this.scene, this.camera, this.time, this.sky.night);
+    else this.renderer.render(this.scene, this.camera);
     this.input.endFrame();
     this.frameMs = performance.now() - t0;
     this.worstT += realDt;
