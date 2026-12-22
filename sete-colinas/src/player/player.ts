@@ -38,7 +38,7 @@ export class Player {
   /** set by the game: called when a punch lands, with the point in front of the player */
   onPunch: ((p: THREE.Vector3, dir: THREE.Vector3) => void) | null = null;
 
-  constructor(private scene: THREE.Scene, x: number, z: number, outfit = "m13") {
+  constructor(private scene: THREE.Scene, x: number, z: number, outfit = "bernardo") {
     this.person = new Person(outfit);
     this.root.add(this.person.root);
     scene.add(this.root);

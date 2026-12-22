@@ -40,7 +40,7 @@ const INFO: Record<ShopKind, { sign: string; color: string; label: string; shop:
 interface Item { name: string; price: number; buy: () => string | void; note?: string }
 
 const OUTFIT_NAMES: Record<string, string> = {
-  m13: "Camisola aos losangos", m05: "Casual", m02: "Dia a dia", m06: "Fim de semana", m10: "Passeio", bm2: "Fato", entregas: "Estafeta", obras: "Obras",
+  bernardo: "Blusão Sete Colinas", m13: "Camisola aos losangos", m05: "Casual", m02: "Dia a dia", m06: "Fim de semana", m10: "Passeio", bm2: "Fato", entregas: "Estafeta", obras: "Obras",
 };
 
 // interiors sit far below the street, like the metro halls

@@ -113,13 +113,19 @@ export class Facades {
       if (d < R) list.push([b, d]);
     }
     list.sort((a, b) => a[1] - b[1]);
+    this.fronts = []; this.papers = [];
     this.nt = 0; this.nr = 0; this.ns = 0; this.nd = 0; this.shops.begin();
     for (const [b] of list) { if (!this.building(b)) break; }
+    this.version++;
     this.shops.end(); lampField.set("shops", this.shops.glow); this.door.count = this.nd; this.door.instanceMatrix.needsUpdate = true; this.door.instanceColor!.needsUpdate = true;
     this.trim.count = this.nt; this.rail.count = this.nr; this.sash.count = this.ns; this.sash.instanceMatrix.needsUpdate = true; this.sash.instanceColor!.needsUpdate = true;
     this.trim.instanceMatrix.needsUpdate = true; this.trim.instanceColor!.needsUpdate = true; this.rail.instanceMatrix.needsUpdate = true;
   }
 
+  /** shop fronts round you, and bare stretches of wall where posters and paint end up */
+  fronts: { x: number; y: number; z: number; yaw: number; seed: number }[] = [];
+  papers: { x: number; y: number; z: number; yaw: number; w: number; seed: number }[] = [];
+  version = 0;
   /** a box in face space: across u, up y (from the building's base), out from the wall `out`, size sx × sy × sz */
   private box(b: Building, a: number, D: number, u: number, y: number, sx: number, sy: number, sz: number, out = 0, col = TRIM) {
     if (this.nt >= this.trim.instanceMatrix.count) return false;
@@ -198,7 +204,21 @@ export class Facades {
         // a shop you can look into, with its name board and (often) an awning
         const lx = u * c + D * s, lz = -u * s + D * c, sd = hash(b.seed * 11 + k, f + 9);
         for (const e of [-1, 1]) this.box(b, a, D, u + e * 1.3, y + 1.3, 0.2, 2.7, 0.16);
+        this.fronts.push({ x: b.x + lx, y: b.y0 + y, z: b.z + lz, yaw: t, seed: sd });
         this.shops.add(b.x + lx, b.y0 + y, b.z + lz, t, sd, hash(sd, k) < 0.6 ? AWNING[Math.floor(hash(b.seed, f + 9) * AWNING.length)] : null);
+      }
+    }
+    // bare wall between the doors
+    if (this.papers.length < 400) {
+      const e = [...this.busy].sort((p, q) => p[0] - q[0]); let from = -half + 0.5;
+      for (let i = 0; i <= e.length; i++) {
+        const to = i < e.length ? e[i][0] : half - 0.5, w = to - from;
+        if (w > 0.8) for (let u = from + Math.min(w / 2, 1.6), n = 0; u < to - 0.35 && n < 12; u += 3.2, n++) {
+          if (this.covered(b, a, D, u) > 1) continue;
+          const t = b.rot + a, c = Math.cos(t), S1 = Math.sin(t), x = b.x + u * c + D * S1, z = b.z - u * S1 + D * c, y = Math.max(b.y0, heightAt(x, z));
+          this.papers.push({ x, y, z, yaw: t, w: Math.min(3.2, w), seed: hash(b.seed * 13 + f, n + i * 7) });
+        }
+        if (i < e.length) from = Math.max(from, e[i][1]);
       }
     }
   }

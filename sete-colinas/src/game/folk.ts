@@ -3,16 +3,18 @@
 // driving, swimming and going limp are posed on top with a two-bone solver that keeps every elbow and knee
 // on its own hinge, so a limb can only fold the way a real one does.
 // Character space: +z forward, +x the character's left, +y up.
+import { coarseShared, lodReady } from "../core/lod";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gltf, trim } from "../core/gltf";
 import { preset } from "../core/settings";
 
-export const CIVILIANS = ["m02", "f01", "m04", "f02", "m06", "f05", "m07", "f07", "bm2", "f09", "m09", "f14", "m10", "f15", "bf1", "m17", "f17", "bm7"] as const;
+export const CIVILIANS = ["m02", "f01", "m04", "f02", "m06", "f05", "f07", "bm2", "f09", "m09", "f14", "m10", "f15", "bf1", "m17", "f17", "bm7"] as const;
 export const COPS = ["psp1", "psp2", "psp3"] as const;
 export const STAFF = ["piloto", "bf1", "guarda", "bm7", "medico", "entregas", "obras"] as const;
 /** outfits the player can wear (the first is the default) */
-export const OUTFITS = ["m13", "m05", "m02", "m06", "m10", "bm2", "entregas", "obras"] as const;
+export const HERO = "bernardo";
+export const OUTFITS = ["bernardo", "m13", "m05", "m02", "m06", "m10", "bm2", "entregas", "obras"] as const;
 
 const protos = new Map<string, THREE.Object3D>();
 const pending = new Map<string, Promise<THREE.Object3D | null>>();
@@ -36,7 +38,7 @@ function loadClips() {
 export function loadFolk(key: string): Promise<THREE.Object3D | null> {
   let p = pending.get(key);
   if (p) return p;
-  p = Promise.all([gltf.loadAsync(`models/pessoas/${key}.glb`), loadClips()]).then(([g]) => { const o = prepare(g.scene); protos.set(key, o); return o; })
+  p = Promise.all([gltf.loadAsync(`models/pessoas/${key}.glb`), loadClips(), lodReady]).then(([g]) => { const o = prepare(g.scene); protos.set(key, o); return o; })
     .catch((e) => { console.warn("[folk] could not load", key, e); return null; });
   pending.set(key, p);
   return p;
@@ -57,6 +59,7 @@ function prepare(root: THREE.Object3D) {
     for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) { t.anisotropy = q === "low" ? 1 : 4; trim(t, q === "low" ? 2 : q === "medium" ? 1 : 0); }
     if (mat.alphaTest > 0) mat.shadowSide = THREE.DoubleSide;
     mat.envMapIntensity = 0.8;
+    if (m.geometry.index && m.geometry.index.count > 600) m.geometry.userData.lod = coarseShared(m.geometry, 0.2, 0.05);
     box.expandByObject(m);
   });
   root.updateMatrixWorld(true);
@@ -416,6 +419,14 @@ export class Person {
       this.rig.rest.grip.R.decompose(this.holder.position, this.holder.quaternion, this.holder.scale);
       this.rig.hand.add(this.holder);
     }
+  }
+  private rough = false; private skins: { m: THREE.SkinnedMesh; full: THREE.BufferGeometry }[] | null = null;
+  /** far away: a model with a fifth of the triangles, and only the nearest cast shadows */
+  detail(full: boolean, shadow = full) {
+    if (!this.skins) { this.skins = []; this.model.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) this.skins!.push({ m, full: m.geometry }); }); }
+    for (const s of this.skins) s.m.castShadow = shadow;
+    if (this.rough === !full) return; this.rough = !full;
+    for (const s of this.skins) s.m.geometry = full ? s.full : s.full.userData.lod ?? s.full;
   }
   hold(o: THREE.Object3D | null) {
     if (this.held) this.holder.remove(this.held);

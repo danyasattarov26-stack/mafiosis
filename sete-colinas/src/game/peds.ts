@@ -11,6 +11,8 @@ import { occAt } from "../world/cityGen";
 import { damp } from "../core/math";
 import { CIVILIANS, Person, folkLoaded } from "./folk";
 import { Ragdoll } from "./ragdoll";
+import type { Post } from "../world/rua";
+import { preset } from "../core/settings";
 import { ATTRACTIONS, WONDERLAND } from "../world/wonderland";
 
 export const PED_KEYS = CIVILIANS;
@@ -28,6 +30,8 @@ export interface Ped {
   angry?: { x: number; z: number; t: number } | null; join?: RoadEdge | null;
   /** time saved up for a far-off person, animated a few times a second */
   lag?: number;
+  /** sat at a café, chatting on a corner: staying put until something happens */
+  post?: Post | null;
 }
 
 const ACTS = ["phone", "phone", "text", "talk", "listen", "photo", "look", "idle", "wave"];
@@ -40,6 +44,9 @@ export class Peds {
   onDeath: ((p: Ped, byPlayer: boolean) => void) | null = null;
   /** people exist within this distance of the focus */
   range = 160;
+  /** places to be, handed over by the street (rua.ts) */
+  posts: Post[] = [];
+  private t = 0; private near = preset().quality === "high" ? 26 : preset().quality === "medium" ? 14 : 4;
 
   constructor(scene: THREE.Scene, count: number) {
     for (const e of edges) {
@@ -78,7 +85,35 @@ export class Peds {
     }
     p.tx = p.x - (p.tx - p.x); p.tz = p.z - (p.tz - p.z);
   }
+  /** take the nearest free place at a table or on a corner */
+  private settle(p: Ped, fx: number, fz: number) {
+    let best: Post | null = null, bd = this.t < 6 ? 0 : 38, b2 = 1e9;
+    for (const q of this.posts) { if (q.busy) continue; const d = Math.hypot(q.x - fx, q.z - fz); if (d >= bd && d < b2) { b2 = d; best = q; } }
+    if (!best || b2 > this.range) return false;
+    this.free(p); best.busy = true; p.post = best; p.wander = false; p.x = best.x; p.z = best.z; p.yaw = best.yaw; p.speed = 1.3; p.pause = 0; p.down = 0; p.flee = 0; p.cower = 0; p.angry = null; p.join = null;
+    p.alive = true; p.root.visible = true; p.health = 100; p.dead = false; p.deadT = 0; p.person.pose.act = best.act;
+    p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag(); p.rag = null; p.person.pose.limp = 0;
+    return true;
+  }
+  private free(p: Ped) { if (p.post) { p.post.busy = false; p.post = null; } }
+  /** up and off: make for the nearest pavement */
+  private leave(p: Ped) { this.free(p); p.person.pose.act = null; this.joinRoad(p); }
+  private joinRoad(p: Ped) {
+    const { x, z } = p; let best: RoadEdge | null = null, bd = 1e9;
+    p.wander = true;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of this.grid.get(this.cell(x + i * 80, z + j * 80)) ?? []) {
+      const a = nodes[e.a], b = nodes[e.b], t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (e.len * e.len))), d = Math.hypot(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z);
+      if (d < bd) { bd = d; best = e; p.t = t * e.len; }
+    }
+    if (best) {
+      p.e = best; p.from = best.a; p.to = best.b; p.side = 1; const r = this.pos(p); p.side = -1; const l = this.pos(p);
+      if (Math.hypot(r.x - x, r.z - z) < Math.hypot(l.x - x, l.z - z)) { p.side = 1; p.tx = r.x; p.tz = r.z; } else { p.tx = l.x; p.tz = l.z; }
+      p.join = best;
+    } else { p.tx = x + 5; p.tz = z; p.join = null; }
+  }
   private spawn(p: Ped, fx: number, fz: number) {
+    this.free(p);
+    if (this.peds.indexOf(p) % 5 < 3 && this.settle(p, fx, fz)) return;
     // about 40% stroll in parks and squares when there are any nearby
     const fair = Math.hypot(fx - WONDERLAND.park.x, fz - WONDERLAND.park.z) < 300;
     if (Math.random() < (fair ? 0.75 : 0.4)) for (let k = 0; k < 8; k++) {
@@ -168,17 +203,7 @@ export class Peds {
     const p = far;
     p.alive = true; p.root.visible = true; p.health = 100; p.deadT = 0; p.down = 0; p.cower = 0; p.person.pose.limp = 0; p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag();
     p.x = x; p.z = z; p.y = heightAt(x, z); p.yaw = yaw; p.speed = 1.4; p.flee = 0; p.pause = 0; p.wander = true; p.angry = null; p.person.pose.act = null;
-    // afterwards they make for the nearest pavement and walk off like anybody else
-    let best: RoadEdge | null = null, bd = 1e9;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of this.grid.get(this.cell(x + i * 80, z + j * 80)) ?? []) {
-      const a = nodes[e.a], b = nodes[e.b], t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (e.len * e.len))), d = Math.hypot(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z);
-      if (d < bd) { bd = d; best = e; p.t = t * e.len; }
-    }
-    if (best) {
-      p.e = best; p.from = best.a; p.to = best.b; p.side = 1; const r = this.pos(p); p.side = -1; const l = this.pos(p);
-      if (Math.hypot(r.x - x, r.z - z) < Math.hypot(l.x - x, l.z - z)) { p.side = 1; p.tx = r.x; p.tz = r.z; } else { p.tx = l.x; p.tz = l.z; }
-      p.join = best;
-    } else { p.tx = x + 5; p.tz = z; p.join = null; }
+    this.free(p); this.joinRoad(p); // afterwards they make for the nearest pavement and walk off like anybody else
     if (how === "angry") { p.angry = { ...at, t: 9 + Math.random() * 8 }; }
     else if (how === "run") { p.flee = 14; }
     else { p.down = 1.5; p.flee = 12; const r = this.limp(p), d = Math.hypot(x - at.x, z - at.z) || 1; r?.push((x - at.x) / d * 1.2, 0.2, (z - at.z) / d * 1.2, (x - at.x) / d * 2.4, 0.3, (z - at.z) / d * 2.4); }
@@ -187,6 +212,7 @@ export class Peds {
 
   /** go limp: start a ragdoll from the pose they're in now */
   limp(p: Ped) {
+    if (p.post) this.leave(p);
     if (!p.person.rig) return null;
     if (!p.rag) {
       p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0);
@@ -244,7 +270,7 @@ export class Peds {
   }
 
   update(dt: number, focus: THREE.Vector3, player: THREE.Vector3) {
-    this.points.length = 0;
+    this.points.length = 0; this.t += dt;
     for (const p of this.peds) {
       const far = Math.hypot(p.x - focus.x, p.z - focus.z) > this.range;
       if (!p.alive || far || (p.dead && (p.deadT -= dt) <= 0)) {
@@ -252,6 +278,7 @@ export class Peds {
         this.spawn(p, focus.x, focus.z);
         if (!p.alive) continue;
       }
+      if (p.post && (p.flee > 0 || p.cower > 0 || p.angry || p.dead || p.down > 0)) this.leave(p);
       let speed = p.speed;
       const P = p.person.pose;
       // shot dead or knocked down: the legs give way and the body crumples
@@ -272,8 +299,9 @@ export class Peds {
         // step around the player
         if (Math.hypot(player.x - p.x, player.z - p.z) < 1.1 && p.flee <= 0) speed = 0;
       }
+      if (p.post) speed = 0;
       if (!p.wander) p.t += speed * dt;
-      if (!p.wander && p.t >= p.e.len) {
+      if (!p.wander && !p.post && p.t >= p.e.len) {
         const n = nodes[p.to];
         const opts = Array.from(n.edges, (i) => edges[i]).filter((e) => e !== p.e && e.kind !== "motorway" && !e.bridge && e.kind !== "dirt");
         const ne = opts.length ? opts[Math.floor(Math.random() * opts.length)] : p.e;
@@ -281,7 +309,8 @@ export class Peds {
         if (Math.random() < 0.15 && p.flee <= 0) p.pause = 2 + Math.random() * 4;
       }
       let q: { x: number; z: number; yaw: number };
-      if (p.wander) {
+      if (p.post) q = p.post;
+      else if (p.wander) {
         // strolling: walk to the target, sometimes stop for a while, pick another
         let dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
         if (p.flee > 0 && d < 2) { this.newTarget(p); dx = p.tx - p.x; dz = p.tz - p.z; d = Math.hypot(dx, dz); }
@@ -299,9 +328,10 @@ export class Peds {
       p.root.rotation.y = p.yaw;
       P.handsUp = damp(P.handsUp, p.cower > 0 || (p.flee > 6 && p.flee < 9 && !p.dead) ? 1 : 0, 10, dt);
       // standing about: on the phone, texting, taking photos, waving, chatting
-      P.act = speed > 0 || p.cower > 0 ? null : p.angry ? (p.angry.t % 6 < 3.6 ? "talk" : "wave") : (P.act ?? ACTS[Math.floor(Math.random() * ACTS.length)]);
+      P.act = p.post ? p.post.act : speed > 0 || p.cower > 0 ? null : p.angry ? (p.angry.t % 6 < 3.6 ? "talk" : "wave") : (P.act ?? ACTS[Math.floor(Math.random() * ACTS.length)]);
       // the further away, the fewer poses a second (nobody can tell, and old computers notice)
       const d = Math.hypot(p.x - focus.x, p.z - focus.z); p.lag = (p.lag ?? 0) + dt;
+      p.person.detail(d < this.near, d < this.near * 1.6);
       if (p.lag >= (d < 22 ? 0 : d < 45 ? 0.03 : d < 90 ? 0.062 : 0.15)) { p.person.animate(p.lag, p.down > 0 || p.dead ? 0 : speed); p.lag = 0; }
       if (!p.dead) this.points.push({ x: p.x, z: p.z });
     }

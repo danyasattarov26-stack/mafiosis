@@ -1,3 +1,4 @@
+import { StreetLife } from "./world/rua";
 import "./world/lampfield"; // first: it patches three's lighting before any material compiles
 import { loadMaterials } from "./world/materials";
 import * as THREE from "three";
@@ -160,11 +161,14 @@ async function boot() {
     for (const k of islands.loaded.keys()) flights.ensureHall(k);
   });
   (window as any).metro = metro;
-  const traffic = new Traffic(game.scene, preset().traffic, shadows);
+  const traffic = new Traffic(game.scene, preset().traffic, shadows, preset().parked);
   const signals = new Signals(game.scene);
   game.onFrame.push((dt) => signals.update(dt, traffic.time, game.focus.x, game.focus.z));
   // some locals drive the cars you can spawn
   const peds = new Peds(game.scene, preset().peds);
+  const life = new StreetLife(game.scene, game.city.facades, shadows);
+  (window as any).life = life;
+  game.onFrame.push(() => life.update(game.focus.x, game.focus.z));
   const applyRanges = () => { peds.range = SETTINGS.sim; traffic.range = SETTINGS.sim + 70; };
   applyRanges();
   // two jets lined up at the south-west end of runway 02, pointing up the runway
@@ -860,6 +864,7 @@ async function boot() {
     updateFail(dt);
     const avoid = mode === "jet" && jet ? jet.pos : mode === "car" && car ? car.position : player.pos;
     traffic.update(dt, game.focus, peds.points);
+    peds.posts = life.posts;
     if (!player.underground || mode !== "foot") peds.update(dt, game.focus, mode === "foot" ? player.pos : avoid);
     // forget wrecks and loose cars far away
     for (let i = cars.length - 1; i >= 0; i--) if (cars[i] !== car && cars[i].position.distanceTo(game.focus) > 350) { cars[i].dispose(); cars.splice(i, 1); }

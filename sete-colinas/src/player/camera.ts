@@ -10,8 +10,8 @@ export interface CamProfile {
   follow: number; roll: number; lookAhead: number; minDist?: number;
 }
 export const CAM: Record<string, CamProfile> = {
-  foot: { dist: 4.2, height: 1.6, lookHeight: 1.55, fov: 62, fovSpeed: 0, follow: 0, roll: 0, lookAhead: 0 },
-  car: { dist: 7.5, height: 2.6, lookHeight: 1.3, fov: 64, fovSpeed: 0.28, follow: 3.5, roll: 0, lookAhead: 0.05 },
+  foot: { dist: 3.1, height: 1.62, lookHeight: 1.5, fov: 68, fovSpeed: 0.5, follow: 0, roll: 0, lookAhead: 0 },
+  car: { dist: 5.9, height: 1.95, lookHeight: 1.15, fov: 68, fovSpeed: 0.28, follow: 3.5, roll: 0, lookAhead: 0.05 },
   bike: { dist: 5.2, height: 2.0, lookHeight: 1.2, fov: 66, fovSpeed: 0.35, follow: 4.5, roll: 0.35, lookAhead: 0.04 },
   heli: { dist: 16, height: 5, lookHeight: 1.5, fov: 62, fovSpeed: 0.1, follow: 1.6, roll: 0, lookAhead: 0 },
   plane: { dist: 22, height: 5, lookHeight: 2, fov: 64, fovSpeed: 0.08, follow: 5, roll: 0.6, lookAhead: 0 },
@@ -33,7 +33,7 @@ export class CameraRig {
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private rollV = 0;
-  shake = 0;
+  shake = 0; private swayT = 0;
   zoom = 1;
   /** 0..1 blend into the over-the-shoulder aiming view */
   aim = 0; aimTarget = 0;
@@ -64,7 +64,8 @@ export class CameraRig {
     const dirX = Math.sin(this.yaw) * cp, dirZ = Math.cos(this.yaw) * cp, dirY = -sp;
     const pivot = this.look.set(target.x, target.y + p.lookHeight + this.aim * 0.1, target.z);
     // aiming: shift the view over the right shoulder
-    if (this.aim > 0.001) { pivot.x += Math.cos(this.yaw) * 0.6 * this.aim; pivot.z -= Math.sin(this.yaw) * 0.6 * this.aim; }
+    const over = p === CAM.foot ? 0.38 + 0.24 * this.aim : 0.6 * this.aim; // walking, too, he stands a little left of the middle
+    if (over > 0.001) { pivot.x += Math.cos(this.yaw) * over; pivot.z -= Math.sin(this.yaw) * over; }
     // collide the boom with static geometry
     let d = wantDist;
     const ray = new R.Ray({ x: pivot.x, y: pivot.y, z: pivot.z }, { x: dirX, y: dirY + (p.height - p.lookHeight) / Math.max(1, wantDist), z: dirZ });
@@ -85,6 +86,9 @@ export class CameraRig {
       this.cam.position.y += (Math.random() - 0.5) * this.shake;
       this.shake = Math.max(0, this.shake - dt * 2);
     }
+    // held by a person, not nailed to the sky: it breathes, and buzzes a little at speed
+    this.swayT += dt; const sw = this.swayT, k = 0.012 + clamp(speed / 60, 0, 1) * 0.02, bz = clamp((speed - 14) / 40, 0, 1) * 0.012;
+    this.cam.position.y += Math.sin(sw * 0.9) * k + (Math.random() - 0.5) * bz; this.cam.position.x += Math.sin(sw * 0.63 + 1) * k;
     this.cam.lookAt(pivot);
     this.rollV = damp(this.rollV, -roll * p.roll, 4, dt);
     this.cam.rotateZ(this.rollV);

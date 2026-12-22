@@ -2,11 +2,13 @@
 // follow each other, stop at red lights and for the player. About a third have somewhere to be: they route to
 // a destination, pull in at the kerb and either turn into a garage or park outside a shop for a while.
 // Kenney vehicles share one BatchedMesh, Road Dodger cars and bikes a second; a few showroom cars are meshes.
+import { coarseCopy } from "../core/lod";
+import { slots, type Slot } from "../world/kerb";
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { R, world, groups, G_VEHICLE, G_PLAYER, G_PED, G_STATIC } from "../core/physics";
-import { edges, nodes, RoadEdge } from "../world/roads";
+import { edges, edgesNear, nodes, RoadEdge } from "../world/roads";
 import { inAirfield } from "../world/layout";
 import { WORLD_X0, WORLD_Z0 } from "../config";
 import { heightAt } from "../world/heightmap";
@@ -44,7 +46,7 @@ interface Car {
   x: number; y: number; z: number; yaw: number; pitch: number;
   mesh: THREE.BatchedMesh | null; id: number; obj: THREE.Object3D | null;
   /** the pieces of a realistic car, each in its material's batch; wheels have a hub and turn */
-  bits: { m: THREE.BatchedMesh; id: number; hub: THREE.Vector3 | null }[]; colour: number; spin: number; r: number; steer?: number;
+  bits: { m: THREE.BatchedMesh; id: number; hub: THREE.Vector3 | null; full: number; lod: number }[]; colour: number; spin: number; r: number; steer?: number;
   body: RAPIER.RigidBody; half: THREE.Vector3; alive: boolean; bike: boolean; heavy: boolean;
   /** errand: the route (node ids still to visit), where on the last edge to stop, and what happens there */
   path: number[] | null; goalEdge: RoadEdge | null; goalT: number; errand: Errand | null;
@@ -57,6 +59,8 @@ interface Car {
   acc: number;
   /** mid U-turn: how far through (0–1), where it started and how wide */
   uturn: { u: number; x: number; z: number; yaw: number; r: number } | null;
+  /** left at the kerb by its owner */
+  parked: Slot | null; still: boolean; rough: boolean;
 }
 
 function pick(i: number) {
@@ -75,7 +79,7 @@ export class Traffic {
   /** cars exist within this distance of the focus */
   range = 270;
 
-  constructor(private scene: THREE.Scene, count: number, private shadows: boolean) {
+  constructor(private scene: THREE.Scene, count: number, private shadows: boolean, parked = 0) {
     for (const e of edges) {
       if (!DRIVE(e.kind)) continue;
       const a = nodes[e.a], b = nodes[e.b];
@@ -84,14 +88,15 @@ export class Traffic {
       if (!this.grid.has(k)) this.grid.set(k, []);
       this.grid.get(k)!.push(e);
     }
-    const keys = Array.from({ length: count }, (_, i) => pick(i)).map((k) => (k === "bike" || carroLoaded(CAR_SPECS[k].carro!) ? k : "")).filter(Boolean);
+    const moving = count; count += parked;
+    const keys = Array.from({ length: count }, (_, i) => { let k = pick(i); for (let j = 1; i >= moving && j < 40 && (k === "bike" || CAR_SPECS[k].livery || /truck|delivery|garbage|ambulance|police/.test(k)); j++) k = pick(i + j * 13); return k; }).map((k) => (k === "bike" || carroLoaded(CAR_SPECS[k].carro!) ? k : "")).filter(Boolean);
     // every car is cut up by material and each material is one batch: the whole street draws in a few dozen calls
-    const spin = preset().quality !== "low", geos = new Map<string, NonNullable<ReturnType<typeof carroGeometry>>>();
+    const spin = preset().quality !== "low", geos = new Map<string, NonNullable<ReturnType<typeof carroGeometry>>>(), lods = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
     const need = new Map<THREE.Material, { v: number; i: number; n: number }>();
     for (const k of keys) {
       if (k === "bike") continue;
       const first = !geos.has(k); if (first) geos.set(k, carroGeometry(CAR_SPECS[k].carro!, spin, CAR_SPECS[k].livery)!);
-      for (const g of geos.get(k)!) { const n = need.get(g.mat) ?? { v: 0, i: 0, n: 0 }; n.n++; if (first) { n.v += g.geo.attributes.position.count; n.i += g.geo.index!.count; } need.set(g.mat, n); }
+      for (const g of geos.get(k)!) { const n = need.get(g.mat) ?? { v: 0, i: 0, n: 0 }; n.n++; if (first) { const l = coarseCopy(g.geo, g.hub ? 0.12 : 0.2, g.hub ? 0.2 : 0.06); lods.set(g.geo, l); n.v += g.geo.attributes.position.count + l.attributes.position.count; n.i += g.geo.index!.count + l.index!.count; } need.set(g.mat, n); }
     }
     const batch = new Map<THREE.Material, THREE.BatchedMesh>();
     for (const [m, n] of need) {
@@ -101,7 +106,7 @@ export class Traffic {
       batch.set(m, b); scene.add(b); this.batches.push(b);
     }
     const ids = new Map<THREE.BufferGeometry, number>();
-    for (const l of geos.values()) for (const g of l) ids.set(g.geo, batch.get(g.mat)!.addGeometry(g.geo));
+    for (const l of geos.values()) for (const g of l) { ids.set(g.geo, batch.get(g.mat)!.addGeometry(g.geo)); ids.set(lods.get(g.geo)!, batch.get(g.mat)!.addGeometry(lods.get(g.geo)!)); }
     const bike = keys.includes("bike") ? this.bikeGeometry() : null;
     this.meshB = new THREE.BatchedMesh(count, Math.max(bike?.attributes.position.count ?? 3, 3), Math.max(bike?.index!.count ?? 3, 3), makeGroupMaterial("poly"));
     const bikeId = bike ? this.meshB.addGeometry(bike) : -1;
@@ -116,8 +121,9 @@ export class Traffic {
       const c = this.add(key, null, -1, null, new THREE.Vector3(...info.size)); c.colour = colour; c.r = info.r || 0.3;
       for (const g of geos.get(key)!) {
         const m = batch.get(g.mat)!, id = m.addInstance(ids.get(g.geo)!); m.setVisibleAt(id, false); m.setColorAt(id, C.set(g.paint ? colour : 0xffffff));
-        c.bits.push({ m, id, hub: g.hub });
+        c.bits.push({ m, id, hub: g.hub, full: ids.get(g.geo)!, lod: ids.get(lods.get(g.geo)!)! });
       }
+      c.still = i >= moving;
     });
   }
 
@@ -138,7 +144,7 @@ export class Traffic {
     world.createCollider(R.ColliderDesc.cuboid(half.x * 0.9, half.y * 0.8, half.z * 0.95).setTranslation(0, half.y * 0.8, 0)
       .setCollisionGroups(groups(G_VEHICLE, G_PLAYER | G_PED | G_STATIC | G_VEHICLE)), body);
     const car: Car = { bits: [], colour: 0xffffff, spin: 0, r: 0.3, key, e: edges[0], from: 0, to: 0, t: 0, v: 0, vmax: 10, x: 0, y: -500, z: 0, yaw: 0, pitch: 0, mesh, id, obj, body, half, alive: false,
-      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, uturn: null };
+      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, uturn: null, parked: null, still: false, rough: false };
     this.cars.push(car); return car;
   }
 
@@ -177,6 +183,7 @@ export class Traffic {
       if (d < bd && (!filter || filter(c))) { bd = d; best = c; }
     }
     if (!best) return null;
+    if (best.parked) best.parked.gone = true;
     this.hide(best);
     this.cooldown.set(best, 3);
     return { key: best.key, x: best.x, y: best.y, z: best.z, yaw: best.yaw, v: best.v, colour: best.colour };
@@ -231,7 +238,7 @@ export class Traffic {
 
   private show(c: Car, on: boolean) { if (c.mesh) c.mesh.setVisibleAt(c.id, on); for (const b of c.bits) b.m.setVisibleAt(b.id, on); if (c.obj) c.obj.visible = on; }
   private hide(c: Car) {
-    c.alive = false; this.show(c, false); c.path = null; c.errand = null; c.phase = 0;
+    c.alive = false; c.parked = null; this.show(c, false); c.path = null; c.errand = null; c.phase = 0;
     c.body.setNextKinematicTranslation({ x: 0, y: -500 - this.cars.indexOf(c) * 10, z: 0 });
     c.body.setTranslation({ x: 0, y: -500 - this.cars.indexOf(c) * 10, z: 0 }, true);
   }
@@ -362,7 +369,7 @@ export class Traffic {
     const L = this.lamps ??= new Lamps(this.scene, this.cars.length * 8);
     L.begin();
     for (const c of this.cars) {
-      if (!c.alive) continue;
+      if (!c.alive || c.still) continue;
       let blink = 0;
       if (c.phase === 1 || c.kerb > 0.05 && c.phase !== 2) blink = 1;
       else if (c.uturn || c.mind.want < -0.5) blink = -1;
@@ -376,7 +383,9 @@ export class Traffic {
   }
 
   private think(dt: number, focus: THREE.Vector3, peds: { x: number; z: number }[]) {
+    this.parking(dt, focus);
     for (const c of this.cars) {
+      if (c.still) continue;
       const cd = this.cooldown.get(c);
       if (cd !== undefined) { if (cd - dt <= 0) this.cooldown.delete(c); else { this.cooldown.set(c, cd - dt); continue; } }
       if (!c.alive || Math.hypot(c.x - focus.x, c.z - focus.z) > this.range) {
@@ -450,7 +459,7 @@ export class Traffic {
       const lane = c.e.oneway ? (c.e.width > 7 ? c.e.width / 4 : 0) : c.e.width / 4;
       const r = c.mind.think(dt, c, dx, dz, target, this.blockers, {
         waiting: red && left < 40, roomLeft: lane + c.e.width / 2 - c.half.x - 0.1, roomRight: c.e.width / 2 - lane - c.half.x + 0.5,
-        clearLeft: () => !this.cars.some((o) => { if (o === c || !o.alive) return false; const rx = o.x - c.x, rz = o.z - c.z, al = rx * dx + rz * dz, la = -rx * dz + rz * dx; return al > -8 && al < 38 && la < -1 && la > -c.e.width; }),
+        clearLeft: () => !this.cars.some((o) => { if (o === c || !o.alive) return false; const rx = o.x - c.x, rz = o.z - c.z, al = rx * dx + rz * dz, la = -rx * dz + rz * dx; return al > -8 && al < 38 && la < -1 && la > -c.e.width && !o.still; }),
       });
       target = r.target;
       if (c.mind.fear <= 0 && scared) c.vmax = this.vmax(c, c.e);
@@ -471,6 +480,30 @@ export class Traffic {
       }
       this.place(c, dt * 6);
       this.pose(c);
+    }
+  }
+
+  // ---- parked cars: the slots nearest you are filled, the rest wait
+  private pAt = { x: 1e9, z: 1e9 }; private pT = 0; private near: Slot[] = [];
+  private parking(dt: number, focus: THREE.Vector3) {
+    this.pT -= dt;
+    const lodD = preset().quality === "high" ? 34 : preset().quality === "medium" ? 24 : 12;
+    if (this.pT <= 0) {
+      this.pT = 0.25;
+      for (const c of this.cars) if (c.alive && c.bits.length) { const rough = Math.hypot(c.x - focus.x, c.z - focus.z) > lodD + (c.rough ? -3 : 3); if (rough !== c.rough) { c.rough = rough; for (const b of c.bits) b.m.setGeometryIdAt(b.id, rough ? b.lod : b.full); } }
+    }
+    if (Math.hypot(focus.x - this.pAt.x, focus.z - this.pAt.z) < 14) return;
+    this.pAt = { x: focus.x, z: focus.z };
+    const pool = this.cars.filter((c) => c.still), R = Math.min(170, this.range); if (!pool.length) return;
+    const want: { s: Slot; d: number }[] = [];
+    edgesNear(focus.x, focus.z, R, (e) => { for (const s of slots(e)) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.gone && d > 160) s.gone = false; if (s.kind === "car" && !s.gone && d < R) want.push({ s, d }); } });
+    want.sort((a, b) => a.d - b.d); want.length = Math.min(want.length, pool.length);
+    const keep = new Set(want.map((w) => w.s)), free: Car[] = [];
+    for (const c of pool) { if (c.alive && c.parked && keep.has(c.parked)) keep.delete(c.parked); else { if (c.alive) this.hide(c); free.push(c); } }
+    for (const { s } of want) {
+      if (!keep.has(s)) continue; const c = free.splice(Math.floor(s.r * free.length), 1)[0]; if (!c) break;
+      c.alive = true; c.parked = s; c.phase = 2; c.v = 0; c.e = s.e; c.from = c.to = -1; c.t = s.t; c.x = s.x; c.z = s.z; c.y = s.y; c.yaw = s.yaw; c.pitch = s.pitch; c.spin = s.r * 6; c.steer = (s.r - 0.5) * 0.5; c.kerb = 1; c.uturn = null; c.next = null; c.path = null;
+      this.pose(c); this.show(c, true); c.body.setTranslation({ x: c.x, y: c.y, z: c.z }, true); c.body.setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }, true);
     }
   }
 

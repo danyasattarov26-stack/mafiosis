@@ -53,7 +53,7 @@ const KEYS: Key[] = [
 ];
 
 export class DayNight {
-  hours = 12;
+  hours = 16.9; // the golden hour, to start with
   /** 0 freezes the clock */
   speed = 1;
   readonly sunDir = new THREE.Vector3();

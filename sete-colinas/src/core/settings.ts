@@ -6,19 +6,21 @@ export type Preset = "potato" | "low" | "medium" | "high" | "ultra" | "ultimate"
 export interface PresetDef {
   label: string; quality: "low" | "medium" | "high";
   render: number; mid: number; near: number; sim: number;
-  peds: number; traffic: number; maxRes: number; shadows: boolean;
+  peds: number; traffic: number;
+  /** cars left at the kerbs */
+  parked: number; maxRes: number; shadows: boolean;
   /** building buffer sizes: near, mid, far */
   caps: [number, number, number];
   /** smallest building height drawn in the distance */
   farMinH: number;
 }
 export const PRESETS: Record<Preset, PresetDef> = {
-  potato: { label: "Potato", quality: "low", render: 900, mid: 380, near: 200, sim: 110, peds: 10, traffic: 14, maxRes: 0.75, shadows: false, caps: [9000, 24000, 40000], farMinH: 16 },
-  low: { label: "Low", quality: "low", render: 1600, mid: 700, near: 300, sim: 150, peds: 20, traffic: 28, maxRes: 1.5, shadows: false, caps: [16000, 48000, 90000], farMinH: 12 },
-  medium: { label: "Medium", quality: "medium", render: 2400, mid: 800, near: 300, sim: 170, peds: 30, traffic: 40, maxRes: 2, shadows: true, caps: [16000, 48000, 90000], farMinH: 12 },
-  high: { label: "High", quality: "high", render: 3000, mid: 900, near: 300, sim: 200, peds: 40, traffic: 52, maxRes: 2, shadows: true, caps: [16000, 48000, 90000], farMinH: 12 },
-  ultra: { label: "Ultra", quality: "high", render: 7000, mid: 1500, near: 400, sim: 300, peds: 60, traffic: 80, maxRes: 2, shadows: true, caps: [24000, 90000, 220000], farMinH: 8 },
-  ultimate: { label: "Ultimate", quality: "high", render: 60000, mid: 2500, near: 500, sim: 450, peds: 90, traffic: 120, maxRes: 2, shadows: true, caps: [30000, 160000, 600000], farMinH: 0 },
+  potato: { label: "Potato", quality: "low", render: 900, mid: 380, near: 200, sim: 110, peds: 14, traffic: 14, parked: 16, maxRes: 0.75, shadows: false, caps: [9000, 24000, 40000], farMinH: 16 },
+  low: { label: "Low", quality: "low", render: 1600, mid: 700, near: 300, sim: 150, peds: 28, traffic: 26, parked: 30, maxRes: 1.5, shadows: false, caps: [16000, 48000, 90000], farMinH: 12 },
+  medium: { label: "Medium", quality: "medium", render: 2400, mid: 800, near: 300, sim: 170, peds: 48, traffic: 36, parked: 50, maxRes: 2, shadows: true, caps: [16000, 48000, 90000], farMinH: 12 },
+  high: { label: "High", quality: "high", render: 3000, mid: 900, near: 300, sim: 200, peds: 72, traffic: 46, parked: 80, maxRes: 2, shadows: true, caps: [16000, 48000, 90000], farMinH: 12 },
+  ultra: { label: "Ultra", quality: "high", render: 7000, mid: 1500, near: 400, sim: 300, peds: 100, traffic: 70, parked: 120, maxRes: 2, shadows: true, caps: [24000, 90000, 220000], farMinH: 8 },
+  ultimate: { label: "Ultimate", quality: "high", render: 60000, mid: 2500, near: 500, sim: 450, peds: 140, traffic: 100, parked: 180, maxRes: 2, shadows: true, caps: [30000, 160000, 600000], farMinH: 0 },
 };
 export const PRESET_ORDER: Preset[] = ["potato", "low", "medium", "high", "ultra", "ultimate"];
 export const FPS_CAPS = [30, 60, 90, 120, 144, 165, 240, 0];
