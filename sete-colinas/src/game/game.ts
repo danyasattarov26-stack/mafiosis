@@ -96,9 +96,9 @@ export class Game {
     this.sky = new DayNight(this.scene);
     const sun = this.sky.sun;
     sun.castShadow = this.renderer.shadowMap.enabled;
-    sun.shadow.mapSize.set(quality === "high" ? 2048 : 1024, quality === "high" ? 2048 : 1024);
+    { const n = quality === "high" ? 4096 : 1024; sun.shadow.mapSize.set(n, n); }
     const sc = sun.shadow.camera as THREE.OrthographicCamera;
-    sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 50; sc.far = 900;
+    { const r = quality === "high" ? 75 : 60; sc.left = sc.bottom = -r; sc.right = sc.top = r; } sun.shadow.radius = 2.2; sc.near = 50; sc.far = 900;
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
     const T = (m: string) => console.info(`[boot] game: ${m} ${(performance.now() - (window as any).__t0g).toFixed(0)}`);
     (window as any).__t0g = performance.now();

@@ -39,15 +39,29 @@ export function planPraca() {
   side(-7.9, 9, 3.6, 9); side(7.9, 9, 3.6, 9); side(0, 21, W / 2, 6);
 }
 
+/** the big timber gates under the arches: planks, iron straps, a fanlight on top */
+function gate() {
+  const c = document.createElement("canvas"); c.width = 384; c.height = 640; const g = c.getContext("2d")!; let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = "#23382c"; g.fillRect(0, 0, 384, 640);
+  const glass = g.createLinearGradient(0, 0, 0, 200); glass.addColorStop(0, "#2a3036"); glass.addColorStop(1, "#6a6558"); g.fillStyle = glass; g.fillRect(14, 0, 356, 196);
+  g.strokeStyle = "#1a2a21"; g.lineWidth = 9; for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; g.beginPath(); g.moveTo(192, 196); g.lineTo(192 + Math.cos(a) * 260, 196 - Math.sin(a) * 260); g.stroke(); } g.beginPath(); g.arc(192, 196, 70, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(192, 196, 130, Math.PI, 0); g.stroke();
+  g.fillStyle = "#1c2e24"; g.fillRect(0, 190, 384, 20);
+  for (let d = 0; d < 2; d++) for (let k = 0; k < 3; k++) { const x = 16 + d * 184, y = 224 + k * 138, h = 122; g.fillStyle = "#1b2d23"; g.fillRect(x, y, 168, h); const q = g.createLinearGradient(x, y, x, y + h); q.addColorStop(0, "#35543f"); q.addColorStop(1, "#294333"); g.fillStyle = q; g.fillRect(x + 12, y + 12, 144, h - 24); g.fillStyle = "#1f3428"; g.fillRect(x + 22, y + 22, 124, h - 44); g.fillStyle = "#2f4b39"; g.fillRect(x + 27, y + 27, 114, h - 54); }
+  g.fillStyle = "#0c120f"; g.fillRect(189, 210, 6, 430); g.fillStyle = "#b08d3c"; g.beginPath(); g.arc(174, 440, 7, 0, 7); g.arc(210, 440, 7, 0, 7); g.fill();
+  for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? `rgba(0,0,0,${r() * 0.16})` : `rgba(210,200,170,${r() * 0.07})`; g.fillRect(r() * 384, r() * 640, 1 + r() * 2, 8 + r() * 60); }
+  const dirt = g.createLinearGradient(0, 540, 0, 640); dirt.addColorStop(0, "rgba(60,48,34,0)"); dirt.addColorStop(1, "rgba(60,48,34,.75)"); g.fillStyle = dirt; g.fillRect(0, 540, 384, 100);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
 export function buildPraca(scene: THREE.Scene, shadows: boolean) {
-  const white = stone(new THREE.MeshStandardMaterial({ color: 0xcfc4aa, roughness: 0.85 }), 0.3, true), dark = stone(new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 1 }), 0.3);
+  const white = stone(new THREE.MeshStandardMaterial({ color: 0xcfc4aa, roughness: 0.85 }), 0.3, true), dark = new THREE.MeshStandardMaterial({ map: gate(), roughness: 0.75 });
   const put = (g: THREE.BufferGeometry, m: THREE.Material, at?: THREE.Matrix4) => { const o = new THREE.Mesh(g, m); if (at) o.applyMatrix4(at); o.castShadow = shadows; o.receiveShadow = true; o.matrixAutoUpdate = false; o.updateMatrix(); scene.add(o); return o; };
 
   // ---- arcades: one bay repeated along every wing face that looks onto the square ----
   const BAY = 4.4, H = 6.6;
   const bay = mergeGeometries([arched(BAY, H, 2.9, 5.2, 0.85), box(-BAY / 2, H / 2, 0.98, 0.8, H, 0.28), box(BAY / 2, H / 2, 0.98, 0.8, H, 0.28), box(0, H + 0.2, 0.55, BAY, 0.42, 1.25), box(0, 5.35, 0.92, 0.5, 0.75, 0.24),
     box(-BAY / 2, 3.72, 1.02, 0.94, 0.22, 0.36), box(BAY / 2, 3.72, 1.02, 0.94, 0.22, 0.36), box(-BAY / 2, 0.4, 1.02, 0.94, 0.8, 0.36), box(BAY / 2, 0.4, 1.02, 0.94, 0.8, 0.36)])!;
-  const back = box(0, 2.6, 0.03, 3.0, 5.2, 0.04), at: THREE.Matrix4[] = [];
+  const back = new THREE.PlaneGeometry(3.0, 5.2).translate(0, 2.6, 0.05), at: THREE.Matrix4[] = [];
   const wings = allBuildings.filter((b) => isWing(b.x, b.z, b.w, b.d));
   const covered = (x: number, z: number, me: Building) => allBuildings.some((b) => { if (b === me || Math.abs(b.x - x) > 60 || Math.abs(b.z - z) > 60) return false; const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.w / 2 && Math.abs(dx * s + dz * c) < b.d / 2; });
   for (const b of wings) for (let f = 0; f < 4; f++) {

@@ -77,7 +77,7 @@ export function makeFolk(key: string): THREE.Object3D | null {
 }
 
 // ---------------------------------------------------------------- the rig
-export type Hold = "none" | "pistol" | "rifle" | "melee";
+export type Hold = "none" | "pistol" | "rifle" | "melee" | "play";
 export interface PoseIn {
   /** cycle phase, radians */
   phase: number;
@@ -275,6 +275,7 @@ export class Rig {
       const f = this.b[`${s}${e}` as BoneName]; f.quaternion.slerp(this.restLocal(`${s}${e}` as BoneName), 0.3);
     }
   }
+  private actS = 0;
   private rl = new Map<string, Q4>();
   private restLocal(n: BoneName) {
     let q = this.rl.get(n);
@@ -352,6 +353,12 @@ export class Rig {
       this.reach("RightArm", "RightForeArm", "RightHand", g, v3(-1, -0.8, -0.35), keep); this.handTo("Right", dir.clone().add(v3(0.12, 0, 0)).normalize(), u, keep);
       this.reach("LeftArm", "LeftForeArm", "LeftHand", g.clone().addScaledVector(dir, 0.33).addScaledVector(u, 0.0).add(v3(0.03, 0, 0)), v3(0.7, -1, 0), keep); this.handTo("Left", dir.clone().add(v3(-0.5, 0, 0)).normalize(), u.clone().add(v3(0.5, 0, 0)).normalize(), keep);
       this.grip("R", 1); this.grip("L", 0.75);
+    } else if (p.hold === "play") { // cavaquinho: the left hand on the neck, the right strumming over the strings
+      this.actS += dt; const t = this.actS, st = Math.sin(t * 9.4) * (0.55 + 0.45 * Math.sin(t * 1.17)), chord = Math.floor(t * 0.8) % 3;
+      this.rotate("Spine1", X, 0.06); this.rotate("Head", X, 0.16 + 0.05 * Math.sin(t * 2.35)); this.rotate("Spine2", Yv, 0.05 * Math.sin(t * 2.35));
+      this.reach("RightArm", "RightForeArm", "RightHand", v3(-0.03, H + 0.255 + st * 0.045, 0.245), v3(-1, -0.7, -0.1), 1); this.handTo("Right", v3(0.95, -0.25, 0.1).normalize(), v3(0, 0.2, 1).normalize(), 1);
+      this.reach("LeftArm", "LeftForeArm", "LeftHand", v3(0.235 + chord * 0.022, H + 0.33 + chord * 0.008, 0.225), v3(0.8, -1, 0), 1); this.handTo("Left", v3(-0.35, 0.75, 0.5).normalize(), v3(-0.6, 0, -0.6).normalize(), 1);
+      this.grip("R", 0.55); this.grip("L", 0.7);
     } else if (p.hold === "melee") this.grip("R", 1);
     const st = ease("strike", p.strike >= 0 ? 1 : 0, 1 - Math.exp(-dt * 25));
     if (!gun && (aimW > 0.01 || st > 0.01)) {

@@ -24,14 +24,14 @@ float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 #ifdef NEAR
 // grout mask of a grid cell (1 inside, 0 on the joint)
 float joint(vec2 f, float w){ return smoothstep(0.0,w,f.x)*smoothstep(0.0,w,f.y)*smoothstep(1.0,1.0-w,f.x)*smoothstep(1.0,1.0-w,f.y); }
-const vec3 LIME = vec3(0.52,0.485,0.42), BASALT = vec3(0.075,0.076,0.082);
+const vec3 LIME = vec3(0.60,0.555,0.475), BASALT = vec3(0.075,0.076,0.082);
 // calçada portuguesa, stone by stone: hand-cut limestone cubes about 9 cm across, no two alike, set in sand,
 // their tops rounded and polished by a century of shoes. Gives the colour factor, leaves bump and roughness in gBump / gRough
 vec2 h22(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 vec3 setts(vec2 cp, float dark){
   float px = max(fwidth(cp.x), fwidth(cp.y)) * 11.0, k = 1.0 - smoothstep(0.35, 1.1, px);
   float worn = vnoise(cp*0.35)*0.6 + vnoise(cp*1.3)*0.4;
-  vec3 far = mix(vec3(0.80,0.775,0.72), vec3(0.62,0.59,0.53), smoothstep(0.3,0.75,worn));
+  vec3 far = mix(vec3(0.70,0.675,0.62), vec3(0.54,0.51,0.455), smoothstep(0.3,0.75,worn));
   gBump = vec3(0.0); gRough = mix(0.62, 0.45, worn);
   if (k <= 0.0) return far;
   vec2 p = cp * 11.0 + (vec2(vnoise(cp*2.3), vnoise(cp*2.3+17.0)) - 0.5) * 1.6; p.x += floor(p.y) * 0.37;
@@ -121,7 +121,7 @@ const SHADER_COLOR = `#include <color_fragment>
   vec3 dirt = vec3(0.36,0.28,0.185) * (0.85 + 0.3*n) * (0.3 + 0.7*gr.z);
   base = mix(base, dirt, smoothstep(0.25,0.6,m.b) * (1.0 - smoothstep(0.3,0.6,m.g)));
   // pavements: which kind depends on the area (uPave: four styles) and changes block by block
-  float kg = smoothstep(0.3,0.65,m.g), kr = smoothstep(0.3,0.65,m.r);
+  float ka = max(fwidth(m.r), 0.02), kg = smoothstep(0.3,0.65, m.g + m.r), kr = smoothstep(0.5 - ka, 0.5 + ka, m.r);
   if (kg > 0.0 && kr < 1.0) { vec3 b0 = gBump; vec3 calc = pave(vWPos.xz, n, step(0.5, m.b)); base = mix(base, calc * (0.86 + 0.22*vnoise(vWPos.xz*0.23)), kg); gBump = mix(b0, gBump, kg); gRough = mix(0.95, gRough, kg); }
   if (kr > 0.0) {
     // tarmac: worn pale where the wheels run, dark patches and repairs, oil down the middle
@@ -131,8 +131,9 @@ const SHADER_COLOR = `#include <color_fragment>
     base = mix(base, asph, kr); gBump = mix(gBump, vec3(a1.xy, 0.85), kr); gRough = mix(gRough, 0.82 - 0.1*patchy, kr);
   }
   { // the kerb: a row of long pale stones, a hand's breadth above the gutter
-    float kb = smoothstep(0.06,0.14,m.r) * (1.0 - smoothstep(0.62,0.72,m.r)) * step(0.02, m.g + kg);
-    base = mix(base, vec3(0.40,0.385,0.35) * (0.8 + 0.3*vnoise(vWPos.xz*3.0)), kb * 0.85); gBump.z *= 1.0 - 0.7*kb; gRough = mix(gRough, 0.6, kb);
+    float kb = smoothstep(0.17 - ka, 0.17 + ka, m.r) * (1.0 - kr) * kg;
+    base = mix(base, vec3(0.36,0.345,0.31) * (0.7 + 0.45*vnoise(vWPos.xz*3.0)) * (0.85 + 0.15*vnoise(vWPos.xz*40.0)), kb * 0.95); gBump.z *= 1.0 - 0.8*kb; gRough = mix(gRough, 0.55, kb);
+    base *= 1.0 - 0.45 * smoothstep(0.5, 0.56, m.r) * (1.0 - smoothstep(0.6, 0.85, m.r)); // the gutter
   }
   // it rained an hour ago: the tarmac is dark and shiny, water stands in the hollows and along the gutters
   if (uWet > 0.0 && kr + kg > 0.0) {

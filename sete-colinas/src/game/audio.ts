@@ -27,9 +27,19 @@ const falloff = (x?: number, z?: number) => (x === undefined || z === undefined 
 // ---------- samples ----------
 const FILES = ["engine", "city", "birds", "pistol", "shotgun", "rifle", "punch", "explosion", "crash", "horn", "siren",
   "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash"] as const;
-export type SoundKey = typeof FILES[number];
+export type SoundKey = typeof FILES[number] | "cavaquinho";
 const BUF: Partial<Record<SoundKey, AudioBuffer>> = {};
+/** the busker's tune: our own little fado-ish waltz, plucked string by string (Karplus–Strong) */
+function cavaquinho(c: AudioContext) {
+  const sr = 22050, beat = 0.31, chords = [[62, 69, 74, 77], [57, 64, 69, 73], [57, 67, 70, 76], [62, 69, 74, 77], [62, 67, 70, 74], [62, 65, 69, 74], [57, 64, 67, 73], [62, 69, 74, 77]];
+  const tune = [77, 76, 74, 73, 74, 76, 70, 69, 67, 69, 70, 69, 70, 74, 79, 77, 76, 74, 73, 76, 69, 74, 74, 0], len = Math.floor(chords.length * 6 * beat * sr), b = c.createBuffer(1, len, sr), d = b.getChannelData(0);
+  const pluck = (at: number, midi: number, v: number, damp: number) => { const n = Math.round(sr / (440 * 2 ** ((midi - 69) / 12))), q = new Float32Array(n); let l = 0; for (let i = 0; i < n; i++) { l = l * 0.45 + (Math.random() * 2 - 1) * 0.55; q[i] = l; }
+    const s0 = Math.floor(at * sr), m = Math.floor(sr * 1.5); for (let i = 0; i < m; i++) { const k = i % n, x = q[k]; q[k] = (x + q[(k + 1) % n]) * 0.5 * damp; d[(s0 + i) % len] += x * v * Math.min(1, (m - i) / 2000); } };
+  chords.forEach((ch, i) => { for (let k = 0; k < 6; k++) { const t = (i * 6 + k) * beat; if (k === 0) pluck(t, ch[0] - 0, 0.34, 0.996); else if (k % 2) ch.slice(1).forEach((m, j) => pluck(t + j * 0.012, m, 0.13, 0.985)); } for (let k = 0; k < 3; k++) { const m = tune[i * 3 + k]; if (m) pluck((i * 6 + k * 2) * beat + Math.random() * 0.015, m + 12, 0.42, 0.994); } });
+  BUF.cavaquinho = b;
+}
 function loadSamples(c: AudioContext) {
+  setTimeout(() => cavaquinho(c), 1500);
   for (const k of FILES) {
     fetch(`${import.meta.env.BASE_URL}sounds/${k}.mp3`).then((r) => r.arrayBuffer()).then((a) => c.decodeAudioData(a))
       .then((b) => { BUF[k] = b; }).catch(() => { /* keep the synth fallback */ });

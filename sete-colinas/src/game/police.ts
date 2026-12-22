@@ -11,7 +11,7 @@ import type { Player } from "../player/player";
 import { Car } from "../vehicles/car";
 import { Craft } from "../vehicles/craft";
 import { nearestRoad, edges } from "../world/roads";
-import { heightAt } from "../world/heightmap";
+import { groundAt as heightAt } from "../world/passeio";
 import { landDistance } from "../world/layout";
 import { damp } from "../core/math";
 import { sfx, Siren, Loop } from "./audio";

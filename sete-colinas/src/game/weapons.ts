@@ -10,7 +10,7 @@ import type { Player } from "../player/player";
 import type { Hold } from "./folk";
 import { Fx } from "./fx";
 import { sfx } from "./audio";
-import { heightAt } from "../world/heightmap";
+import { groundAt as heightAt } from "../world/passeio";
 
 export type WeaponId = "fists" | "knife" | "bat" | "pistol" | "smg" | "shotgun" | "rifle";
 export interface WeaponDef {

@@ -4,12 +4,12 @@ import * as THREE from "three";
 import { edges, nodes, RoadEdge } from "../world/roads";
 import { WORLD_X0, WORLD_Z0 } from "../config";
 import { sfx } from "./audio";
-import { heightAt } from "../world/heightmap";
+import { groundAt as heightAt } from "../world/passeio";
 import { landDistance, districtAt, inAirfield, groundAt } from "../world/layout";
 import { G } from "../world/data";
 import { occAt } from "../world/cityGen";
 import { damp } from "../core/math";
-import { CIVILIANS, Person, folkLoaded } from "./folk";
+import { CIVILIANS, COPS, Person, folkLoaded } from "./folk";
 import { Ragdoll } from "./ragdoll";
 import type { Post } from "../world/rua";
 import { preset } from "../core/settings";
@@ -32,6 +32,8 @@ export interface Ped {
   lag?: number;
   /** sat at a café, chatting on a corner: staying put until something happens */
   post?: Post | null;
+  /** the police and the courier only turn up where they're needed */
+  role?: Post["role"]; tune?: THREE.Object3D | null;
 }
 
 const ACTS = ["phone", "phone", "text", "talk", "listen", "photo", "look", "idle", "wave"];
@@ -46,6 +48,7 @@ export class Peds {
   range = 160;
   /** places to be, handed over by the street (rua.ts) */
   posts: Post[] = [];
+  private last = { x: 1e9, z: 1e9 }; private stale = true; private fillT = 0;
   private t = 0; private near = preset().quality === "high" ? 26 : preset().quality === "medium" ? 14 : 4;
 
   constructor(scene: THREE.Scene, count: number) {
@@ -58,14 +61,16 @@ export class Peds {
       this.grid.get(k)!.push(e);
     }
     const keys = PED_KEYS.filter((k) => folkLoaded(k));
-    for (let i = 0; i < count && keys.length; i++) {
+    const roles: Post["role"][] = count > 20 && folkLoaded(COPS[0]) ? ["cop", "cop", ...(folkLoaded("entregas") ? ["courier" as const] : [])] : [];
+    for (let i = 0; i < count + roles.length && keys.length; i++) {
+      const role = roles[i - count];
       const height = 0.94 + Math.random() * 0.1;
-      const person = new Person(keys[i % keys.length], height);
+      const person = new Person(role === "cop" ? COPS[i % COPS.length] : role ? "entregas" : keys[i % keys.length], height);
       person.pose.phase = Math.random() * 6;
       const root = person.root; root.visible = false;
       scene.add(root);
       this.peds.push({ person, root, pivot: person.pivot, e: edges[0], from: 0, to: 0, t: 0, side: 1, speed: 1.3, x: 0, y: 0, z: 0, yaw: 0, pause: 0, down: 0, flee: 0, alive: false,
-        health: 100, dead: false, deadT: 0, cower: 0, height: 1.75 * height, wander: false, tx: 0, tz: 0, rag: null });
+        health: 100, dead: false, deadT: 0, cower: 0, height: 1.75 * height, wander: false, tx: 0, tz: 0, rag: null, role });
     }
   }
 
@@ -88,14 +93,18 @@ export class Peds {
   /** take the nearest free place at a table or on a corner */
   private settle(p: Ped, fx: number, fz: number) {
     let best: Post | null = null, bd = this.t < 6 ? 0 : 38, b2 = 1e9;
-    for (const q of this.posts) { if (q.busy) continue; const d = Math.hypot(q.x - fx, q.z - fz); if (d >= bd && d < b2) { b2 = d; best = q; } }
-    if (!best || b2 > this.range) return false;
+    for (const q of this.posts) { if (q.busy || q.role !== p.role) continue; const d = Math.hypot(q.x - fx, q.z - fz), k = d - (q.seat || /argue|play|listen/.test(q.act) ? 18 : 0) + Math.random() * 6; if ((d >= bd || p.role) && k < b2) { b2 = k; best = q; } }
+    if (!best || b2 > 115) return false;
     this.free(p); best.busy = true; p.post = best; p.wander = false; p.x = best.x; p.z = best.z; p.yaw = best.yaw; p.speed = 1.3; p.pause = 0; p.down = 0; p.flee = 0; p.cower = 0; p.angry = null; p.join = null;
     p.alive = true; p.root.visible = true; p.health = 100; p.dead = false; p.deadT = 0; p.person.pose.act = best.act;
     p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag(); p.rag = null; p.person.pose.limp = 0;
+    if (best.act === "play") { p.tune ??= this.instrument?.() ?? null; if (p.tune) { p.tune.position.set(0.03, 1.2 * p.height / 1.75, 0.2); p.tune.rotation.set(0, 0, -1.25); p.pivot.add(p.tune); } p.person.pose.hold = "play"; }
     return true;
   }
-  private free(p: Ped) { if (p.post) { p.post.busy = false; p.post = null; } }
+  instrument: (() => THREE.Object3D | null) | null = null;
+  private free(p: Ped) {
+    if (p.person.pose.hold === "play") { p.person.pose.hold = "none"; if (p.tune) p.pivot.remove(p.tune); }
+    if (p.post) { p.post.busy = false; p.post = null; } }
   /** up and off: make for the nearest pavement */
   private leave(p: Ped) { this.free(p); p.person.pose.act = null; this.joinRoad(p); }
   private joinRoad(p: Ped) {
@@ -113,6 +122,7 @@ export class Peds {
   }
   private spawn(p: Ped, fx: number, fz: number) {
     this.free(p);
+    if (p.role) { this.settle(p, fx, fz); return; }
     if (this.peds.indexOf(p) % 5 < 3 && this.settle(p, fx, fz)) return;
     // about 40% stroll in parks and squares when there are any nearby
     const fair = Math.hypot(fx - WONDERLAND.park.x, fz - WONDERLAND.park.z) < 300;
@@ -127,7 +137,7 @@ export class Peds {
     }
     p.wander = false;
     for (let k = 0; k < 10; k++) {
-      const a = Math.random() * Math.PI * 2, r = 25 + Math.random() * (this.range - 50);
+      const a = Math.random() * Math.PI * 2, r = this.t < 3 ? 8 + Math.random() * 90 : 45 + Math.random() * 75;
       const list = this.grid.get(this.cell(fx + Math.cos(a) * r, fz + Math.sin(a) * r));
       if (!list) continue;
       const e = list[Math.floor(Math.random() * list.length)];
@@ -271,8 +281,14 @@ export class Peds {
 
   update(dt: number, focus: THREE.Vector3, player: THREE.Vector3) {
     this.points.length = 0; this.t += dt;
+    // somewhere new (the start, a flight, a train): everybody here has been here a while already
+    if (Math.hypot(focus.x - this.last.x, focus.z - this.last.z) > 60) { this.t = 0; this.stale = true; }
+    this.last.x = focus.x; this.last.z = focus.z;
+    if (this.stale && this.t > 0.7 && this.posts.length) { this.stale = false; this.t = 0; for (const p of this.peds) if (!p.dead && !p.rag && !p.angry) { this.free(p); p.alive = false; } }
+    // a table comes free or comes into reach: somebody who's out of sight takes it
+    if ((this.fillT -= dt) < 0) { this.fillT = 0.5; let n = 0; for (let i = 0; i < this.peds.length && n < 4; i++) { const p = this.peds[i]; if (i % 5 < 3 && !p.role && p.alive && !p.post && !p.dead && !p.rag && p.flee <= 0 && !p.angry && Math.hypot(p.x - focus.x, p.z - focus.z) > 75) { if (!this.settle(p, focus.x, focus.z)) break; n++; } } }
     for (const p of this.peds) {
-      const far = Math.hypot(p.x - focus.x, p.z - focus.z) > this.range;
+      const far = Math.hypot(p.x - focus.x, p.z - focus.z) > Math.min(this.range, 150);
       if (!p.alive || far || (p.dead && (p.deadT -= dt) <= 0)) {
         p.alive = false; p.root.visible = false;
         this.spawn(p, focus.x, focus.z);
@@ -328,7 +344,7 @@ export class Peds {
       p.root.rotation.y = p.yaw;
       P.handsUp = damp(P.handsUp, p.cower > 0 || (p.flee > 6 && p.flee < 9 && !p.dead) ? 1 : 0, 10, dt);
       // standing about: on the phone, texting, taking photos, waving, chatting
-      P.act = p.post ? p.post.act : speed > 0 || p.cower > 0 ? null : p.angry ? (p.angry.t % 6 < 3.6 ? "talk" : "wave") : (P.act ?? ACTS[Math.floor(Math.random() * ACTS.length)]);
+      P.act = p.post ? (p.post.act.startsWith("argue") ? ((this.t * 0.31 + (p.post.act === "argue1" ? 0.5 : 0)) % 1 < 0.55 ? "talk" : (this.t * 0.31) % 2 < 1 ? "wave" : "listen") : p.post.act) : speed > 0 || p.cower > 0 ? null : p.angry ? (p.angry.t % 6 < 3.6 ? "talk" : "wave") : (P.act ?? ACTS[Math.floor(Math.random() * ACTS.length)]);
       // the further away, the fewer poses a second (nobody can tell, and old computers notice)
       const d = Math.hypot(p.x - focus.x, p.z - focus.z); p.lag = (p.lag ?? 0) + dt;
       p.person.detail(d < this.near, d < this.near * 1.6);

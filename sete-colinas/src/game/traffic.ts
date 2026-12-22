@@ -60,7 +60,7 @@ interface Car {
   /** mid U-turn: how far through (0–1), where it started and how wide */
   uturn: { u: number; x: number; z: number; yaw: number; r: number } | null;
   /** left at the kerb by its owner */
-  parked: Slot | null; still: boolean; rough: boolean;
+  parked: Slot | null; still: boolean; only?: "van" | "police"; rough: boolean;
 }
 
 function pick(i: number) {
@@ -89,7 +89,7 @@ export class Traffic {
       this.grid.get(k)!.push(e);
     }
     const moving = count; count += parked;
-    const keys = Array.from({ length: count }, (_, i) => { let k = pick(i); for (let j = 1; i >= moving && j < 40 && (k === "bike" || CAR_SPECS[k].livery || /truck|delivery|garbage|ambulance|police/.test(k)); j++) k = pick(i + j * 13); return k; }).map((k) => (k === "bike" || carroLoaded(CAR_SPECS[k].carro!) ? k : "")).filter(Boolean);
+    const keys = Array.from({ length: count }, (_, i) => { let k = pick(i); for (let j = 1; i >= moving && j < 40 && (k === "bike" || CAR_SPECS[k].livery || /truck|delivery|garbage|ambulance|police/.test(k)); j++) k = pick(i + j * 13); if (parked > 8 && i === count - 1) return "police"; if (parked > 8 && i === count - 2) return "van"; return k; }).map((k) => (k === "bike" || carroLoaded(CAR_SPECS[k].carro!) ? k : "")).filter(Boolean);
     // every car is cut up by material and each material is one batch: the whole street draws in a few dozen calls
     const spin = preset().quality !== "low", geos = new Map<string, NonNullable<ReturnType<typeof carroGeometry>>>(), lods = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
     const need = new Map<THREE.Material, { v: number; i: number; n: number }>();
@@ -123,7 +123,7 @@ export class Traffic {
         const m = batch.get(g.mat)!, id = m.addInstance(ids.get(g.geo)!); m.setVisibleAt(id, false); m.setColorAt(id, C.set(g.paint ? colour : 0xffffff));
         c.bits.push({ m, id, hub: g.hub, full: ids.get(g.geo)!, lod: ids.get(lods.get(g.geo)!)! });
       }
-      c.still = i >= moving;
+      c.still = i >= moving; if (parked > 8 && i >= count - 2) c.only = i === count - 1 ? "police" : "van";
     });
   }
 
@@ -276,7 +276,10 @@ export class Traffic {
       const end = e.oneway ? e.a : Math.random() < 0.5 ? e.a : e.b;
       const p = this.route(c.to, end);
       if (!p) continue;
-      c.path = p; c.goalEdge = e; c.goalT = 10 + Math.random() * (e.len - 20);
+      // stop where there's a gap at the kerb; no gap, no stopping
+      const fwd = end === e.a, all = slots(e), gaps = all.filter((g) => g.kind === "free" && g.side === (fwd ? 1 : -1)), gap = gaps[Math.floor(Math.random() * gaps.length)];
+      if (all.length && !gap) continue;
+      c.path = p; c.goalEdge = e; c.goalT = gap ? (fwd ? gap.t : e.len - gap.t) : 10 + Math.random() * (e.len - 20);
       c.errand = c.heavy || Math.random() < 0.45 ? "shop" : "garage";
       return;
     }
@@ -369,6 +372,7 @@ export class Traffic {
     const L = this.lamps ??= new Lamps(this.scene, this.cars.length * 8);
     L.begin();
     for (const c of this.cars) {
+      if (c.still && c.alive && c.only) { if (c.only === "van") L.car(c.x, c.y, c.z, c.yaw, c.half, { brake: false, flash: false, blink: 2, time: this.time }); else L.beacon(c.x, c.y + c.half.y * 2 + 0.05, c.z, c.yaw, this.time); }
       if (!c.alive || c.still) continue;
       let blink = 0;
       if (c.phase === 1 || c.kerb > 0.05 && c.phase !== 2) blink = 1;
@@ -496,19 +500,19 @@ export class Traffic {
     this.pAt = { x: focus.x, z: focus.z };
     const pool = this.cars.filter((c) => c.still), R = Math.min(170, this.range); if (!pool.length) return;
     const want: { s: Slot; d: number }[] = [];
-    edgesNear(focus.x, focus.z, R, (e) => { for (const s of slots(e)) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.gone && d > 160) s.gone = false; if (s.kind === "car" && !s.gone && d < R) want.push({ s, d }); } });
+    edgesNear(focus.x, focus.z, R, (e) => { for (const s of slots(e)) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.gone && d > 160) s.gone = false; if (/car|van|police/.test(s.kind) && !s.gone && d < R) want.push({ s, d }); } });
     want.sort((a, b) => a.d - b.d); want.length = Math.min(want.length, pool.length);
     const keep = new Set(want.map((w) => w.s)), free: Car[] = [];
     for (const c of pool) { if (c.alive && c.parked && keep.has(c.parked)) keep.delete(c.parked); else { if (c.alive) this.hide(c); free.push(c); } }
     for (const { s } of want) {
-      if (!keep.has(s)) continue; const c = free.splice(Math.floor(s.r * free.length), 1)[0]; if (!c) break;
+      if (!keep.has(s)) continue; const ok = free.filter((c) => (c.only ?? "car") === s.kind), c = ok[Math.floor(s.r * ok.length)]; if (!c) continue; free.splice(free.indexOf(c), 1);
       c.alive = true; c.parked = s; c.phase = 2; c.v = 0; c.e = s.e; c.from = c.to = -1; c.t = s.t; c.x = s.x; c.z = s.z; c.y = s.y; c.yaw = s.yaw; c.pitch = s.pitch; c.spin = s.r * 6; c.steer = (s.r - 0.5) * 0.5; c.kerb = 1; c.uturn = null; c.next = null; c.path = null;
       this.pose(c); this.show(c, true); c.body.setTranslation({ x: c.x, y: c.y, z: c.z }, true); c.body.setRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w }, true);
     }
   }
 
   private pose(c: Car) {
-    Q.setFromEuler(E.set(c.pitch, c.yaw, 0));
+    Q.setFromEuler(E.set(c.pitch, c.yaw, c.still && c.parked ? c.parked.roll : 0));
     if (c.mesh) c.mesh.setMatrixAt(c.id, M4.compose(V.set(c.x, c.y, c.z), Q, S));
     if (c.bits.length) {
       M4.compose(V.set(c.x, c.y, c.z), Q, S);

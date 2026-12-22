@@ -403,6 +403,8 @@ class Tier {
   }
 }
 
+/** x, z and radius in which the real lamps (rua.ts) stand instead of the plain far-off ones */
+export const nearLamps = { value: new THREE.Vector3(0, 0, 0) };
 export class CityRenderer {
   near: Tier; mid: Tier; far: Tier; roofs: Tier; trees: Tier[]; lamps: Tier; lanterns: Tier; glows: THREE.InstancedMesh;
   lanternMat: THREE.MeshStandardMaterial;
@@ -440,8 +442,9 @@ export class CityRenderer {
     const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
     const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide });
     this.trees = treeGeometries().map((g, i) => { const t = new Tier(g, i <= 1 ? leafMat : treeMat, 24000, scene, false); t.mesh.castShadow = shadows; return t; });
-    this.lamps = new Tier(lampGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }), 9000, scene, false);
-    this.lanternMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffd08a, emissiveIntensity: 0 });
+    const fade = (m: THREE.MeshStandardMaterial) => { m.onBeforeCompile = (sh) => { sh.uniforms.uNearLamp = nearLamps; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uNearLamp;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (distance(instanceMatrix[3].xz, uNearLamp.xy) < uNearLamp.z) transformed *= 0.0;"); }; return m; };
+    this.lamps = new Tier(lampGeometry(), fade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 })), 9000, scene, false);
+    this.lanternMat = fade(new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffd08a, emissiveIntensity: 0 }));
     this.lanterns = new Tier(lanternGeometry(), this.lanternMat, 9000, scene, false);
     const glowTex = makeGlowTexture();
     this.glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc070, fog: true }), 6000);
@@ -533,7 +536,7 @@ export class CityRenderer {
     for (const lp of this.lampList) {
       const dx = lp.x - cam.position.x, dz = lp.z - cam.position.z;
       if (dx * dx + dz * dz > 450 * 450) continue;
-      const ox = Math.sin(lp.rot) * 0.85, oz = Math.cos(lp.rot) * 0.85;
+      const real = Math.hypot(lp.x - nearLamps.value.x, lp.z - nearLamps.value.y) < nearLamps.value.z ? 0 : 0.85, ox = Math.sin(lp.rot) * real, oz = Math.cos(lp.rot) * real;
       M4.compose(V.set(lp.x + ox, lp.y + 4.1, lp.z + oz), q, S.setScalar(2.6));
       this.glows.setMatrixAt(n++, M4);
       if (n >= 6000) break;

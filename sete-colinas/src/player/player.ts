@@ -3,7 +3,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_PLAYER, G_STATIC, G_VEHICLE, G_PED } from "../core/physics";
 import { Person, Hold } from "../game/folk";
 import { Input } from "../core/input";
-import { heightAt } from "../world/heightmap";
+import { groundAt as heightAt } from "../world/passeio";
 import { WATER_LEVEL } from "../config";
 import { damp, wrapAngle } from "../core/math";
 

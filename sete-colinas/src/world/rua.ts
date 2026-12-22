@@ -10,21 +10,22 @@ import { coarseShared, lodReady } from "../core/lod";
 import { G_PED, G_PLAYER, G_STATIC, G_VEHICLE, groups, R, world } from "../core/physics";
 import { edgesNear, nodes, type RoadEdge } from "./roads";
 import { heightAt } from "./heightmap";
-import { slots } from "./kerb";
+import { happenings, slots } from "./kerb";
+import { liftAt } from "./passeio";
 import { occAt, roadClearance } from "./cityGen";
 import { SHOPS } from "./shopfront";
 import { districtAt } from "./layout";
-import type { Facades } from "./facades";
+import { nearLamps, nightUniform, type CityRenderer } from "./cityRender";
 
 /** somewhere for a passer-by to be: at a table, chatting outside a shop, waiting for someone */
-export interface Post { x: number; z: number; yaw: number; act: string; seat: boolean; busy?: boolean }
-interface Item { k: string; x: number; y: number; z: number; yaw: number; s: number; tint: number; body?: RAPIER.RigidBody | null; m?: THREE.Matrix4 }
+export interface Post { x: number; z: number; yaw: number; act: string; seat: boolean; busy?: boolean; role?: "cop" | "courier" }
+interface Item { k: string; x: number; y: number; z: number; yaw: number; s: number; tint: number; body?: RAPIER.RigidBody | null; m?: THREE.Matrix4; /** what it stands on: the parasol goes where its pole goes */ on?: Item }
 interface Kind { parts: { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null }[]; size: THREE.Vector3; mass: number; max: number; list: Item[] }
 
 const BASE = import.meta.env.BASE_URL;
 const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
-const MASS: Record<string, number> = { table: 9, chair: 5, bag: 5, crate: 2.5, bin_blue: 28, bin_green: 28, ecoponto: 60, scooter: 105, parasol: 14, bowl: 240 };
+const MASS: Record<string, number> = { table: 9, chair: 5, bag: 5, crate: 2.5, bin_blue: 28, bin_green: 28, ecoponto: 60, scooter: 105, mast: 16, bowl: 240 };
 const VESPA = [0xffffff, 0xf2d7a0, 0xd06a4a, 0x7a8c96, 0x9fd0c0, 0xe8e4da], CLOTH = [0xf0e8d6, 0xb5382c, 0xf0e8d6, 0x2f5a48, 0xe2c27a];
 const CAFE = new Set(["PADARIA", "PASTELARIA", "CAFÉ CENTRAL", "TASCA DO ZÉ"]);
 
@@ -54,7 +55,7 @@ export class StreetLife {
   posts: Post[] = []; private postAt = new Map<string, Post>(); private memo = new Map<string, Item>();
   private q = preset().quality; private range = this.q === "high" ? 130 : this.q === "medium" ? 100 : 65;
   ready: Promise<void>;
-  constructor(private scene: THREE.Scene, private facades: Facades, shadows: boolean) {
+  constructor(private scene: THREE.Scene, private city: CityRenderer, shadows: boolean) {
     const big = this.q !== "low";
     const tx = new THREE.TextureLoader().load(BASE + "models/rua/paredes.webp"); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true;
     const pg = new THREE.PlaneGeometry(1, 1), cell = new THREE.InstancedBufferAttribute(new Float32Array(500 * 4), 4); pg.setAttribute("aCell", cell);
@@ -73,9 +74,10 @@ export class StreetLife {
     const add = (k: string, parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[], max: number) => {
       const box = new THREE.Box3(); for (const p of parts) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox!); }
       const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean) => { const m = new THREE.InstancedMesh(geo, mat, max); m.count = 0; m.frustumCulled = false; m.castShadow = cast && !/manhole/.test(k); m.receiveShadow = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3); this.scene.add(m); return m; };
-      this.kinds.set(k, { parts: parts.map((p) => { const tris = (p.geo.index?.count ?? 0) / 3; return { near: mk(p.geo, p.mat, shadows), far: tris > 900 ? mk(coarseShared(p.geo, Math.max(0.06, 260 / tris), 0.12), p.mat, false) : null }; }), size: box.getSize(new THREE.Vector3()), mass: MASS[k] ?? 0, max, list: [] });
+      this.kinds.set(k, { parts: parts.map((p) => { const tris = (p.geo.index?.count ?? 0) / 3; return { near: mk(p.geo, p.mat, shadows), far: tris > 1200 ? mk(coarseShared(p.geo, Math.min(1, Math.max(0.2, 900 / tris)), 0.025), p.mat, false) : null }; }), size: box.getSize(new THREE.Vector3()), mass: MASS[k] ?? 0, max, list: [] });
     };
     for (const n of g.scene.children) {
+      if (n.name === "chair") { n.scale.y *= 1.25; n.updateMatrixWorld(true); } // a grown-up's seat height
       const parts = new Map<THREE.Material, THREE.BufferGeometry[]>(), flat: THREE.BufferGeometry[] = [];
       n.traverse((o) => {
         const m = o as THREE.Mesh; if (!m.isMesh) return; const src = m.material as THREE.MeshStandardMaterial, geo = new THREE.BufferGeometry();
@@ -87,6 +89,7 @@ export class StreetLife {
         }
         for (const t of [src.map, src.normalMap, src.roughnessMap]) if (t) { t.anisotropy = 4; trim(t, this.q === "low" ? 1 : 0); }
         if (this.q === "low") { src.normalMap = null; src.roughnessMap = src.metalnessMap = null; src.metalness = 0; }
+        if (src.name === "lamp_1") { src.emissive.set(0xffc27a); src.emissiveIntensity = 0; this.glass = src; }
         if (src.name.startsWith("crate")) { src.transparent = false; src.alphaTest = 0.5; }
         parts.has(src) ? parts.get(src)!.push(geo) : parts.set(src, [geo]);
       });
@@ -105,11 +108,11 @@ export class StreetLife {
   // ---------------------------------------------------------------- laying it all out
   private put(k: string, x: number, z: number, yaw: number, s = 1, tint = 0xffffff, dy = 0): Item {
     const id = `${k}${x.toFixed(1)},${z.toFixed(1)}`; let it = this.memo.get(id);
-    if (!it) this.memo.set(id, (it = { k, x, y: heightAt(x, z) + dy, z, yaw, s, tint }));
+    if (!it) this.memo.set(id, (it = { k, x, y: heightAt(x, z) + liftAt(x, z) + dy, z, yaw, s, tint }));
     this.items.push(it); return it;
   }
-  private post(x: number, z: number, yaw: number, act: string, seat = false) {
-    const id = `${x.toFixed(1)},${z.toFixed(1)}`; let p = this.postAt.get(id); if (!p) this.postAt.set(id, (p = { x, z, yaw, act, seat })); this.posts.push(p);
+  private post(x: number, z: number, yaw: number, act: string, seat = false, role?: Post["role"]) {
+    const id = `${x.toFixed(1)},${z.toFixed(1)}`; let p = this.postAt.get(id); if (!p) this.postAt.set(id, (p = { x, z, yaw, act, seat, role })); this.posts.push(p);
   }
   /** the free pavement at (x,z), walking out from a wall: metres to the kerb */
   private table(x: number, z: number, yaw: number, r: number, cloth: number, shade: boolean) {
@@ -117,10 +120,10 @@ export class StreetLife {
     const s = Math.sin(yaw), c = Math.cos(yaw), n = r < 0.35 ? 1 : 2;
     for (let i = 0; i < 2; i++) {
       const k = i ? 1 : -1, cx = x + c * k * 0.68, cz = z - s * k * 0.68, a = Math.atan2(x - cx, z - cz);
-      this.put("chair", cx, cz, a + (hash(cx, cz) - 0.5) * 0.35);
+      this.put("chair", cx - Math.sin(a) * 0.1, cz - Math.cos(a) * 0.1, a + Math.PI + (hash(cx, cz) - 0.5) * 0.35);
       if (i < n && hash(cz, cx) < 0.8) this.post(cx, cz, a, "sit", true);
     }
-    if (shade) { this.put("mast", x + s * 0.5, z + c * 0.5, 0); this.put("parasol", x + s * 0.5, z + c * 0.5, r, 1, cloth); }
+    if (shade) { const pole = this.put("mast", x + s * 0.5, z + c * 0.5, 0); this.put("parasol", x + s * 0.5, z + c * 0.5, r, 1, cloth).on = pole; }
   }
   private street(e: RoadEdge) {
     const a = nodes[e.a], b = nodes[e.b], tx = (b.x - a.x) / e.len, tz = (b.z - a.z) / e.len, id = e.a * 31 + e.b, d = districtAt((a.x + b.x) / 2, (a.z + b.z) / 2);
@@ -144,6 +147,16 @@ export class StreetLife {
       if (r < 0.2) { const g = 0.52; this.post(x + Math.sin(y) * g, z + Math.cos(y) * g, y + Math.PI, "talk"); this.post(x - Math.sin(y) * g, z - Math.cos(y) * g, y, "listen"); if (r < 0.07) this.post(x + Math.cos(y) * 0.8, z - Math.sin(y) * 0.8, y - Math.PI / 2, "idle"); }
       else this.post(x, z, Math.atan2(tz * side, -tx * side) + (r - 0.3) * 4, ["phone", "text", "look", "idle2", "photo"][Math.floor(r * 1000) % 5]);
     }
+    for (const h of happenings(e)) {
+      const s = h.what === "van" || h.what === "police" ? slots(e).find((o) => o.kind === h.what) : null, t = s ? s.t : h.t, side = s ? s.side : h.side;
+      const at = (u: number, off: number) => ({ x: a.x + tx * (t + u) - tz * (e.width / 2 + off) * side, z: a.z + tz * (t + u) + tx * (e.width / 2 + off) * side }), out = Math.atan2(tz * side, -tx * side), al = Math.atan2(tx, tz);
+      const stand = (u: number, off: number, yaw: number, act: string, role?: Post["role"]) => { const p = at(u, off); this.post(p.x, p.z, yaw, act, false, role); };
+      const face = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.atan2(q.x - p.x, q.z - p.z);
+      if (h.what === "argue") { stand(-0.42, 1.9, al, "argue0"); stand(0.42, 1.95, al + Math.PI, "argue1"); stand(2.4, 2.3, al + Math.PI, "photo"); stand(-2.6, 2.2, al, "look"); }
+      else if (h.what === "busker") { const m = at(0, 2.4); stand(0, 2.4, out, "play"); for (const [u, o, k] of [[-1.9, 1.5, "listen"], [-1.3, 0.9, "photo"], [1.5, 1.0, "idle2"], [2.2, 1.7, "listen"], [2.9, 1.2, "idle"]] as const) stand(u, o, face(at(u, o), m), k); this.put("crate", at(0.75, 1.75).x, at(0.75, 1.75).z, al); }
+      else if (h.what === "van") { const f = e.oneway ? 1 : side; stand(-3.6 * f, 0.5, out + 2.4, "text", "courier"); for (let i = 0; i < 6; i++) { const p = at((-3.9 - (i % 3) * 0.56) * f, 1.25); this.put("crate", p.x + i * 0.001, p.z, al + hash(i, id) * 0.3, 1, 0xffffff, i > 2 ? 0.24 : 0); } }
+      else { const f = e.oneway ? 1 : side, m = at(-3.4 * f, 1.5), n = at(-4.5 * f, 1.6); stand(-3.4 * f, 1.5, face(m, n), "talk", "cop"); stand(-4.5 * f, 1.6, face(n, m), "argue1"); stand(-3.1 * f, 2.4, face(at(-3.1 * f, 2.4), n), "look", "cop"); }
+    }
     // overhead: cables from house to house, and garlands in the old quarters
     const old = d === "baixa" || d === "alfama" || d === "bairro"; if (this.q === "low") return;
     for (let t = 12, i = 0; t < e.len - 6; t += 17 + hash(id, i) * 9, i++) {
@@ -161,12 +174,15 @@ export class StreetLife {
     const near = (q: { x: number; z: number }) => Math.hypot(q.x - x, q.z - z) < this.range;
     const E: RoadEdge[] = []; edgesNear(x, z, this.range, (e) => E.push(e)); for (const e of E) this.street(e);
     // terraces outside the cafés
-    for (const f of this.facades.fronts) {
+    for (const f of this.city.facades.fronts) {
       const name = SHOPS[Math.floor(f.seed * 16)], s = Math.sin(f.yaw), c = Math.cos(f.yaw), room = roadClearance(f.x + s * 0.3, f.z + c * 0.3), cloth = CLOTH[Math.floor(f.seed * 97) % CLOTH.length];
       if (CAFE.has(name) && room > 2.3) for (const k of [-1, 1, ...(room > 3.6 ? [2.1, -2.1] : [])]) { const o = Math.min(0.85, room / 2 - 0.5), u = k * 1.55, px = f.x + c * u + s * o, pz = f.z - s * u + c * o; if (!occAt(px + s * 0.5, pz + c * 0.5) || room > 3) this.table(px, pz, f.yaw, hash(f.seed, k), cloth, room > 3.4); }
       else if (/FLORISTA|FRUT|MERCEARIA/.test(name ?? "")) for (const k of [-1, 1]) { for (let i = 0; i < 3; i++) this.put("crate", f.x + c * k * (1.75) + s * 0.4, f.z - s * k * 1.75 + c * 0.4 + i * 0.002, f.yaw, 1, 0xffffff, i * 0.24); }
       else if (room > 2.4 && f.seed * 53 % 1 < 0.3) this.put("bowl", f.x + c * 1.9 + s * 0.8, f.z - s * 1.9 + c * 0.8, 0, 0.75);
     }
+    const lampR = Math.min(this.range, 110) - 12;
+    for (const l of this.city.lampList) if (Math.hypot(l.x - x, l.z - z) < lampR) this.put("lamp", l.x, l.z, l.rot, 1.18);
+    nearLamps.value.set(x, z, lampR);
     this.items = this.items.filter(near); this.posts = this.posts.filter(near);
     // walls: posters in rows, paint where there's room
     const cell = this.papers.geometry.attributes.aCell as THREE.InstancedBufferAttribute; let n = 0;
@@ -174,7 +190,7 @@ export class StreetLife {
       if (n >= 500) return; Q.setFromAxisAngle(Y, f.yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt)); const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
       this.papers.setMatrixAt(n, M.compose(P.set(f.x + c * u + s * 0.035, f.y + y, f.z - s * u + c * 0.035), Q, S.set(w, h, 1))); cell.setXYZW(n++, cx, 1 - cy - ch, cw, ch);
     };
-    for (const f of this.facades.papers) {
+    for (const f of this.city.facades.papers) {
       const r = f.seed;
       if (r < 0.3) { const k = Math.max(1, Math.min(4, Math.floor(f.w / 0.72))); for (let i = 0; i < k; i++) { const p = Math.floor(hash(r, i) * 16), same = r < 0.1 ? Math.floor(r * 160) : p; stick(f, (i - (k - 1) / 2) * 0.68, 1.75 + (hash(i, r) - 0.5) * 0.08, 0.62, 0.877, (same % 8) / 8, (same >> 3) * 362 / 2048, 1 / 8, 362 / 2048, (hash(r, i + 5) - 0.5) * 0.05); } }
       else if (r < 0.52) { const g = Math.floor((r - 0.3) / 0.22 * 12), big = g < 4 && f.w > 2.4, w = Math.min(f.w, big ? 2.9 : 1.7); stick(f, 0, big ? 1.35 : 1.45, w, w * 0.861, (g % 4) / 4, (724 + (g >> 2) * 441) / 2048, 1 / 4, 441 / 2048, 0); }
@@ -190,9 +206,12 @@ export class StreetLife {
   private bodies(x: number, z: number) {
     for (const it of this.items) {
       const k = this.kinds.get(it.k); if (!k?.mass || it.body !== undefined || Math.hypot(it.x - x, it.z - z) > 32 || this.live.size > 160) continue;
-      const w = k.size.x / 2 * it.s, h = k.size.y / 2 * it.s, d = k.size.z / 2 * it.s; if (it.k === "parasol") { it.body = null; continue; }
-      it.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(it.x, it.y + 0.02, it.z).setRotation({ x: 0, y: Math.sin(it.yaw / 2), z: 0, w: Math.cos(it.yaw / 2) }).setSleeping(true).setLinearDamping(0.25).setAngularDamping(0.6));
-      world.createCollider(R.ColliderDesc.cuboid(w * 0.92, h, d * 0.92).setTranslation(0, h, 0).setMass(k.mass).setFriction(0.7).setRestitution(0.15).setCollisionGroups(groups(G_PED, G_STATIC | G_PLAYER | G_VEHICLE | G_PED)), it.body); this.live.add(it);
+      const w = k.size.x / 2 * it.s, h = k.size.y / 2 * it.s, d = k.size.z / 2 * it.s;
+      it.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(it.x, it.y + 0.005, it.z).setRotation({ x: 0, y: Math.sin(it.yaw / 2), z: 0, w: Math.cos(it.yaw / 2) }).setSleeping(true).setLinearDamping(0.25).setAngularDamping(0.6));
+      const G = groups(G_PED, G_STATIC | G_PLAYER | G_VEHICLE), shape = (c: RAPIER.ColliderDesc, m: number) => world.createCollider(c.setMass(m).setFriction(0.8).setRestitution(0.12).setCollisionGroups(G), it.body!);
+      if (it.k === "mast") { shape(R.ColliderDesc.cylinder(0.05, 0.3).setTranslation(0, 0.05, 0), 26); shape(R.ColliderDesc.cylinder(h - 0.06, 0.035).setTranslation(0, h + 0.05, 0), 5); }
+      else shape(R.ColliderDesc.cuboid(it.k === "scooter" ? w * 1.15 : w * 0.92, h * 0.96, d * 0.92).setTranslation(0, h, 0), k.mass);
+      this.live.add(it);
     }
     for (const it of this.live) if (Math.hypot(it.x - x, it.z - z) > 60) { const p = it.body!.translation(); if (Math.hypot(p.x - x, p.z - z) < 55) continue; world.removeRigidBody(it.body!); it.body = undefined; it.m = undefined; this.live.delete(it); }
   }
@@ -214,16 +233,20 @@ export class StreetLife {
     }
   }
 
+  /** the busker's cavaquinho */
+  instrument() { const k = this.kinds.get("cavaquinho"); if (!k) return null; const g = new THREE.Group(); for (const p of k.parts) { const m = new THREE.Mesh(p.near.geometry, p.near.material); m.castShadow = true; m.position.y = -k.size.y * 0.3; g.add(m); } return g; }
+  private glass: THREE.MeshStandardMaterial | null = null;
   update(x: number, z: number) {
+    if (this.glass) this.glass.emissiveIntensity = nightUniform.value * 5;
     if (!this.kinds.size) return;
     const moved = Math.hypot(x - this.at.x, z - this.at.z) > 9;
-    if (moved || this.seen !== this.facades.version) {
-      this.at = { x, z }; this.seen = this.facades.version;
+    if (moved || this.seen !== this.city.facades.version) {
+      this.at = { x, z }; this.seen = this.city.facades.version;
       if (this.memo.size > 6000) for (const [id, it] of this.memo) if (!it.body && Math.hypot(it.x - x, it.z - z) > 250) this.memo.delete(id);
       this.layout(x, z); this.bodies(x, z); this.fill(x, z);
     }
     let stir = false;
     for (const it of this.live) { const b = it.body!; if (b.isSleeping()) continue; stir = true; const p = b.translation(), q = b.rotation(); (it.m ??= new THREE.Matrix4()).compose(P.set(p.x, p.y, p.z), Q.set(q.x, q.y, q.z, q.w), S.setScalar(it.s)); }
-    if (stir) this.fill(x, z);
+    if (stir) { for (const it of this.items) if (it.on?.m) (it.m ??= new THREE.Matrix4()).makeRotationY(it.yaw).premultiply(it.on.m); this.fill(x, z); }
   }
 }

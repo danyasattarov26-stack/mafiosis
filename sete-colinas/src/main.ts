@@ -1,4 +1,6 @@
 import { StreetLife } from "./world/rua";
+import { Pavement } from "./world/passeio";
+import { heightAt } from "./world/heightmap";
 import "./world/lampfield"; // first: it patches three's lighting before any material compiles
 import { loadMaterials } from "./world/materials";
 import * as THREE from "three";
@@ -166,8 +168,10 @@ async function boot() {
   game.onFrame.push((dt) => signals.update(dt, traffic.time, game.focus.x, game.focus.z));
   // some locals drive the cars you can spawn
   const peds = new Peds(game.scene, preset().peds);
-  const life = new StreetLife(game.scene, game.city.facades, shadows);
+  const life = new StreetLife(game.scene, game.city, shadows);
   (window as any).life = life;
+  const pavement = new Pavement(game.scene, game.chunks, shadows); pavement.update(game.focus.x, game.focus.z);
+  game.onFrame.push(() => pavement.update(game.focus.x, game.focus.z));
   game.onFrame.push(() => life.update(game.focus.x, game.focus.z));
   const applyRanges = () => { peds.range = SETTINGS.sim; traffic.range = SETTINGS.sim + 70; };
   applyRanges();
@@ -343,7 +347,7 @@ async function boot() {
   type Mode = "foot" | "car" | "jet" | "tram" | "craft" | "ride" | "sky";
   const rideP = new THREE.Vector3();
   let mode: Mode = "foot";
-  const snd = { engine: new Loop("engine"), rotor: new Loop("heli"), siren: new Loop("siren"), birds: new Loop("birds"), city: new Loop("city"), skidT: 0, birdsV: 0, cityV: 0 };
+  const snd = { engine: new Loop("engine"), rotor: new Loop("heli"), siren: new Loop("siren"), birds: new Loop("birds"), city: new Loop("city"), busker: new Loop("cavaquinho", 7), skidT: 0, birdsV: 0, cityV: 0 };
   let jet: Jet | null = null, car: Car | null = null, craft: Craft | null = null, flipT = 0, spawning = false;
   const ensure = (x: number, z: number) => game.chunks.ensurePhysics(x, z);
   // the F that gets you out must not put you straight back in (the on-foot check runs in the same frame)
@@ -451,7 +455,7 @@ async function boot() {
       bumped.delete(c);
     }
   };
-  Object.assign(window as any, { bumped, spawnCar, __mode: () => mode, wonder, toFoot }); console.info('[boot] +', Math.round(performance.now() - t0), 'spawnCar');
+  Object.assign(window as any, { bumped, spawnCar, __mode: () => mode, wonder, toFoot, player, rig, input, heightAt }); console.info('[boot] +', Math.round(performance.now() - t0), 'spawnCar');
   // ?spawn=airport|metro|tram for quick testing
   const sp = new URLSearchParams(location.search).get("spawn");
   const SPAWNS: Record<string, string> = { castle: "castelo", belem: "belem_tower", valsassina: "valsassina", lumiar: "lumiar", cristo: "cristo_rei", oriente: "oriente", rossio: "rossio", marques: "marques" };
@@ -856,6 +860,7 @@ async function boot() {
       const green = gk === G.Park || gk === G.Forest || gk === G.Cemetery;
       snd.birdsV += ((green && day && !player.underground ? 0.3 : 0) - snd.birdsV) * Math.min(1, dt * 0.8);
       snd.cityV += ((player.underground || shops.inside ? 0.04 : green ? 0.06 : day ? 0.16 : 0.09) - snd.cityV) * Math.min(1, dt * 0.8);
+      { const b = life.posts.find((q) => q.act === "play" && q.busy); snd.busker.set(b && !player.underground ? 0.5 : 0, 1, b?.x ?? 0, b?.z ?? 0); }
       snd.birds.set(snd.birdsV); snd.city.set(snd.cityV);
     }
     shops.update(dt, game.focus.x, game.focus.z, mode === "foot" && !metro.riding && !metro.walking && !failKind, (c) => input.hit(c));
@@ -864,7 +869,7 @@ async function boot() {
     updateFail(dt);
     const avoid = mode === "jet" && jet ? jet.pos : mode === "car" && car ? car.position : player.pos;
     traffic.update(dt, game.focus, peds.points);
-    peds.posts = life.posts;
+    peds.posts = life.posts; peds.instrument ??= () => life.instrument();
     if (!player.underground || mode !== "foot") peds.update(dt, game.focus, mode === "foot" ? player.pos : avoid);
     // forget wrecks and loose cars far away
     for (let i = cars.length - 1; i >= 0; i--) if (cars[i] !== car && cars[i].position.distanceTo(game.focus) > 350) { cars[i].dispose(); cars.splice(i, 1); }

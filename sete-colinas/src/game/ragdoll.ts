@@ -2,7 +2,7 @@
 // bone lengths, with no muscles or stiffness, so a body folds, tumbles, slides and goes limp the way a real
 // one does. The rig's bones are then aimed along the simulated limbs every frame.
 import * as THREE from "three";
-import { heightAt } from "../world/heightmap";
+import { groundAt as heightAt } from "../world/passeio";
 import type { Person } from "./folk";
 
 export const RAG_BONES = ["Hips", "Spine2", "Head", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand",

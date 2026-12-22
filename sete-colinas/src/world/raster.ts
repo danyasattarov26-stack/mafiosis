@@ -13,7 +13,7 @@ export const LAND_COLORS = LAND_HEX.map((h) => new THREE.Color(h));
 export let landTexture: THREE.DataTexture;
 
 /** pavement width each side of a road, by kind */
-const SIDEWALK: Record<string, number> = { motorway: 1.5, avenue: 3.2, street: 2.2, alley: 0.6, dirt: 0, pedestrian: 0 };
+export const SIDEWALK: Record<string, number> = { motorway: 1.5, avenue: 3.2, street: 2.2, alley: 0.6, dirt: 0, pedestrian: 0 };
 
 export function buildLandTexture(maxAniso: number, maxSize = 16384) {
   // phones (and GPUs with small textures) get it at half resolution

@@ -187,5 +187,10 @@ export class Lamps {
       }
     }
   }
+  /** a police car's blue lights, left and right by turns */
+  beacon(x: number, y: number, z: number, yaw: number, time: number) {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    for (const k of [-1, 1]) if ((time * 2.2 + (k > 0 ? 0.5 : 0)) % 1 < 0.42 && (time * 13) % 1 < 0.6) for (const d of [-1, 1]) this.add(x + c * 0.45 * k, y, z - s * 0.45 * k, s * d, c * d, 0.15, 0.5, 5.5, 1.5);
+  }
   end() { this.points.geometry.setDrawRange(0, this.n); this.points.visible = this.n > 0; this.pos.needsUpdate = this.col.needsUpdate = this.dir.needsUpdate = true; }
 }
