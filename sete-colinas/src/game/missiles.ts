@@ -8,7 +8,7 @@ import type { Fx } from "./fx";
 import { sfx } from "./audio";
 
 export interface Target { ref: object; pos: THREE.Vector3; hit: () => void }
-interface Missile { pos: THREE.Vector3; vel: THREE.Vector3; ref: object | null; life: number; mesh: THREE.Mesh }
+interface Missile { was?: THREE.Vector3; pos: THREE.Vector3; vel: THREE.Vector3; ref: object | null; life: number; mesh: THREE.Mesh }
 
 const CONE = Math.cos((28 * Math.PI) / 180), RANGE = 3200, LOCK_TIME = 0.9, SPEED = 560, TURN = 3.2;
 const _d = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -96,7 +96,10 @@ export class Missiles {
       const sp = Math.min(SPEED, m.vel.length() + 260 * dt);
       _d.copy(m.vel).normalize();
       if (t) {
-        _w.subVectors(t.pos, m.pos).normalize();
+        // aim where it will be, not where it is
+        const go = m.was ? _w.subVectors(t.pos, m.was).divideScalar(Math.max(dt, 1e-3)) : _w.set(0, 0, 0); if (go.length() > 500) go.setScalar(0); const eta = Math.min(2.5, t.pos.distanceTo(m.pos) / Math.max(120, sp - 0.5 * go.dot(_d)));
+        (m.was ??= new THREE.Vector3()).copy(t.pos);
+        _w.multiplyScalar(eta).add(t.pos).sub(m.pos).normalize();
         const ang = Math.acos(Math.min(1, Math.max(-1, _d.dot(_w))));
         if (ang > 1e-4) _d.lerp(_w, Math.min(1, (TURN * dt) / ang)).normalize();
       }
@@ -107,7 +110,9 @@ export class Missiles {
       this.fx.solid.emit(m.pos.x - _d.x * 1.5, m.pos.y - _d.y * 1.5, m.pos.z - _d.z * 1.5, (Math.random() - 0.5), (Math.random() - 0.5) + 0.4, (Math.random() - 0.5), 2.2, 0.5, SMOKE, 0.55, 1.4);
       this.fx.glow.emit(m.pos.x - _d.x * 1.4, m.pos.y - _d.y * 1.4, m.pos.z - _d.z * 1.4, 0, 0, 0, 0.05, 0.6, FLAME, 1);
       let boom = m.life <= 0 || m.pos.y < Math.max(0, heightAt(m.pos.x, m.pos.z)) + 0.5;
-      if (t && t.pos.distanceTo(m.pos) < 14) { t.hit(); boom = true; }
+      // closest it came during this step, so nothing slips through between frames
+      const back = t ? Math.min(sp * dt, Math.max(0, _p.subVectors(m.pos, t.pos).dot(_d))) : 0;
+      if (t && _p.copy(m.pos).addScaledVector(_d, -back).distanceTo(t.pos) < 14) { t.hit(); boom = true; }
       if (boom) {
         this.fx.explosion(m.pos.clone(), 1.6);
         this.onBoom(m.pos.clone());

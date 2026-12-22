@@ -184,7 +184,7 @@ export class Airfield {
     for (const g of this.gates) { g.t += ((g.open ? 1 : 0) - g.t) * Math.min(1, dt * 7); for (const m of g.leaves) { const s = m.userData.s as number, w = m.userData.w as number, u = g.u + s * (w / 2 + g.t * w * 0.86); m.position.x = wx(u, g.v); m.position.z = wz(u, g.v); } if (g.open && (g.hold -= dt) < 0 && !(foot && Math.abs(far.v - g.v) < 0.9 && Math.abs(far.u - g.u) < 2)) this.setOpen(g, false); }
     this.told -= dt; this.refused -= dt; if (!foot) { this.busy = null; this.card.classList.remove("on"); if (this.menuOpen) this.close(); return null; }
     const { u, v } = far, inHall = Math.abs(u) < 231 && Math.abs(v) < HV + 0.4 && foot.y > TERMINAL.floor - 1.5;
-    if (inHall ? v > SEC_V + 0.5 : !airside(foot.x, foot.z)) { this.cleared = false; if (this.held) { this.held = false; D0.giveArms(); } }
+    if (inHall ? v > SEC_V + 5 : !airside(foot.x, foot.z)) { this.cleared = false; if (this.held) { this.held = false; D0.giveArms(); } }
     else if (!inHall && !this.cleared) { if (this.told <= 0) { this.told = 12; D0.alarm(); D0.notify("🚨 <b>Restricted area!</b> The only way in is through the terminal: security, passports, customs", 6); } }
     // the desk in a hangar
     for (let i = 0; i < 3; i++) if (Math.hypot(u - (HANGARS[i] + 9), v - (HANGAR_V + 13)) < 3.2 && Math.abs(foot.y - APRON_Y) < 3) { this.at = i; if (press) { this.menuOpen = !this.menuOpen; this.menu.style.display = this.menuOpen ? "" : "none"; if (this.menuOpen) document.exitPointerLock?.(); } return this.menuOpen ? "Pick an aircraft · <kbd>F</kbd> close" : "<kbd>F</kbd> Choose a plane or a jet"; }
