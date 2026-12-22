@@ -106,7 +106,12 @@ export interface PoseIn {
   swim?: number;
   /** a recorded gesture to play when standing: "talk", "phone", "listen", "wave", "photo", "text", "sit" */
   act?: string | null;
+  /** whole-body riding pose: "ski" (jet ski), "prone" (paddling a board), "surf", "canopy" (under a parachute), "fall" (free fall) */
+  stunt?: Stunt | null;
+  /** −1..1: leaning into a turn, pulling a brake line; 0..1: stroke, flare or crouch */
+  steer?: number; drive?: number;
 }
+export type Stunt = "ski" | "prone" | "surf" | "canopy" | "fall";
 export const poseIn = (): PoseIn => ({ phase: 0, gait: 0, moveYaw: 0, hold: "none", aiming: false, aimPitch: 0, strike: -1, lefty: false, sit: 0, handsUp: 0, recoil: 0 });
 
 const B = {
@@ -148,7 +153,7 @@ export class Rig {
   private inv = 1;
   private act = ""; private actT = 0; private prevAct = ""; private prevT = 0; private fade = 1;
   private idleSwap = 4 + Math.random() * 10;
-  private w = { arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
+  private w = { ski: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
   private yawS = 0;
   constructor(public model: THREE.Object3D, public key = "") {
     const byName = new Map<string, THREE.Object3D>();
@@ -331,6 +336,7 @@ export class Rig {
       this.reach(`${s}Arm`, `${s}ForeArm`, `${s}Hand`, side(g, 0.55 + 0.08 * Math.sin(t), H + 0.62 + 0.22 * Math.sin(t * 1.3), 0.12 + 0.2 * Math.cos(t)), v3(g * 0.2, -0.5, -1), limp);
       this.reach(`${s}UpLeg`, `${s}Leg`, `${s}Foot`, side(g, 0.24, 0.2 + 0.12 * Math.sin(t), -0.1 + 0.25 * Math.cos(t * 0.8)), v3(g * 0.3, 0, 1), limp);
     }
+    this.stunts(p, dt, H);
     // ---- arms: weapons, fists, handlebars, surrender
     const aimW = ease("arm", p.aiming || p.recoil > 0.3 ? 1 : 0, 1 - Math.exp(-dt * 16)), ap = p.aimPitch * aimW;
     const gun = p.hold === "pistol" || p.hold === "rifle";
@@ -383,6 +389,53 @@ export class Rig {
     if (sit > 0.01 && p.hold === "none") for (const [s, g] of SIDES) { this.reach(`${s}Arm`, `${s}ForeArm`, `${s}Hand`, v3(g * 0.21, H + 0.24, 0.46), v3(g * 0.9, -1, -0.2), sit); this.handTo(s, v3(-g * 0.25, 0.25, 1).normalize(), v3(-g * 0.4, 1, 0).normalize(), sit); this.fist(s === "Left" ? "L" : "R", sit * 0.75); }
     const up = ease("up", p.handsUp);
     if (up > 0.01) for (const [s, g] of SIDES) { this.reach(`${s}Arm`, `${s}ForeArm`, `${s}Hand`, v3(g * 0.33, H + 0.82, 0.1), v3(g, -0.4, 0.1), up); this.handTo(s, v3(0, 1, 0), v3(-g, 0, 0.2).normalize(), up); }
+  }
+
+  private st = 0; private lean = 0;
+  private stunts(p: PoseIn, dt: number, H: number) {
+    const W = this.w, f = 1 - Math.exp(-dt * 7); this.st += dt; const t = this.st;
+    this.lean += ((p.stunt ? p.steer ?? 0 : 0) - this.lean) * (1 - Math.exp(-dt * 6)); const L = this.lean, D = p.drive ?? 0;
+    for (const n of ["ski", "prone", "surf", "canopy", "fall"] as const) {
+      const w = (W[n] += ((p.stunt === n ? 1 : 0) - W[n]) * f); if (w < 0.01) continue;
+      const hips = this.b.Hips.position, arm = (s: "Left" | "Right", at: V3, pole: V3) => this.reach(`${s}Arm`, `${s}ForeArm`, `${s}Hand`, at, pole, w), leg = (s: "Left" | "Right", at: V3, pole: V3) => this.reach(`${s}UpLeg`, `${s}Leg`, `${s}Foot`, at, pole, w);
+      const flat = (s: "Left" | "Right", a = 0) => this.to(`${s}Foot`, _hq.setFromAxisAngle(X, a).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
+      if (n === "ski") { // astride, chest over the bars, knees gripping the saddle, soaking up the bumps
+        const b = D * 0.12; hips.lerp(_a.set(-L * 0.07, H + b, -b * 0.4), w);
+        this.rotate("Hips", X, 0.2 * w); this.rotate("Spine1", X, (0.2 + b) * w); this.rotate("Spine2", X, (0.12 + b) * w); this.rotate("Spine1", Z, L * 0.22 * w); this.rotate("Head", X, -(0.42 + b) * w); this.rotate("Head", Yv, -L * 0.35 * w);
+        for (const [s, g] of SIDES) {
+          leg(s, v3(g * 0.33, H - 0.44, 0.24), v3(g * 0.55, 0.5, 1)); flat(s);
+          arm(s, v3(g * 0.31, H + 0.155, 0.6 + g * L * 0.05), v3(g * 0.9, -0.55, -0.25)); this.handTo(s, v3(-g * 0.3, -0.2, 1).normalize(), v3(-g * 0.9, 0.35, 0).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
+        }
+      } else if (n === "prone") { // on the belly, chest arched up, long strokes down both sides
+        hips.lerp(_a.set(0, H, 0), w); this.rotate("Spine1", X, -0.2 * w); this.rotate("Spine2", X, -0.24 * w); this.rotate("Head", X, -0.55 * w);
+        for (const [s, g] of SIDES) {
+          const a = t * 4.4 + (g > 0 ? 0 : Math.PI), out = Math.max(0, -Math.cos(a));
+          const rest = v3(g * 0.33, H + 0.55, 0.06), go = v3(g * (0.36 + out * 0.08), H + 0.42 + Math.sin(a) * 0.5, 0.12 + Math.cos(a) * 0.3);
+          arm(s, rest.lerp(go, D), v3(g, 0, -0.6)); leg(s, v3(g * 0.09, 0.1, -0.02 - g * 0.02), v3(0, 0, 1)); this.to(`${s}Foot`, _hq.setFromAxisAngle(X, 1.1).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
+        }
+      } else if (n === "surf") { // sideways on the board, low, the front arm leading; left foot forward, eyes down the line
+        const low = 0.27 + D * 0.12 + 0.015 * Math.sin(t * 2.3); hips.lerp(_a.set(-0.02, H - low, -0.09 - L * 0.05), w);
+        this.rotate("Hips", X, (0.3 + L * 0.12) * w); this.rotate("Hips", Yv, 0.3 * w); this.rotate("Spine1", X, (0.16 + D * 0.12) * w); this.rotate("Spine2", Yv, 0.42 * w); this.rotate("Spine2", X, 0.1 * w); this.rotate("Head", Yv, 0.55 * w); this.rotate("Head", X, -0.25 * w);
+        leg("Left", v3(0.4, 0.075, 0.03), v3(0.45, 0, 1)); leg("Right", v3(-0.4, 0.075, -0.03), v3(0.12, 0, 1)); flat("Left"); flat("Right");
+        const sway = 0.04 * Math.sin(t * 1.9);
+        arm("Left", v3(0.62, H + 0.1 - low * 0.35 + sway - L * 0.14, 0.34), v3(0.1, -1, -0.3)); arm("Right", v3(-0.52, H + 0.34 - low * 0.35 - sway + L * 0.16, 0.12), v3(-0.3, -0.8, -0.6));
+        this.handTo("Left", v3(0.9, 0.05, 0.3).normalize(), v3(0, 0.5, 0.8).normalize(), w); this.handTo("Right", v3(-0.85, 0.25, 0.2).normalize(), v3(0, 0.5, 0.8).normalize(), w);
+      } else if (n === "canopy") { // hanging in the harness, a hand in each toggle, legs loose and swinging a little
+        hips.lerp(_a.set(0, H, 0), w); this.rotate("Hips", X, -0.1 * w); this.rotate("Head", X, 0.14 * w); this.rotate("Head", Yv, -L * 0.4 * w);
+        for (const [s, g] of SIDES) {
+          const pull = Math.max(D, Math.max(0, -g * L)), sw = 0.04 * Math.sin(t * 1.6 + g);
+          leg(s, v3(g * 0.15, 0.16 + 0.03 * g, 0.2 + sw + g * 0.06), v3(g * 0.25, 0.2, 1)); this.to(`${s}Foot`, _hq.setFromAxisAngle(X, 0.5).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
+          arm(s, v3(g * 0.25, H + 0.86 - pull * 0.5 + 0.012 * Math.sin(t * 5.3 + g * 2), 0.13 - pull * 0.02), v3(g, -0.55, -0.1)); this.handTo(s, v3(g * 0.1, 1, 0.05).normalize(), v3(-g * 0.3, 0, -1).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
+        }
+      } else { // belly to earth, arched: hips forward, arms and shins up in the wind
+        hips.lerp(_a.set(0, H, 0), w); this.rotate("Spine1", X, -0.18 * w); this.rotate("Spine2", X, -0.2 * w); this.rotate("Head", X, -0.45 * w);
+        for (const [s, g] of SIDES) {
+          const sh = 0.015 * Math.sin(t * 17 + g * 2);
+          arm(s, v3(g * 0.55, H + 0.72 + sh, -0.1 + sh - g * L * 0.1), v3(g * 0.8, -0.8, -0.35)); this.handTo(s, v3(g * 0.25, 0.95, 0.05).normalize(), v3(-g, 0.2, 0).normalize(), w);
+          leg(s, v3(g * 0.27, 0.36 + sh, -0.4), v3(g * 0.3, -0.35, 1)); this.to(`${s}Foot`, _hq.setFromAxisAngle(X, 1.5).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
+        }
+      }
+    }
   }
 
   /** curl the fingers (the four fingers fold about their own z) */

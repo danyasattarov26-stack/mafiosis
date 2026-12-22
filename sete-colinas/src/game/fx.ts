@@ -2,7 +2,7 @@
 // muzzle flashes, sparks, dust, blood, smoke and fireballs.
 import * as THREE from "three";
 
-const N = 700;
+const N = 3600;
 const VERT = `attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
 varying float vA; varying vec3 vC;
 void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;

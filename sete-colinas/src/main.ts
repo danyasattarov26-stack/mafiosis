@@ -54,7 +54,9 @@ import type { Ped } from "./game/peds";
 import { Jet, PLANES } from "./vehicles/jet";
 import { placeAlta, buildAltaSigns } from "./world/alta";
 import { Car, SPEC_FOR_TRAFFIC, CAR_SPECS } from "./vehicles/car";
-import { Craft, waterSpot } from "./vehicles/craft";
+import { Craft, waterSpot, cam as craftCam } from "./vehicles/craft";
+import { Surf } from "./player/surf";
+import { seaHeight } from "./world/sea";
 import { TimeCtl } from "./ui/timeCtl";
 import { SettingsPanel } from "./ui/settings";
 import { SETTINGS, preset } from "./core/settings";
@@ -344,9 +346,10 @@ async function boot() {
     }
   };
   Object.assign(window as any, { combat, police, shops, fx }); console.info('[boot] +', Math.round(performance.now() - t0), 'combat');
-  type Mode = "foot" | "car" | "jet" | "tram" | "craft" | "ride" | "sky";
+  type Mode = "foot" | "car" | "jet" | "tram" | "craft" | "ride" | "sky" | "surf";
   const rideP = new THREE.Vector3();
   let mode: Mode = "foot";
+  const skiQ = new THREE.Quaternion(), skiP = new THREE.Vector3();
   const snd = { engine: new Loop("engine"), rotor: new Loop("heli"), siren: new Loop("siren"), birds: new Loop("birds"), city: new Loop("city"), busker: new Loop("cavaquinho", 7), skidT: 0, birdsV: 0, cityV: 0 };
   let jet: Jet | null = null, car: Car | null = null, craft: Craft | null = null, flipT = 0, spawning = false;
   const ensure = (x: number, z: number) => game.chunks.ensurePhysics(x, z);
@@ -386,9 +389,13 @@ async function boot() {
   // ---- motorbikes, boats and helicopters ----
   const crafts: Craft[] = [];
   const spray = new THREE.Color(0xf2f7f9);
+  const splash = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) => {
+    for (let k = 0; k < 3; k++) { const j = () => (Math.random() - 0.5) * 1.5; fx.solid.emit(x + j() * 0.15, y, z + j() * 0.15, vx + j(), vy * (0.7 + Math.random() * 0.6), vz + j(), 0.45 + Math.random() * 0.6, size * (0.16 + Math.random() * 0.3), spray, 0.9, 0, 9.8); }
+    if (Math.random() < 0.4) fx.solid.emit(x, y, z, vx * 0.7, vy * 0.55, vz * 0.7, 0.8 + Math.random() * 0.5, size * 2.2, spray, 0.2, 1.5, 3.5);
+  };
   const addCraft = (key: string, x: number, z: number, yaw: number) => {
     const c = new Craft(game.scene, key, x, z, yaw);
-    c.wake = (x, y, z, vx, vz) => fx.solid.emit(x, y, z, vx, 0.5, vz, 1.8, 0.55, spray, 0.75, 1.3, 0);
+    c.wake = splash;
     crafts.push(c);
     return c;
   };
@@ -411,6 +418,19 @@ async function boot() {
       placed.push(w);
     }
   }
+  // Costa da Caparica: jet skis in the shallows, boards in the sand
+  const surf = new Surf(game.scene, splash);
+  for (const [i, z] of [10960, 11040, 13000, 14980].entries()) {
+    let x = -8000; while (hm.heightAt(x, z) <= 0.5 && x < -3000) x += 5;
+    addCraft("jetski", x - 42, z, -1.9); addCraft("jetski", x - 44, z + 7, -1.7);
+    for (let k = 0; k < 4; k++) surf.addBoard(x + 16, z + 16 + k * 1.1, i + k * 0.13);
+  }
+  /** white water left behind you, for the sea to draw: 16 fading rings */
+  const trail = { n: 0, t: 0 };
+  const wakeTrail = (dt: number, p: THREE.Vector3 | null, w: number) => {
+    const W = game.water.wakes; for (const q of W) if (q.z > 0) { q.z -= dt * 0.16; q.w += dt * 0.5; }
+    trail.t -= dt; if (p && trail.t <= 0) { trail.t = 0.24; W[trail.n = (trail.n + 1) % 16].set(p.x, p.z, 0.95, w); }
+  };
   // helicopters (one at the airport, one in town) stand on open ground: the nearest 18 m square with no building on it
   const helipad = (x: number, z: number) => {
     for (let r = 0; r <= 240; r += 12) for (let a = 0; a < (r ? 12 : 1); a++) {
@@ -421,7 +441,7 @@ async function boot() {
   };
   { const T = TERMINAL, p = helipad(T.wx(150, -95), T.wz(150, -95)); if (p) addCraft("heli", p.x, p.z, T.yaw); }
   { const p = helipad(1557, 643); if (p) addCraft("heli", p.x, p.z, 0); }
-  Object.assign(window as any, { crafts }); console.info('[boot] +', Math.round(performance.now() - t0), 'crafts }');
+  Object.assign(window as any, { crafts, surf, sky, ride: (c: Craft) => { craft = c; c.driven = true; player.setInVehicle(true); rig.setProfile(c.spec.ski ? CAM.ski : CAM[c.kind]); mode = "craft"; }, goSurf: (x: number, z: number, yaw: number) => { player.setInVehicle(true); surf.start(x, z, yaw); rig.setProfile(CAM.surf); mode = "surf"; }, goSky: (p: THREE.Vector3, v: THREE.Vector3, h: number) => { sky.start(p, v, h); player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; }, goJet: (j: Jet) => { jet = j; j.driven = true; player.setInVehicle(true); mode = "jet"; } }); console.info('[boot] +', Math.round(performance.now() - t0), 'crafts }');
   /** turn a traffic car into a real, physical one */
   const spawnCar = (t: { key: string; x: number; y: number; z: number; yaw: number; v: number; colour?: number }, vel?: THREE.Vector3) => {
     ensure(t.x, t.z);
@@ -487,7 +507,7 @@ async function boot() {
   const spawnMenu = (() => {
     const L: [string, string][] = [["coupe", "Faísca GT"], ["sports", "Desportivo"], ["compact", "Compacto"], ["taxi", "Táxi"], ["police", "Polícia"], ["van", "Carrinha"], ["suv", "SUV"], ["apex", "Apex GT"], ["wedge", "Wedge V12"], ["brute", "Brute 70"], ["kestrel", "Kestrel R"], ["volt", "Volt EV"], ["ranger", "Ranger 4x4"],
       ["truck", "Camião"], ["delivery", "Entregas"], ["garbage", "Camião do lixo"], ["ambulance", "Ambulância"], ["race", "Bólide"], ["raceFuture", "Protótipo LMP"], ["sedan70", "Clássico 70"], ["boxvan", "Furgão"], ["bus", "Autocarro"],
-      ["motorbike", "Mota"], ["speedboat", "Lancha"], ["speedboat2", "Semirrígido"], ["tug", "Rebocador"], ["heli", "Helicóptero"], ["heliPolice", "Helicóptero PSP"],
+      ["motorbike", "Mota"], ["speedboat", "Lancha"], ["speedboat2", "Semirrígido"], ["tug", "Rebocador"], ["jetski", "Mota de água"], ["heli", "Helicóptero"], ["heliPolice", "Helicóptero PSP"],
       ["ultralight", "Ultraleve"], ["prop", "Avioneta"], ["bizjet", "Jato executivo"], ["fighterOrange", "Caça"], ["airliner", "Avião comercial"],
       ["widebody", "Widebody"], ["jumbo", "Jumbo"], ["colosso", "Colosso (recorde)"], ["tita", "Titã (maior do mundo)"]];
     const root = document.createElement("div"); root.className = "hud-time hud-spawn"; root.style.display = "none";
@@ -499,7 +519,7 @@ async function boot() {
       if (CAR_SPECS[key]) {
         load(CAR_SPECS[key].model as ModelKey).catch(() => null).then(() => { const p = ahead(6); ensure(p.x, p.z); cars.push(new Car(game.scene, key, p.x, hm.heightAt(p.x, p.z) + 0.8, p.z, yaw + Math.PI / 2)); });
       } else if (key === "motorbike") { const p = ahead(3); ensure(p.x, p.z); addCraft(key, p.x, p.z, yaw); }
-      else if (key.startsWith("speedboat") || key === "tug") {
+      else if (key.startsWith("speedboat") || key === "tug" || key === "jetski") {
         let w = waterSpot(P.x, P.z);
         for (let r = 60; !w && r <= 600; r += 60) for (let a = 0; a < 8 && !w; a++) w = waterSpot(P.x + Math.cos(a * 0.785) * r, P.z + Math.sin(a * 0.785) * r);
         if (!w) { hud.notify("No water nearby"); return; }
@@ -588,6 +608,8 @@ async function boot() {
       || peds.points.some((p) => near3(p.x, p.z)) || traffic.cars.some((c) => c.alive && near3(c.x, c.z));
     tram.update(dt, mode === "tram" && tram.driving ? input : null, blocked && !(mode === "tram" && tram.driving));
     for (const c of cars) c.update(dt, c === car ? input : null);
+    craftCam.x = game.focus.x; craftCam.z = game.focus.z;
+    wakeTrail(dt, mode === "craft" && craft?.kind === "boat" && craft.groundSpeed > 3 && !craft.flying ? craft.pos : mode === "surf" && surf.speed > 3 ? surf.pos : null, mode === "surf" ? 0.45 : craft ? craft.spec.box[0] * 1.2 : 1);
     for (const c of crafts) {
       const r = c.update(dt, c === craft ? input : null);
       if (r === "crash") {
@@ -621,7 +643,7 @@ async function boot() {
         const p = jet.pos.clone().addScaledVector(side, 3 + (jet.spec.twin ?? 0) / 2 + jet.length * 0.15).add(new THREE.Vector3(0, -2, 0));
         sky.start(p, v, jet.heading);
         jet.driven = false; jet = null;
-        player.setInVehicle(false); rig.setProfile(CAM.heli); mode = "sky"; camView = 0;
+        player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; camView = 0;
         hud.notify("Free fall · WASD to steer · <kbd>F</kbd> / <kbd>Space</kbd> opens the parachute", 5);
       } else {
         game.focus.copy(jet.pos);
@@ -638,7 +660,7 @@ async function boot() {
     } else if (mode === "sky") {
       const r = sky.update(dt, input, rig.yaw), sp = sky.pos;
       if (sky.agl < 200) ensure(sp.x, sp.z);
-      player.puppet(sp.x, sp.y, sp.z, sky.heading, dt, 0);
+      if (!r) sky.place(player, dt);
       game.focus.copy(sp);
       rig.update(dt, input, sp, sky.heading, Math.hypot(sky.vel.x, sky.vel.z));
       metro.setPrompt(`Altitude <b>${Math.round(sky.agl)} m</b> · ${sky.open ? "A/D steer · W faster · S slower" : "<kbd>F</kbd> open the parachute"}`);
@@ -674,6 +696,11 @@ async function boot() {
         if (car.spec.siren && input.hit("KeyH")) car.sirenOn = !car.sirenOn;
         else if (!car.spec.siren && input.hit("KeyH")) sfx.horn();
       }
+    } else if (mode === "surf") {
+      surf.update(dt, input, player); const p = surf.pos; ensure(p.x, p.z); game.focus.copy(p);
+      rig.update(dt, input, p, surf.yaw, Math.max(surf.speed, 2));
+      if (input.enterHit && surf.canLeave) { const e = surf.leave(); toFoot(e.x, e.z); }
+      metro.setPrompt(surf.up ? `<b>${Math.round(surf.ride)} m</b> · A/D turn · W pump · S stall · <kbd>Space</kbd> lie down` : surf.down > 0 ? "Wipeout!" : `W paddle · Shift hard · ${surf.speed > 2.4 ? "<kbd>Space</kbd> STAND UP" : "point at the beach and catch a wave"}${surf.canLeave ? " · <kbd>F</kbd> beach" : ""}`);
     } else if (mode === "craft" && craft) {
       metro.update(dt, input, player, rig, ensure, false);
       const cp = craft.pos;
@@ -687,6 +714,10 @@ async function boot() {
         game.focus.copy(cp);
         rig.update(dt, input, cp, craft.heading, craft.groundSpeed, craft.kind === "bike" ? craft.roll : craft.roll * 0.3);
         if (camView) game.camOverride = groundCam(cp, craft.heading, craft.spec.length, craft.groundSpeed);
+        if (craft.spec.ski) {
+          const q = craft.quat(skiQ), hard = craft.flying ? 0.7 : craft.slam;
+          player.stunt(dt, "ski", skiP.set(0, -0.04, -0.34).applyQuaternion(q).add(cp), q, craft.steer, hard);
+        }
         if (craft.kind === "bike") {
           // the rider stays on the bike
           player.root.visible = true;
@@ -750,13 +781,17 @@ async function boot() {
       cabinWas = cabin;
       const anything = !!nearJet || !!nearCar || trafficNear || tramNear || !!nearCraft || !!platform || cabin || !!desk;
       const riding = metro.update(dt, input, player, rig, ensure, !anything);
-      if (nearJet) {
+      const board = !failKind && !nearJet && !nearCraft && !nearCar && !player.underground ? surf.near(pp.x, pp.z) : null;
+      if (board) {
+        metro.setPrompt("<kbd>F</kbd> Take the board and go surfing");
+        if (canEnter) { player.setInVehicle(true); surf.take(board); rig.setProfile(CAM.surf); rig.yaw = surf.yaw + Math.PI; mode = "surf"; camView = 0; }
+      } else if (nearJet) {
         metro.setPrompt(`<kbd>F</kbd> Fly the ${nearJet.name.toLowerCase()} · Shift throttle · W/S pitch · A/D roll`);
         if (canEnter) { jet = nearJet; jet.driven = true; player.setInVehicle(true); rig.setProfile({ ...CAM.plane, dist: Math.max(CAM.plane.dist, jet.length * 0.75 + (jet.spec.twin ?? 0) * 0.6), height: Math.max(CAM.plane.height, jet.length * 0.14) }); mode = "jet"; }
       } else if (nearCraft) {
         const k = nearCraft.kind;
-        metro.setPrompt(`<kbd>F</kbd> ${k === "heli" ? "Fly" : k === "boat" ? "Drive" : "Ride"} the ${nearCraft.name}${k === "heli" ? " · Shift/Ctrl up/down · W/S fly · A/D turn · Q/E strafe" : ""}`);
-        if (canEnter) { craft = nearCraft; craft.driven = true; player.setInVehicle(true); rig.setProfile(CAM[k]); mode = "craft"; }
+        metro.setPrompt(`<kbd>F</kbd> ${k === "heli" ? "Fly" : k === "boat" && !nearCraft.spec.ski ? "Drive" : "Ride"} the ${nearCraft.name}${k === "heli" ? " · Shift/Ctrl up/down · W/S fly · A/D turn · Q/E strafe" : ""}`);
+        if (canEnter) { craft = nearCraft; craft.driven = true; player.setInVehicle(true); rig.setProfile(craft.spec.ski ? CAM.ski : CAM[k]); mode = "craft"; }
       } else if (nearCar) {
         metro.setPrompt(`<kbd>F</kbd> Drive the ${nearCar.spec.name}`);
         if (canEnter) { car = nearCar; car.driven = true; player.setInVehicle(true); rig.setProfile(CAM.car); mode = "car"; }
@@ -901,7 +936,7 @@ async function boot() {
   });
   canvas.addEventListener("click", () => { unlockAudio(); game.input.lock(); });
   if (IS_TOUCH) {
-    const tc = new TouchControls(game.input, ui, () => (mode === "sky" ? "jet" : mode), () => unlockAudio(), (f) => hud.zoomBy(f), () => hud.mapOpen);
+    const tc = new TouchControls(game.input, ui, () => (mode === "sky" ? "jet" : mode === "surf" ? "craft" : mode), () => unlockAudio(), (f) => hud.zoomBy(f), () => hud.mapOpen);
     game.onFrame.push(() => tc.update());
     game.preFrame.push(() => tc.update());
   }

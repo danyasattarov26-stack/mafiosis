@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_PLAYER, G_STATIC, G_VEHICLE, G_PED } from "../core/physics";
-import { Person, Hold } from "../game/folk";
+import { seaHeight } from "../world/sea";
+import { Person, Hold, Stunt } from "../game/folk";
 import { Input } from "../core/input";
 import { groundAt as heightAt } from "../world/passeio";
 import { WATER_LEVEL } from "../config";
@@ -96,11 +97,23 @@ export class Player {
     this.root.position.copy(seat).add(new THREE.Vector3(0, -0.95 + 0.12, -0.1).applyQuaternion(q));
   }
 
+  /** the whole body posed on something that moves (jet ski, board, parachute): feet origin and orientation in the world */
+  stunt(dt: number, name: Stunt, at: THREE.Vector3, q: THREE.Quaternion, steer: number, drive: number) {
+    this.root.visible = true; this.pos.copy(at); this.vel.set(0, 0, 0); this.speed = 0;
+    this.body?.setNextKinematicTranslation({ x: at.x, y: at.y + RADIUS + HALF, z: at.z });
+    const P = this.person, o = P.pose; o.sit = 0; o.air = 0; o.swim = 0; o.limp = 0; o.aiming = false; o.strike = -1; o.handsUp = 0; o.stunt = name; o.steer = steer; o.drive = drive;
+    P.animate(dt, 0);
+    P.pivot.rotation.set(0, 0, 0); P.pivot.position.set(0, 0, 0);
+    this.root.quaternion.copy(q); this.root.position.copy(at);
+  }
+  /** back on his own feet */
+  unstunt() { this.person.pose.stunt = null; this.person.pose.steer = this.person.pose.drive = 0; this.root.quaternion.identity(); }
+
   /** Remove from physics while driving. */
   setInVehicle(inside: boolean) {
     this.state = inside ? "vehicle" : "foot";
     this.root.visible = !inside;
-    if (!inside) { this.root.quaternion.identity(); }
+    if (!inside) { this.root.quaternion.identity(); this.person.pose.stunt = null; }
     this.collider.setEnabled(!inside);
   }
 
@@ -151,7 +164,7 @@ export class Player {
       if (m > 1) { mx /= m; mz /= m; }
       sprint = input.sprint;
     }
-    const water = this.underground ? 0 : WATER_LEVEL - feetY;
+    const water = this.underground ? 0 : (heightAt(t.x, t.z) < 0 ? seaHeight(t.x, t.z) : WATER_LEVEL) - feetY;
     const swimming = water > 1.35;
     if (this.state !== "down") this.state = swimming ? "swim" : "foot";
     const maxSpeed = this.state === "swim" ? (sprint ? 3.6 : 2.2) : sprint ? 7.2 : 3.4;
@@ -167,7 +180,7 @@ export class Player {
 
     if (this.state === "swim") {
       // float with the head above water
-      const target = WATER_LEVEL - 1.25;
+      const target = seaHeight(t.x, t.z) - 1.25;
       this.vel.y = (target - feetY) * 3;
       if (input?.jumpHit) this.vel.y = 3;
     } else {

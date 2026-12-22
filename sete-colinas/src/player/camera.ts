@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Input } from "../core/input";
 import { clamp, damp, wrapAngle } from "../core/math";
 import { heightAt } from "../world/heightmap";
+import { seaHeight } from "../world/sea";
 import { R, world, groups, G_STATIC } from "../core/physics";
 
 export interface CamProfile {
@@ -16,6 +17,9 @@ export const CAM: Record<string, CamProfile> = {
   heli: { dist: 16, height: 5, lookHeight: 1.5, fov: 62, fovSpeed: 0.1, follow: 1.6, roll: 0, lookAhead: 0 },
   plane: { dist: 22, height: 5, lookHeight: 2, fov: 64, fovSpeed: 0.08, follow: 5, roll: 0.6, lookAhead: 0 },
   boat: { dist: 11, height: 4, lookHeight: 1.5, fov: 64, fovSpeed: 0.18, follow: 2.5, roll: 0, lookAhead: 0 },
+  ski: { dist: 5.6, height: 1.9, lookHeight: 1.0, fov: 66, fovSpeed: 0.35, follow: 3.2, roll: 0.15, lookAhead: 0 },
+  surf: { dist: 5.2, height: 1.7, lookHeight: 1.0, fov: 64, fovSpeed: 0.4, follow: 2, roll: 0, lookAhead: 0 },
+  sky: { dist: 15, height: 3.2, lookHeight: 2.6, fov: 64, fovSpeed: 0.1, follow: 1.6, roll: 0, lookAhead: 0 },
   ferry: { dist: 32, height: 12, lookHeight: 4, fov: 60, fovSpeed: 0, follow: 1.2, roll: 0, lookAhead: 0 },
   metro: { dist: 11, height: 1.2, lookHeight: 1.0, fov: 64, fovSpeed: 0.1, follow: 3, roll: 0, lookAhead: 0 },
   coaster: { dist: 5.5, height: 1.9, lookHeight: 1.1, fov: 72, fovSpeed: 0.3, follow: 5, roll: 0, lookAhead: 0 },
@@ -78,7 +82,7 @@ export class CameraRig {
     if (!this.underground) {
       const gh = heightAt(this.pos.x, this.pos.z) + 0.6;
       if (this.pos.y < gh) this.pos.y = gh;
-      if (this.pos.y < 0.4) this.pos.y = 0.4;
+      const wy = gh < 0.6 ? seaHeight(this.pos.x, this.pos.z) + 0.55 : 0.4; if (this.pos.y < wy) this.pos.y = wy;
     }
     this.cam.position.copy(this.pos);
     if (this.shake > 0) {

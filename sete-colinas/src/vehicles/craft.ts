@@ -12,20 +12,26 @@ import { WATER_LEVEL } from "../config";
 import { instance, fitObject, ModelKey } from "../core/assets";
 import type { Input } from "../core/input";
 import { clamp, damp } from "../core/math";
+import { seaHeight } from "../world/sea";
+import { jetski } from "./shapes";
 
 export type CraftKind = "bike" | "boat" | "heli";
-export interface CraftSpec { name: string; model: ModelKey; kind: CraftKind; length: number; maxV: number; accel: number; turn: number; box: [number, number, number] }
+export interface CraftSpec { name: string; model: ModelKey; kind: CraftKind; length: number; maxV: number; accel: number; turn: number; box: [number, number, number]; ski?: boolean }
 export const CRAFTS: Record<string, CraftSpec> = {
   motorbike: { name: "Mota", model: "motorbike", kind: "bike", length: 2.3, maxV: 55, accel: 13, turn: 2.0, box: [0.4, 0.6, 1.05] },
   speedboat: { name: "Lancha", model: "speedboat", kind: "boat", length: 6.5, maxV: 32, accel: 7, turn: 0.95, box: [1.5, 0.8, 3.1] },
   speedboat2: { name: "Semirrígido", model: "speedboat2", kind: "boat", length: 5.5, maxV: 26, accel: 8, turn: 1.1, box: [1.6, 0.7, 2.6] },
+  jetski: { name: "Mota de água", model: "speedboat", kind: "boat", length: 3.3, maxV: 31, accel: 13, turn: 1.7, box: [0.6, 0.45, 1.6], ski: true },
   tug: { name: "Rebocador", model: "tug", kind: "boat", length: 13, maxV: 13, accel: 2.5, turn: 0.45, box: [3.2, 1.5, 6.3] },
   heli: { name: "Helicóptero", model: "heli", kind: "heli", length: 12, maxV: 62, accel: 1.6, turn: 1.3, box: [1.3, 1.4, 4.5] },
   heliPolice: { name: "Helicóptero da PSP", model: "heliPolice", kind: "heli", length: 13, maxV: 66, accel: 1.7, turn: 1.3, box: [1.3, 1.4, 4.8] },
 };
 
+let skis = 0;
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");
-const isWater = (x: number, z: number) => groundAt(x, z) === G.Water && heightAt(x, z) < WATER_LEVEL + 0.4;
+/** where the camera is: boats further off just lie flat */
+export const cam = { x: 0, z: 0 };
+export const isWater = (x: number, z: number) => groundAt(x, z) === G.Water && heightAt(x, z) < WATER_LEVEL + 0.4;
 
 export class Craft {
   root = new THREE.Group();
@@ -50,14 +56,14 @@ export class Craft {
   private wheels: THREE.Object3D[] = [];
   private home: { x: number; z: number; yaw: number };
   /** set by the game: white spray for wakes */
-  wake: ((x: number, y: number, z: number, vx: number, vz: number) => void) | null = null;
+  wake: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) => void) | null = null;
 
   constructor(scene: THREE.Scene, key: keyof typeof CRAFTS, x: number, z: number, yaw: number) {
     this.spec = CRAFTS[key];
     this.home = { x, z, yaw };
-    const m = instance(this.spec.model);
+    const m = this.spec.ski ? jetski(skis++) : instance(this.spec.model);
     if (m) {
-      fitObject(m, this.spec.length, "length");
+      if (!this.spec.ski) fitObject(m, this.spec.length, "length");
       this.model.add(m);
       m.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; }
@@ -86,7 +92,7 @@ export class Craft {
   get groundSpeed() { return this.kind === "heli" ? Math.hypot(this.vel.x, this.vel.z) : Math.abs(this.speed); }
   get canExit() {
     if (this.kind === "heli") return this.grounded && this.groundSpeed < 3;
-    return this.kind === "bike" || Math.abs(this.speed) < 4;
+    return this.kind === "bike" || Math.abs(this.speed) < 5;
   }
   get seat() { return this.spec.box[1] * 2 + 0.2; }
 
@@ -180,15 +186,35 @@ export class Craft {
     const ahead = this.spec.box[2] * Math.sign(this.speed || 1);
     if (!isWater(this.pos.x + dx + Math.sin(this.yaw) * ahead, this.pos.z + dz + Math.cos(this.yaw) * ahead)) this.speed *= -0.3; // the shore: bounce off
     else { const got = this.move(dx, 0, dz); if (got < 0.4) this.speed *= -0.3; }
-    this.bob += dt;
-    this.pos.y = WATER_LEVEL + Math.sin(this.bob * 1.7) * 0.08 - 0.15;
-    this.pitchV = damp(this.pitchV, -clamp(this.speed / s.maxV, 0, 1) * 0.12 + Math.sin(this.bob * 1.3) * 0.02, 3, dt);
-    this.rollV = damp(this.rollV, steer * turn * 0.12 + Math.sin(this.bob * 1.1) * 0.025, 3, dt);
-    if (this.wake && Math.abs(this.speed) > 3 && Math.random() < dt * 40) {
-      const bx = this.pos.x - Math.sin(this.yaw) * s.box[2], bz = this.pos.z - Math.cos(this.yaw) * s.box[2];
-      this.wake(bx + (Math.random() - 0.5) * s.box[0] * 1.6, WATER_LEVEL + 0.1, bz, -Math.sin(this.yaw) * this.speed * 0.2, -Math.cos(this.yaw) * this.speed * 0.2);
+    // it floats on the real surface: four points of the hull on the water, gravity when a crest drops away beneath it
+    const [bx, , bz] = s.box, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), sit = s.ski ? 0.16 - 0.1 * clamp(this.speed / 14, 0, 1) : 0.15;
+    const near = Math.abs(this.pos.x - cam.x) + Math.abs(this.pos.z - cam.z) < 900, at = (l: number, w: number) => (near ? seaHeight(this.pos.x + sn * l + cs * w, this.pos.z + cs * l - sn * w) : 0);
+    const bow = at(bz * 0.8, 0), aft = at(-bz * 0.8, 0), lf = at(0, bx), rt = at(0, -bx), sea = WATER_LEVEL + (bow + aft + lf + rt) / 4 - sit;
+    this.vy -= 9.8 * dt; this.pos.y += this.vy * dt;
+    const rise = clamp((sea - this.lastSea) / Math.max(dt, 1e-3), -9, 9); this.lastSea = sea; this.flying = this.pos.y > sea + 0.12;
+    if (this.pos.y <= sea + 0.02) {
+      if (rise - this.vy > 3.2 && this.speed > 4) { this.slam = Math.min(1, (rise - this.vy) / 7); this.speed *= 1 - 0.12 * this.slam; }
+      this.pos.y = sea + (this.pos.y - sea) * Math.exp(-dt * 12); this.vy = rise;
+    } else if (!this.flying) this.vy = Math.min(this.vy, rise);
+    this.slam = Math.max(0, this.slam - dt * 3);
+    const k = this.flying ? 0.7 : s.ski ? 9 : 4;
+    if (!this.flying) this.speed -= clamp((bow - aft) / (bz * 1.6), -0.6, 0.6) * 7 * dt; // up a face is hard work, down it is free
+    this.pitchV = damp(this.pitchV, (this.flying ? 0.1 : -Math.atan2(bow - aft, bz * 1.6)) - clamp(this.speed / s.maxV, 0, 1) * (s.ski ? 0.1 : 0.12), k, dt);
+    this.rollV = damp(this.rollV, (this.flying ? 0 : Math.atan2(lf - rt, bx * 2) * 0.8) + steer * turn * (s.ski ? 0.42 : 0.12), k * 0.8, dt);
+    this.steer = damp(this.steer, steer, 7, dt);
+    if (this.wake && !this.flying && Math.abs(this.speed) > 3) {
+      const v = Math.abs(this.speed) / s.maxV, sy = this.pos.y + sit, w = this.wake;
+      for (let n = dt * (s.ski ? 130 : 60) * (0.3 + v) + this.carry; ; n--) { if (n < 1) { this.carry = n; break; }
+        const r = Math.random(), e = (Math.random() - 0.5) * bx, j = Math.random() < 0.45;
+        if (j) w(this.pos.x - sn * (bz + r * 0.6) + cs * e, sy + 0.05, this.pos.z - cs * (bz + r * 0.6) - sn * e, sn * this.speed * (0.25 + r * 0.15) + cs * e * 2, (s.ski ? 2.2 + 3.6 * v : 1.2) * (0.5 + r), cs * this.speed * (0.25 + r * 0.15) - sn * e * 2, 0.16);
+        else { const g = Math.random() < 0.5 - this.steer * 0.42 ? 1 : -1, l = bz * (0.7 - 1.1 * Math.random()), o = (1.6 + 3 * v) * (0.5 + r) * (1 + this.slam); // sheets off both chines, more on the inside of a turn
+          w(this.pos.x + sn * l + cs * g * bx, sy + 0.02, this.pos.z + cs * l - sn * g * bx, sn * this.speed * 0.45 + cs * g * o, (0.7 + 2 * v) * (0.5 + Math.random()) * (1 + this.slam * 1.5), cs * this.speed * 0.45 - sn * g * o, 0.1); }
+      }
     }
   }
+  private vy = 0; private lastSea = 0; private carry = 0; slam = 0; flying = false; steer = 0;
+  /** orientation of the hull in the world */
+  quat(out: THREE.Quaternion) { return out.setFromEuler(_e.set(this.pitchV, this.yaw, this.rollV, "YXZ")); }
 
   private heli(dt: number, c: Input | null) {
     const s = this.spec;
@@ -277,7 +303,6 @@ export class Craft {
     scene.remove(this.root);
     world.removeRigidBody(this.body);
   }
-  void_() { void _e; }
 }
 
 /** a good spot for a boat near (x,z): open water a little off the shore */
