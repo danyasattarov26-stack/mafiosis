@@ -2,6 +2,9 @@
 // (with colliders, so you can drive over them), the Ponte 25 de Abril's red towers and cables, and the
 // Cristo Rei on the south bank. All merged into one mesh with vertex colours.
 import * as THREE from "three";
+import { floods } from "./lampfield";
+import { ARCH } from "./praca";
+import { CASTLE } from "./layout";
 import { heightAt } from "./heightmap";
 import { edges, nodes, PONTE, ponteDeck, ponteX } from "./roads";
 import { addStaticBox } from "./chunks";
@@ -64,7 +67,17 @@ function removeNamed(names: string[]) {
   for (let i = allBuildings.length - 1; i >= 0; i--) if (allBuildings[i].name !== undefined && ids.has(allBuildings[i].name!)) allBuildings.splice(i, 1);
 }
 
+/** the landmarks that are lit from below at night */
+function lightLandmarks() {
+  const W: [number, number, number] = [5.2, 3.7, 2.1], C: [number, number, number] = [4.2, 4.0, 3.5], add = (x: number, z: number, r: number, h: number, c = W) => { const g = Math.max(0, heightAt(x, z)); floods.push({ x, z, r, y0: g, y1: g + h, c }); };
+  add(ARCH.x, ARCH.z, 26, 36); add(2045.5, 3050, 9, 26); add(CASTLE.x, CASTLE.z, 105, 34, [2.3, 2.0, 1.5]);
+  for (const tz of PONTE.towers) floods.push({ x: ponteX(tz), z: tz, r: 30, y0: 0, y1: 230, c: [6, 2.6, 1.6] });
+  const cr = data.world.landmarks.cristo_rei; if (cr) add(cr.x, cr.z, 24, 115, C);
+  for (const [k, l] of Object.entries(data.world.landmarks)) if (k !== "cristo_rei" && !floods.some((f) => Math.hypot(f.x - l.x, f.z - l.z) < f.r + 40)) add(l.x, l.z, 45, 38);
+}
+
 export function buildMonuments() {
+  lightLandmarks();
   const B = new Builder();
   const onPonte = (x: number, z: number) => Math.abs(x - ponteX(z)) < 25 && z > 3950 && z < 6100;
   // ---- every bridge deck ----

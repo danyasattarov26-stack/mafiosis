@@ -44,8 +44,8 @@ void main(){
 interface Key { e: number; top: number; hor: number; sun: number; sunI: number; amb: number; ambSky: number; ambGround: number; fog: number; }
 // keyed by sun elevation (radians)
 const KEYS: Key[] = [
-  { e: -0.5, top: 0x0b1430, hor: 0x1e2c4c, sun: 0x8ea2dc, sunI: 0.12, amb: 0.95, ambSky: 0x6a7cb0, ambGround: 0x34303a, fog: 0x1a2440 },
-  { e: -0.08, top: 0x1f3058, hor: 0x56587a, sun: 0x9ca2d4, sunI: 0.1, amb: 0.95, ambSky: 0x7080b0, ambGround: 0x3e3640, fog: 0x34405e },
+  { e: -0.5, top: 0x0d1530, hor: 0x4a4250, sun: 0x9fb0e0, sunI: 0.12, amb: 1.5, ambSky: 0x7f8cb4, ambGround: 0x5a4a3e, fog: 0x2b2a38 },
+  { e: -0.08, top: 0x1f3058, hor: 0x6a5c74, sun: 0x9ca2d4, sunI: 0.1, amb: 1.25, ambSky: 0x7080b0, ambGround: 0x3e3640, fog: 0x34405e },
   { e: 0.02, top: 0x3c5a8c, hor: 0xf0905a, sun: 0xff7a3a, sunI: 1.6, amb: 0.75, ambSky: 0x8a90b0, ambGround: 0x6a4a3a, fog: 0xc8906a },
   { e: 0.18, top: 0x4f86c6, hor: 0xf7bd84, sun: 0xffa964, sunI: 3.1, amb: 1.0, ambSky: 0xa9c4e8, ambGround: 0x8a7458, fog: 0xdcb892 },
   { e: 0.6, top: 0x3f7fd0, hor: 0xbfd8ec, sun: 0xfff0dc, sunI: 3.0, amb: 0.8, ambSky: 0xbcd6f2, ambGround: 0x9a8a70, fog: 0xbfd3e2 },
@@ -110,7 +110,7 @@ export class DayNight {
     this.sun.intensity = (a.sunI + (b.sunI - a.sunI) * f) * 1.3;
     const L = moon ? this.tmpA.set(0, 0, 0) : null;
     const dir = moon ? new THREE.Vector3(-this.sunDir.x, -this.sunDir.y + 0.2, this.sunDir.z).normalize() : this.sunDir;
-    if (moon) this.sun.intensity = 0.9;
+    if (moon) this.sun.intensity = 1.25;
     void L;
     this.sun.position.copy(focus).addScaledVector(dir, 400);
     this.sun.target.position.copy(focus);

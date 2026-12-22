@@ -141,7 +141,8 @@ export class Hud {
 
   toggleHelp() { this.help.classList.toggle("on"); }
 
-  setWaypoint(x: number, z: number) { this.waypoint = { x, z }; this.routeT = 0; this.notify("Waypoint set", 2); }
+  setWaypoint(x: number, z: number, quiet = false) { this.waypoint = { x, z }; this.routeT = 0; this.quiet = quiet; if (!quiet) this.notify("Waypoint set", 2); }
+  private quiet = false;
   clearWaypoint() { this.waypoint = null; this.path = []; }
 
   /** per-frame update */
@@ -175,7 +176,7 @@ export class Hud {
     }
     // GPS route, refreshed every 1.5 s
     if (this.waypoint) {
-      if (Math.hypot(this.waypoint.x - s.x, this.waypoint.z - s.z) < 18) { this.notify("You have arrived", 3); this.clearWaypoint(); }
+      if (Math.hypot(this.waypoint.x - s.x, this.waypoint.z - s.z) < 18) { if (!this.quiet) { this.notify("You have arrived", 3); this.clearWaypoint(); } }
       else if ((this.routeT -= dt) <= 0) { this.routeT = 1.5; this.path = route(s.x, s.z, this.waypoint.x, this.waypoint.z); }
     }
     // minimap at ~30 Hz

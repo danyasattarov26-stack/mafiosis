@@ -7,7 +7,7 @@ import { CHUNKS_X, CHUNKS_Z, CHUNK_SIZE, IS_TOUCH, WORLD_X0, WORLD_Z0 } from "..
 import { data, G, GROUND_RES } from "./data";
 import { edges, nodes, edgesNear, RoadEdge } from "./roads";
 
-const LAND_HEX = [0xb3a68e, 0x6c6650, 0x88a052, 0x5a7238, 0xe9d9a8, 0x5f9a45, 0xd6d0c2, 0x8f8f8c, 0xb5aa6a, 0x8c9a70, 0xa29c92, 0x9aa56a];
+const LAND_HEX = [0xa8a297, 0x6c6650, 0x88a052, 0x5a7238, 0xe9d9a8, 0x5f9a45, 0xd6d0c2, 0x8f8f8c, 0xb5aa6a, 0x8c9a70, 0xa29c92, 0x9aa56a];
 export const LAND_COLORS = LAND_HEX.map((h) => new THREE.Color(h));
 
 export let landTexture: THREE.DataTexture;
@@ -94,6 +94,8 @@ export function buildChunkMask(ci: number, cj: number) {
   const gi0 = Math.round((ox - WORLD_X0) / GROUND_RES) - 1, gj0 = Math.round((oz - WORLD_Z0) / GROUND_RES) - 1;
   const img = new ImageData(n, n);
   let any = false;
+  // in town, whatever the map leaves blank is paved: courtyards, quays, the ground around squares
+  const town = (chunkData[cj * CPS + ci]?.buildings.length ?? 0) > 30, big = (x: number, z: number) => Math.hypot(x - 2045, z - 3030) < 105;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const gi = gi0 + i, gj = gj0 + j;
     const code = gi < 0 || gj < 0 || gi >= GN || gj >= GNZ ? 0 : data.ground[gj * GN + gi];
@@ -101,6 +103,7 @@ export function buildChunkMask(ci: number, cj: number) {
     img.data[k + 3] = 255;
     if (code === G.Plaza) { img.data[k + 1] = img.data[k + 2] = 255; // green + blue: a square, where the patterned paving goes
       any = true; }
+    else if (code === G.Land && (town || big(WORLD_X0 + gi * GROUND_RES, WORLD_Z0 + gj * GROUND_RES))) { img.data[k + 1] = 255; if (big(WORLD_X0 + gi * GROUND_RES, WORLD_Z0 + gj * GROUND_RES)) img.data[k + 2] = 255; any = true; }
     else if (code === G.Apron) { img.data[k] = 255; any = true; }
   }
   if (any) {

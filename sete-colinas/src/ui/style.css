@@ -178,3 +178,22 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 @media (max-height: 560px) { .hud-spawn { top: 62px; width: min(560px, 58vw); max-height: calc(100vh - 74px); } }
 /* cutscenes: the HUD and touch controls step aside */
 body.cutscene .hud, body.cutscene .touch, body.cutscene .touch-bar { display: none !important; }
+
+/* ---------- title ---------- */
+.tt { position: absolute; inset: 0; z-index: 40; pointer-events: auto; background: linear-gradient(90deg, rgba(8,12,24,.82), rgba(8,12,24,.35) 45%, transparent 70%), rgba(6,9,18,calc(var(--dip, 0) * .9)); transition: opacity .8s; display: flex; align-items: center; padding: 0 clamp(24px, 7vw, 120px); }
+.tt.out { opacity: 0; pointer-events: none; }
+.tt-name { font: 900 clamp(84px, 15vw, 210px)/.82 var(--display); letter-spacing: -.045em; color: var(--cal); } .tt-name b { color: var(--amarelo); font-weight: 900; margin-left: .03em; }
+.tt-sub { margin: 18px 0 40px 6px; font: 600 clamp(15px, 1.5vw, 21px) var(--ui); color: #e9dfc9; }
+.tt nav { display: grid; justify-items: start; gap: 4px; }
+.tt nav button { all: unset; cursor: pointer; box-sizing: border-box; padding: 9px 16px 9px 6px; font: 600 clamp(20px, 2vw, 27px) var(--ui); color: #d9d2c2; border-left: 4px solid transparent; padding-left: 14px; transition: color .15s, padding .15s; }
+.tt nav button small { display: block; font: 400 14px var(--ui); color: #c4bca9; margin-top: 2px; }
+.tt nav button:hover, .tt nav button:focus { color: #fff; border-color: var(--amarelo); padding-left: 22px; }
+.tt-ask { margin: 22px 0 0 6px; font-size: 16px; } .tt-ask button { margin-left: 10px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--cal); color: var(--ink); font: 700 15px var(--ui); cursor: pointer; }
+#ui.titled > :not(.tt):not(.hud-settings):not(.hud), #ui.titled > .hud > :not(.hud-help) { visibility: hidden; }
+/* ---------- missions ---------- */
+.ms-obj { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: min(620px, 60vw); text-align: center; font: 600 20px/1.35 var(--ui); color: #fff; text-shadow: 0 1px 2px #000, 0 0 14px rgba(0,0,0,.8); opacity: 0; transition: opacity .3s; } .ms-obj.on { opacity: 1; } .ms-obj b { color: var(--amarelo); } .ms-obj i { font-style: normal; opacity: .75; margin-left: 6px; }
+.ms-clock { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); font: 700 44px var(--ui); font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.7); opacity: 0; } .ms-clock.on { opacity: 1; } .ms-clock.low { color: #ff6b5b; }
+.ms-talk { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); max-width: min(680px, 70vw); padding: 11px 18px; border-radius: 10px; background: rgba(10,14,24,.78); color: #f4efe3; font: 500 17px/1.45 var(--ui); opacity: 0; transition: opacity .25s; } .ms-talk.on { opacity: 1; } .ms-talk b { display: block; color: var(--amarelo); font-size: 14px; }
+.ms-card { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font: 900 clamp(44px, 6.4vw, 92px)/1 var(--display); letter-spacing: -.02em; color: var(--cal); text-shadow: 0 4px 30px rgba(0,0,0,.75); opacity: 0; transition: opacity .5s; pointer-events: none; } .ms-card.on { opacity: 1; } .ms-card small { display: block; margin-top: 14px; font: 500 20px var(--ui); letter-spacing: 0; color: #fff; } .ms-card.good { color: var(--amarelo); } .ms-card.bad { color: #ff6b5b; }
+.ph-list button[disabled] { opacity: .45; }
+@media (max-width: 760px), (max-height: 460px) { .ms-obj { font-size: 15px; bottom: auto; top: 74px; } .ms-talk { font-size: 14px; bottom: auto; top: 118px; } .ms-clock { font-size: 28px; top: 30px; } .tt-sub { margin-bottom: 18px; } .tt-name { font-size: 78px; } .tt nav button { padding-block: 5px; } }

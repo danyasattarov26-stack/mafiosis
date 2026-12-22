@@ -1,0 +1,3 @@
+- City Bus by Polyfork (https://polyfork.dev/asset/city-bus-49fd97), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Repainted, with new glass, wheels and signs.
+- Garbage Truck by Polyfork (https://polyfork.dev/asset/garbage-truck-a7ffbf), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Repainted, with new glass, wheels and signs.
+- Delivery Truck by Polyfork (https://polyfork.dev/asset/delivery-truck-a9537e), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Repainted, with new glass, wheels and signs.

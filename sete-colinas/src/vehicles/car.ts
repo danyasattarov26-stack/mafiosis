@@ -10,6 +10,7 @@ import type { Input } from "../core/input";
 import { heightAt } from "../world/heightmap";
 import { clamp, damp } from "../core/math";
 import { CAR_SCALE } from "../world/kits";
+import { pesado } from "./pesados";
 import { makeCarro, WHEEL_NODES, LOOSE, type CarroModel, type Livery } from "./carros";
 
 export interface CarSpec {
@@ -19,6 +20,8 @@ export interface CarSpec {
   rd?: RdName; rdPaint?: number;
   /** a realistic body (vehicles/carros.ts), its livery and factory colour */
   carro?: string; livery?: Livery; colour?: number;
+  /** a lorry or bus body (vehicles/pesados.ts) */
+  heavy?: string;
   /** models without wheel nodes: turn by yaw, scale to this length (m); wheels at ±track/2, front z, rear z, radius */
   fit?: { len: number; yaw: number; track: number; front: number; rear: number; r: number };
 }
@@ -30,9 +33,9 @@ export const CAR_SPECS: Record<string, CarSpec> = {
   van: { name: "Van", carro: "shvan", colour: 0xe8e8e8, model: "van", mass: 2100, power: 9360, maxV: 36, grip: 1.9, steer: 0.55, stiffness: 24, damping: 3, rearDrive: 1 },
   coupe: { name: "Faísca GT", carro: "stinger", colour: 0xc9a227, model: "coupe", mass: 1150, power: 13000, maxV: 78, grip: 3.3, steer: 0.5, stiffness: 46, damping: 4.6, rearDrive: 1,
     fit: { len: 4.3, yaw: Math.PI / 2, track: 1.5, front: 1.33, rear: -1.16, r: 0.33 } },
-  truck: { name: "Camião", model: "truck", mass: 5200, power: 16000, maxV: 30, grip: 1.8, steer: 0.45, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.45 },
+  truck: { name: "Camião", heavy: "delivery", model: "truck", mass: 5200, power: 16000, maxV: 30, grip: 1.8, steer: 0.45, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.45 },
   delivery: { name: "Carrinha de entregas", carro: "lct", colour: 0xe8e8ea, model: "delivery", mass: 3800, power: 12500, maxV: 33, grip: 1.9, steer: 0.5, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.3 },
-  garbage: { name: "Camião do lixo", model: "garbage", mass: 7000, power: 18000, maxV: 26, grip: 1.8, steer: 0.42, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.5 },
+  garbage: { name: "Camião do lixo", heavy: "garbage", model: "garbage", mass: 7000, power: 18000, maxV: 26, grip: 1.8, steer: 0.42, stiffness: 22, damping: 3, rearDrive: 1, scale: 1.5 },
   ambulance: { name: "Ambulância", carro: "ambulance", livery: "ambulance", model: "ambulance", mass: 3200, power: 13000, maxV: 45, grip: 2.1, steer: 0.52, stiffness: 26, damping: 3.2, rearDrive: 1, scale: 1.2, siren: true },
   apex: { name: "Apex GT", carro: "cheetah", colour: 0xb01212, model: "sedan", rd: "super", rdPaint: 0xd63a34, mass: 1250, power: 15500, maxV: 74, grip: 3.2, steer: 0.5, stiffness: 44, damping: 4.4, rearDrive: 1 },
   wedge: { name: "Wedge V12", carro: "saba", colour: 0xe07b10, model: "sedan", rd: "wedge", rdPaint: 0xf0be28, mass: 1350, power: 16500, maxV: 76, grip: 3.1, steer: 0.48, stiffness: 44, damping: 4.4, rearDrive: 1 },
@@ -43,7 +46,7 @@ export const CAR_SPECS: Record<string, CarSpec> = {
   race: { name: "Bólide", carro: "roadster", colour: 0x173a8a, model: "race", mass: 950, power: 19000, maxV: 88, grip: 3.9, steer: 0.46, stiffness: 56, damping: 5, rearDrive: 1, scale: 1.15 },
   raceFuture: { name: "Protótipo LMP", carro: "jdm", colour: 0x5a6a7a, model: "raceFuture", mass: 900, power: 21000, maxV: 96, grip: 4.1, steer: 0.44, stiffness: 58, damping: 5.2, rearDrive: 1, scale: 1.15 },
   sedan70: { name: "Clássico 70", carro: "sanremo", colour: 0x6b1f1f, model: "sedan70", mass: 1250, power: 8200, maxV: 46, grip: 2.0, steer: 0.56, stiffness: 24, damping: 2.8, rearDrive: 1, scale: 0.8 },
-  bus: { name: "Autocarro articulado", model: "bus", mass: 16000, power: 42000, maxV: 24, grip: 1.7, steer: 0.36, stiffness: 20, damping: 3, rearDrive: 1, scale: 0.8 },
+  bus: { name: "Autocarro", heavy: "bus", model: "bus", mass: 16000, power: 42000, maxV: 24, grip: 1.7, steer: 0.36, stiffness: 20, damping: 3, rearDrive: 1, scale: 0.8 },
   boxvan: { name: "Furgão", carro: "armored", colour: 0x2c3a34, model: "boxvan", mass: 3000, power: 11000, maxV: 34, grip: 1.9, steer: 0.5, stiffness: 22, damping: 3, rearDrive: 1, scale: 0.8 },
   suv: { name: "SUV", carro: "copsuv", colour: 0x22252a, model: "suv", mass: 1900, power: 11160, maxV: 46, grip: 2.4, steer: 0.55, stiffness: 26, damping: 3.2, rearDrive: 0.5 },
   milano: { name: "Milano", carro: "milano", colour: 0xe6e6e6, model: "sedan", mass: 1000, power: 7000, maxV: 45, grip: 2.2, steer: 0.62, stiffness: 28, damping: 3.2, rearDrive: 0 },
@@ -70,6 +73,7 @@ export function buildCarModel(spec: CarSpec, colour?: number, out?: { carro: Car
   const real = spec.carro ? makeCarro(spec.carro, colour ?? spec.colour ?? 0x888888, spec.livery) : null;
   if (out) out.carro = real;
   if (real) return real.root;
+  const big = spec.heavy ? pesado(spec.heavy) : null; if (big) return big;
   const m = (spec.rd ? rdObject(spec.rd, spec.rdPaint ?? 0xd63a34) : instance(spec.model)) ?? new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 4.2).translate(0, 0.9, 0), new THREE.MeshStandardMaterial({ color: 0x888888 }));
   const fit = spec.fit;
   if (fit) {
@@ -178,7 +182,7 @@ export class Car {
     const { mass } = this.spec, w = this.size.x, h = this.size.y, l = this.size.z;
     const comY = this.radius * 0.9;
     this.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(_q.setFromAxisAngle(_v.set(0, 1, 0), yaw))
-      .setAdditionalMassProperties(mass, { x: 0, y: comY, z: 0.05 }, { x: mass * (h * h + l * l) / 12, y: mass * (w * w + l * l) / 12, z: mass * (w * w + h * h) / 12 }, { x: 0, y: 0, z: 0, w: 1 })
+      .setAdditionalMassProperties(mass, { x: 0, y: comY, z: this.spec.heavy ? (this.wheelBase[0].z + this.wheelBase[2].z) / 2 : 0.05 }, { x: mass * (h * h + l * l) / 12, y: mass * (w * w + l * l) / 12, z: mass * (w * w + h * h) / 12 }, { x: 0, y: 0, z: 0, w: 1 })
       .setLinearDamping(0.05).setAngularDamping(0.6).setCanSleep(true).setCcdEnabled(true));
     const bottom = this.radius * 0.8, top = h * 0.92;
     this.collider = world.createCollider(R.ColliderDesc.cuboid(w * 0.46, (top - bottom) / 2, l * 0.48).setTranslation(0, (top + bottom) / 2, 0)

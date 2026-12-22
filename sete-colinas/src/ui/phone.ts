@@ -12,6 +12,7 @@ import "./phone.css";
 export interface PhoneDeps {
   input: Input; clock(): string; hours(): number; setHours(h: number): void; money(): number; pay(n: number): boolean; earn(n: number): void;
   pos(): { x: number; z: number }; onFoot(): boolean; notify(html: string): void; waypoint(x: number, z: number): void; map(): void; go(x: number, z: number): void; photo(): Promise<string>;
+  missions(): { list(): { id: string; name: string; brief: string; pay: number; done: boolean; open: boolean }[]; active(): boolean; pick(id: string): void; quit(): void };
   tune: Loop; heal(): void; stars(): number; clearStars(): void; car(): void; jetski(): boolean; skydive(): void;
 }
 /** the biggest it gets on the way in: from the beach out to half a kilometre */
@@ -27,6 +28,7 @@ const PLACES = [
 ];
 const I = (d: string, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${extra}</svg>`;
 const APPS: [string, string, string, string][] = [
+  ["jobs", "Jobs", "linear-gradient(160deg,#ffd34d,#e08a00)", I("M4 8h16v11H4zM9 8V5.500h6V8M4 13h16M12 12v2.500")],
   ["waves", "Ondas", "linear-gradient(160deg,#19c2c9,#0b4d9c)", I("M2 15c2.6 0 2.6-2 5.2-2s2.4 2 5 2 2.500-2 5-2 2.400 2 4.800 2M3 19.500c2.400 0 2.400-1.500 4.800-1.500s2.400 1.500 4.800 1.500 2.400-1.500 4.800-1.500 2 1 3.600 1.300M4 11c1-5 5-7.500 9-7 3 .4 4.500 2.500 4 4.300-.4 1.500-2.200 1.800-3 .8")],
   ["rides", "Boleia", "linear-gradient(160deg,#2b2d33,#0c0d10)", I("M4 16v-3.500l2-5.200A2 2 0 0 1 7.900 6h8.200A2 2 0 0 1 18 7.300l2 5.200V16M4 12.500h16M4 16h16v2.500h-2.500V16M6.500 16v2.500H4V16")],
   ["camera", "Câmara", "linear-gradient(160deg,#f3f3f5,#b9bcc4)", I("M4 8h3l1.500-2.500h7L17 8h3v11H4z", '<circle cx="12" cy="13.200" r="3.600"/>')],
@@ -118,6 +120,11 @@ export class Phone {
     this.html(`<div class="ph-cam"><div class="cam-shots">${this.photos.length ? this.photos.map((p, i) => `<button data-i="${i}"><img src="${p}" alt="Photo ${i + 1}"></button>`).join("") : `<p class="ph-dim">No photos yet. Take one of whatever is on your screen.</p>`}</div><button class="cam-go" aria-label="Take a photo"></button></div>`);
     this.on(".cam-go", async () => { this.root.classList.add("shot"); const u = await this.d.photo(); this.photos.unshift(u); this.photos.length = Math.min(12, this.photos.length); setTimeout(() => { this.root.classList.remove("shot"); if (this.app === "camera") this.camera(); }, 160); });
     this.on("[data-i]", (b) => { const i = +b.dataset.i!; this.html(`<div class="ph-cam one"><img src="${this.photos[i]}" alt=""><div class="ph-row"><button data-b>Back</button><a download="sete-colinas-${i + 1}.jpg" href="${this.photos[i]}">Save</a><button data-x>Delete</button></div></div>`); this.on("[data-b]", () => this.camera()); this.on("[data-x]", () => { this.photos.splice(i, 1); this.camera(); }); });
+  }
+  // ---- Jobs: the story so far, and any job again
+  jobs() {
+    const M = this.d.missions(), L = M.list(); this.html(`${this.bar("Jobs")}<p class="ph-dim">${M.active() ? "You're on a job right now." : "Pick one and follow the line on your map."}</p><div class="ph-list who">${L.map((m, i) => `<button data-i="${i}" ${m.open && !M.active() ? "" : "disabled"}><i style="background:${m.done ? "#2f9b57" : m.open ? "#e08a00" : "#7b7f88"}">${m.done ? "✓" : i + 1}</i><span>${m.open ? m.name : "Locked"}<em>${m.open ? m.brief : "Finish the job before it"}</em></span><b>€${m.pay.toLocaleString("en")}</b></button>`).join("")}</div>${M.active() ? `<div class="ph-row"><button data-q>Give up this job</button></div>` : ""}`);
+    this.on("[data-i]", (b) => { M.pick(L[+b.dataset.i!].id); this.toggle(false); }); this.on("[data-q]", () => { M.quit(); this.toggle(false); });
   }
   // ---- Contactos
   people() {

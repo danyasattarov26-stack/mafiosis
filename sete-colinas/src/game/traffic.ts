@@ -144,7 +144,7 @@ export class Traffic {
     world.createCollider(R.ColliderDesc.cuboid(half.x * 0.9, half.y * 0.8, half.z * 0.95).setTranslation(0, half.y * 0.8, 0)
       .setCollisionGroups(groups(G_VEHICLE, G_PLAYER | G_PED | G_STATIC | G_VEHICLE)), body);
     const car: Car = { bits: [], colour: 0xffffff, spin: 0, r: 0.3, key, e: edges[0], from: 0, to: 0, t: 0, v: 0, vmax: 10, x: 0, y: -500, z: 0, yaw: 0, pitch: 0, mesh, id, obj, body, half, alive: false,
-      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, uturn: null, parked: null, still: false, rough: false };
+      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance|bus/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, uturn: null, parked: null, still: false, rough: false };
     this.cars.push(car); return car;
   }
 
@@ -522,7 +522,7 @@ export class Traffic {
         b.m.setMatrixAt(b.id, W4.compose(b.hub, WQ, S).premultiply(M4));
       }
     }
-    if (c.obj) { c.obj.position.set(c.x, c.y, c.z); c.obj.quaternion.copy(Q); }
+    if (c.obj) { c.obj.position.set(c.x, c.y, c.z); c.obj.quaternion.copy(Q); for (const w of (c.obj.userData.wheels ??= [0, 1, 2, 3].map((i) => c.obj!.getObjectByName(`wheel-${i < 2 ? "front" : "back"}-${i % 2 ? "right" : "left"}`)).filter(Boolean)) as THREE.Object3D[]) w.rotation.set(c.spin, w.position.z > 0 ? c.steer ?? 0 : 0, 0, "YXZ"); }
     c.body.setNextKinematicTranslation({ x: c.x, y: c.y, z: c.z });
     c.body.setNextKinematicRotation({ x: Q.x, y: Q.y, z: Q.z, w: Q.w });
   }

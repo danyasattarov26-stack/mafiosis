@@ -41,6 +41,7 @@ import { Signals } from "./game/signals";
 import { Traffic } from "./game/traffic";
 import { Peds } from "./game/peds";
 import { loadCarros } from "./vehicles/carros";
+import { loadPesados, lightPesados } from "./vehicles/pesados";
 import { TRAFFIC_CARS } from "./game/traffic";
 import { loadFolkAll, OUTFITS, CIVILIANS, COPS, STAFF } from "./game/folk";
 import { Fx } from "./game/fx";
@@ -59,6 +60,10 @@ import { Craft, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
 import { forecast, sea, storm, swell } from "./world/sea";
 import { Phone } from "./ui/phone";
+import { Title } from "./ui/title";
+import { Missions, MISSIONS } from "./game/missions";
+import { readSave, writeSave, clearSave, type SaveGame } from "./game/save";
+import { loadArvores } from "./world/arvores";
 import { TimeCtl } from "./ui/timeCtl";
 import { SettingsPanel } from "./ui/settings";
 import { SETTINGS, preset } from "./core/settings";
@@ -80,8 +85,9 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 
 async function boot() {
   const t0 = performance.now();
+  const bigP = loadPesados().catch((e) => console.warn("lorries failed", e));
   const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
-  const matP = loadMaterials().catch((e) => console.warn("materials", e));
+  const matP = Promise.all([loadMaterials(), loadArvores()]).catch((e) => console.warn("materials", e));
   const folkP = loadFolkAll([...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
   const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "motorbike", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
   const modelsP = loadAll(models);
@@ -95,6 +101,7 @@ async function boot() {
   buildHeightGrid();
   levelApron();
   layout.smoothBeaches();
+  layout.smoothQuays();
   layout.buildShore();
   progress(0.35, "Laying calçada and tram rails…"); await nextFrame();
   buildRoads();
@@ -169,7 +176,10 @@ async function boot() {
     for (const k of islands.loaded.keys()) flights.ensureHall(k);
   });
   (window as any).metro = metro;
+  await bigP;
   const traffic = new Traffic(game.scene, preset().traffic, shadows, preset().parked);
+  { const q = preset().quality; traffic.addShowroom("bus", q === "low" ? 1 : 3); traffic.addShowroom("truck", q === "low" ? 1 : 2); traffic.addShowroom("garbage", 1); }
+  game.onFrame.push(lightPesados);
   const signals = new Signals(game.scene);
   game.onFrame.push((dt) => signals.update(dt, traffic.time, game.focus.x, game.focus.z));
   // some locals drive the cars you can spawn
@@ -179,6 +189,7 @@ async function boot() {
   const pavement = new Pavement(game.scene, game.chunks, shadows); pavement.update(game.focus.x, game.focus.z);
   game.onFrame.push(() => pavement.update(game.focus.x, game.focus.z));
   game.onFrame.push(() => life.update(game.focus.x, game.focus.z));
+  game.onFrame.push((dt) => game.city.arvores.update(dt, game.focus.x, game.focus.z));
   const applyRanges = () => { peds.range = SETTINGS.sim; traffic.range = SETTINGS.sim + 70; };
   applyRanges();
   // two jets lined up at the south-west end of runway 02, pointing up the runway
@@ -325,7 +336,7 @@ async function boot() {
     if (mode === "craft" && craft) { const e = craft.exitPoint(); craft.driven = false; craft = null; toFoot(e.x, e.z); }
     const fee = kind === "dead" ? Math.min(player.money, 200 + Math.floor(player.money * 0.1)) : Math.min(player.money, 100 + police.stars * 150);
     player.money -= fee;
-    hud.bigText(kind === "dead" ? "MORTO" : "PRESO", kind === "dead" ? `Conta do hospital: €${fee}` : `Multa: €${fee} · as armas ficam apreendidas`);
+    hud.bigText(kind === "dead" ? "MORTO" : "PRESO", kind === "dead" ? `Hospital bill: €${fee}` : `Fine: €${fee} · they kept your weapons`);
     if (kind === "dead") player.knockDown(new THREE.Vector3(), 99);
     else { player.knockDown(new THREE.Vector3(), 99); player.person.pose.handsUp = 1; }
   };
@@ -345,7 +356,7 @@ async function boot() {
       toFoot(x, z);
       player.state = "foot"; player.vel.set(0, 0, 0);
       hud.bigText(""); fade.classList.remove("on");
-      hud.notify(failKind === "dead" ? "Tiveste alta do <b>hospital</b>" : "Saíste da <b>esquadra</b>", 4);
+      hud.notify(failKind === "dead" ? "The <b>hospital</b> let you go" : "You're out of the <b>police station</b>", 4);
       failKind = null;
     }
   };
@@ -565,15 +576,40 @@ async function boot() {
   // ---- the phone (L)
   let hourWas = game.sky.hours, warned = -1, stormOn = false;
   const near = (x: number, z: number) => { let X = x; for (let i = 0; i < 400 && hm.heightAt(X, z) < 1; i++) X += 20; return { x: X, z }; };
+  const save = readSave();
+  const missions: Missions = new Missions({
+    scene: game.scene, pos: () => (mode === "sky" ? sky.pos : game.focus), mode: () => (failKind ? "fail" : mode), car: () => (mode === "car" ? car : null), boating: () => !!craft && craft.kind === "boat", height: () => game.focus.y - Math.max(0, hm.heightAt(game.focus.x, game.focus.z)), busy: () => !!failKind || player.underground || !!shops.inside || !!title?.open,
+    spawn: (key, x, z, yaw) => spawnCar({ key, x, y: hm.heightAt(x, z) + 0.2, z, yaw, v: 0 }),
+    boat: (x, z) => { const w = waterSpot(x, z) ?? { x, z }; addCraft("jetski", w.x, w.z, -1.6); hud.setWaypoint(w.x, w.z, true); },
+    dive: (x, z) => startDive(x, z), stars: () => police.stars, addHeat: (n) => { police.heat = Math.max(police.heat, n + 0.4); }, clearHeat: () => police.clear(), earn: (n) => { player.money += n; }, setHour: (h) => { hourWas = game.sky.hours = h; },
+    waypoint: (x, z) => hud.setWaypoint(x, z, true), noWaypoint: () => hud.clearWaypoint(), notify: (t, s) => hud.notify(t, s), saved: () => saveNow(),
+  }, save?.done ?? []);
+  const saveNow = () => { if (title?.open || failKind || player.health <= 0) return; const P = game.focus; if (!Number.isFinite(P.x)) return; const water = hm.heightAt(P.x, P.z) < 0.6, at = water || player.underground ? lastDry : { x: P.x, z: P.z }; if (!water && !player.underground) lastDry = at;
+    writeSave({ v: 1, money: Math.round(player.money), x: at.x, z: at.z, hour: game.sky.hours, armour: player.armour, done: [...missions.done], guns: [...combat.owned].filter(([k]) => k !== "fists").map(([k, s]) => [k, s.clip, s.reserve]), when: Date.now() }); };
+  let lastDry = { x: player.pos.x, z: player.pos.z }, saveT = 0;
+  const titled = !/[?&]title=0/.test(location.search); let title: Title | null = null;
+  const restore = (s: SaveGame) => { player.money = s.money; player.armour = s.armour; hourWas = game.sky.hours = s.hour; toFoot(s.x, s.z); for (const [k, c, r] of s.guns) { const id = k as Parameters<typeof combat.give>[0]; combat.give(id, 0); const q = combat.owned.get(id); if (q) { q.clip = c; q.reserve = r; } } combat.select("fists"); };
+  if (titled) {
+    ui.classList.add("titled"); game.sky.hours = 17.2; const speed = game.sky.speed; game.sky.speed = 0;
+    title = new Title(save, MISSIONS.length, {
+      play: (fresh) => { ui.classList.remove("titled"); game.sky.speed = speed; unlockAudio(); if (fresh) { clearSave(); missions.done.clear(); missions.offer(); hourWas = game.sky.hours = 16.9; const s = missions.startAt; if (s) hud.setWaypoint(s.x, s.z, true); setTimeout(() => missions.say("Zé da Oficina", "Bernardo! You're finally back in Lisbon. Come and see me, I have a job. Follow the line on your map."), 1500); } else if (save) restore(save); if (!IS_TOUCH) game.input.lock(); },
+      settings: () => settings.toggle(true), help: () => hud.toggleHelp(),
+    });
+  }
+  window.addEventListener("pagehide", () => saveNow());
+  game.onFrame.push((dt) => { missions.update(title?.open ? 0 : dt); if ((saveT += dt) > 12) { saveT = 0; saveNow(); } });
+  Object.assign(window as any, { missions, titleUi: title, saveNow });
   const phone = new Phone({
     input, clock: () => game.sky.clock, hours: () => game.sky.hours, setHours: (h) => { hourWas = game.sky.hours = h; }, money: () => player.money, pay: (n) => { if (player.money < n) return false; player.money -= n; return true; }, earn: (n) => { player.money += n; },
     pos: () => game.focus, onFoot: () => mode === "foot" && !player.underground && !shops.inside && !failKind && player.state === "foot", notify: (t) => hud.notify(t), waypoint: (x, z) => hud.setWaypoint(x, z), map: () => { hud.openMap(true); game.paused = true; },
     go: (x, z) => { const T = terminal.spawn; if (Math.hypot(T.x - x, T.z - z) < 60) { toFoot(T.x, T.z, T.y); return; } const p = near(x, z); toFoot(p.x, p.z); }, photo: () => new Promise((ok) => game.afterRender.push(() => ok(game.renderer.domElement.toDataURL("image/jpeg", 0.92)))),
+    missions: () => ({ list: () => MISSIONS.map((m) => ({ id: m.id, name: m.name, brief: m.brief, pay: m.pay, done: missions.done.has(m.id), open: missions.unlocked(m) })), active: () => !!missions.active, pick: (id) => { missions.pick(id); }, quit: () => missions.fail("You gave up") }),
     tune: new Loop("cavaquinho", 18), heal: () => { player.health = 100; }, stars: () => police.stars, clearStars: () => police.clear(),
     car: () => { const yaw = rig.yaw + Math.PI, x = player.pos.x + Math.sin(yaw) * 7, z = player.pos.z + Math.cos(yaw) * 7; spawnCar({ key: "coupe", x, y: hm.heightAt(x, z) + 0.8, z, yaw: yaw + Math.PI / 2, v: 0 }); },
     jetski: () => { let w = null as { x: number; z: number } | null; const P = player.pos; for (let r = 0; !w && r <= 900; r += 60) for (let a = 0; a < 8 && !w; a++) w = waterSpot(P.x + Math.cos(a * 0.785) * r, P.z + Math.sin(a * 0.785) * r); if (!w) return false; addCraft("jetski", w.x, w.z, rig.yaw); hud.setWaypoint(w.x, w.z); return true; },
-    skydive: () => { sky.start(new THREE.Vector3(player.pos.x, player.pos.y + 1700, player.pos.z), new THREE.Vector3(Math.sin(player.facing) * 30, 0, Math.cos(player.facing) * 30), player.facing); player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; camView = 0; hud.notify("Free fall · WASD to steer · <kbd>F</kbd> / <kbd>Space</kbd> opens the parachute", 5); },
+    skydive: () => startDive(player.pos.x, player.pos.z),
   });
+  function startDive(X: number, Z: number) { sky.start(new THREE.Vector3(X, player.pos.y + 1700, Z), new THREE.Vector3(Math.sin(player.facing) * 30, 0, Math.cos(player.facing) * 30), player.facing); player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; camView = 0; hud.notify("Free fall · WASD to steer · <kbd>F</kbd> / <kbd>Space</kbd> opens the parachute", 5); }
   game.onFrame.push((dt) => {
     const h = game.sky.hours; if (h < hourWas - 12) swell.day++; hourWas = h;
     const f = swell.set ? { h: Math.min(4.4, swell.set), big: swell.set > 5 ? swell.set : 0 } : forecast(swell.day * 24 + h), ks = Math.min(1, dt * 0.3); sea.h += (f.h - sea.h) * ks; sea.big += (f.big - sea.big) * ks; if (sea.big < 0.05 && !f.big) sea.big = 0;
@@ -603,7 +639,7 @@ async function boot() {
     }
     if (mode !== "tram") blips.push({ x: tram.pos.x, z: tram.pos.z, color: "#e0a800", shape: "tram", size: 0.8 });
     for (const c of cars) if (c !== car && !c.wrecked) blips.push({ x: c.position.x, z: c.position.z, color: "#6fa3ff", shape: "square", size: 0.6 });
-    blips.push(...shopBlips);
+    blips.push(...shopBlips); { const b = missions.blip(); if (b) blips.push(b); }
     for (const b of police.blips()) blips.push({ x: b.x, z: b.z, color: Math.sin(performance.now() * 0.012) > 0 ? "#3a6bff" : "#ff3b3b", size: 0.7 });
     player.hurtT = Math.max(0, player.hurtT - dt);
     const vstats: VehicleStats | null = mode === "car" && car ? car.stats() : mode === "jet" && jet ? jet.stats() : mode === "tram" ? tram.stats() : mode === "craft" && craft ? craft.stats() : null;
@@ -977,6 +1013,7 @@ async function boot() {
       lights.update(game.camera, game.sky.night, mine);
     }
   });
+  game.onFrame.push((dt) => { if (title?.open) game.camOverride = title.camera(dt); });
   canvas.addEventListener("click", () => { unlockAudio(); game.input.lock(); });
   if (IS_TOUCH) {
     const tc = new TouchControls(game.input, ui, () => (mode === "sky" ? "jet" : mode === "surf" ? "craft" : mode), () => unlockAudio(), (f) => hud.zoomBy(f), () => hud.mapOpen);

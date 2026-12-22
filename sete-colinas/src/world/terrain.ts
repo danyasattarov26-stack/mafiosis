@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CHUNK_SIZE, HEIGHT_RES, WORLD_D, WORLD_W, WORLD_X0, WORLD_X1, WORLD_Z0, WORLD_Z1 } from "../config";
 import { gridH, heights, HNX } from "./heightmap";
+import { nightUniform } from "./night";
 import { groundAt, districtAt, type DistrictId } from "./layout";
 import { matTex, MAT_GLSL } from "./materials";
 import { landTexture, LAND_COLORS } from "./raster";
@@ -17,7 +18,7 @@ uniform sampler2D uLand;
 uniform sampler2D uNear; uniform vec2 uNearO; uniform vec4 uPave;
 #endif
 ${MAT_GLSL}
-vec3 gBump = vec3(0.0); float gRough = 0.95; float gWet = 0.0; uniform float uWet;
+vec3 gBump = vec3(0.0); float gRough = 0.95; float gWet = 0.0; uniform float uWet; uniform float uNight; float gRoad = 0.0;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
@@ -110,6 +111,7 @@ vec3 pave(vec2 cp, float n, float plaza){
 const SHADER_COLOR = `#include <color_fragment>
 {
   vec4 land = texture2D(uLand, (vWPos.xz - vec2(${WORLD_X0.toFixed(1)}, ${WORLD_Z0.toFixed(1)})) / vec2(${WORLD_W.toFixed(1)}, ${WORLD_D.toFixed(1)}));
+  gRoad = land.a;
   float n = vnoise(vWPos.xz*0.35)*0.5 + vnoise(vWPos.xz*2.1)*0.3;
   vec3 base = land.rgb * diffuseColor.rgb * (0.88 + 0.24*vnoise(vWPos.xz*0.05) + 0.08*n);
   vec3 asph = vec3(0.115,0.115,0.12) * (0.85 + 0.25*n);
@@ -176,13 +178,15 @@ export function makeTerrainMaterial(near?: { tex: THREE.Texture; ox: number; oz:
   // the ground is not drawn where a hole mask marked the stencil (the metro stairwells)
   m.stencilWrite = true; m.stencilFunc = THREE.NotEqualStencilFunc; m.stencilRef = 1; m.stencilWriteMask = 0;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uLand = { value: landTexture }; sh.uniforms.uMat = matTex; sh.uniforms.uWet = wetness;
+    sh.uniforms.uLand = { value: landTexture }; sh.uniforms.uMat = matTex; sh.uniforms.uWet = wetness; sh.uniforms.uNight = nightUniform;
     if (near) { sh.uniforms.uNear = { value: near.tex }; sh.uniforms.uNearO = { value: new THREE.Vector2(near.ox, near.oz) }; sh.uniforms.uPave = { value: paveSet(near.ox + CHUNK_SIZE / 2, near.oz + CHUNK_SIZE / 2) }; }
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", SHADER_COMMON).replace("#include <color_fragment>", SHADER_COLOR)
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\ngl_FragColor.a = 1.0 - gWet; // the lens reads this: how much of a mirror the ground is")
+      // beyond the lamps near you, whole streets glow the colour of theirs
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ vec2 lb = (vWPos.xz - uLampBox.xy) * uLampBox.z, le = min(lb, 1.0 - lb); totalEmissiveRadiance += vec3(1.0, 0.56, 0.24) * uNight * gRoad * (1.0 - smoothstep(0.0, 0.1, min(le.x, le.y))) * (0.20 + 0.45 * smoothstep(0.55, 0.9, vnoise(vWPos.xz * 0.055))); }")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = gRough;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         { // the ground lies in the world's x–z plane, so its bumps do too; they fade out before they shimmer

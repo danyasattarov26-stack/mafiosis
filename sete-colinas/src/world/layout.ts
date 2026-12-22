@@ -118,6 +118,20 @@ export function smoothBeaches() {
   const t = new Float32Array(on.length);
   for (let p = 0; p < 4; p++) { for (let q = 0; q < on.length; q++) { const k = on[q]; t[q] = heights[k] * 0.25 + (heights[k - 1] + heights[k + 1] + heights[k - N] + heights[k + N]) * 0.125 + (heights[k - N - 1] + heights[k - N + 1] + heights[k + N - 1] + heights[k + N + 1]) * 0.0625; } for (let q = 0; q < on.length; q++) heights[on[q]] = t[q]; }
 }
+/** the riverbank follows a clean line instead of the 20 m steps of the map: the water's edge is moved to where a
+ *  softened land/water map says it is */
+export function smoothQuays() {
+  const N = HNX, NZ = HNZ; let b = new Float32Array(N * NZ), t = new Float32Array(N * NZ); const edge: number[] = [];
+  for (let k = 0; k < N * NZ; k++) b[k] = heights[k] < 0.3 ? 0 : 1;
+  const land = b.slice();
+  for (let j = 4; j < NZ - 4; j++) for (let i = 4; i < N - 4; i++) { const k = j * N + i; let s = 0; for (let y = -3; y <= 3; y += 3) for (let x = -3; x <= 3; x += 3) s += land[k + y * N + x]; if (s > 0 && s < 9 || land[k] !== land[k + 1] || land[k] !== land[k + N]) edge.push(k); }
+  for (let p = 0; p < 5; p++) { t.set(b); for (const k of edge) t[k] = b[k] * 0.25 + (b[k - 1] + b[k + 1] + b[k - N] + b[k + N]) * 0.125 + (b[k - N - 1] + b[k - N + 1] + b[k + N - 1] + b[k + N + 1]) * 0.0625; [b, t] = [t, b]; }
+  for (const k of edge) {
+    const x = WORLD_X0 + (k % N) * HEIGHT_RES, z = WORLD_Z0 + Math.floor(k / N) * HEIGHT_RES, h = heights[k]; if (groundAt(x, z) === G.Sand || h > 8) continue;
+    const want = (b[k] - 0.5) * 26;
+    heights[k] = land[k] ? Math.max(Math.min(h, want), Math.min(h, 1.1)) : Math.max(h, Math.min(want, 1.4));
+  }
+}
 export function buildShore() {
   const N = HNX, NZ = HNZ, INF = 1e6;
   const din = new Float32Array(N * NZ), dout = new Float32Array(N * NZ);

@@ -96,6 +96,8 @@ function tone(f0: number, f1: number, dur: number, vol: number, type: Oscillator
 }
 
 export const sfx = {
+  /** 0 a job begins, 1 passed, 2 failed, 3 a step done */
+  mission(k: number) { const N = [[392, 523, 659], [523, 659, 784, 1047, 1319], [330, 277, 208], [880, 1175]][k], gap = [130, 125, 210, 70][k]; N.forEach((f, i) => setTimeout(() => { tone(f, f, k === 3 ? 0.12 : 0.42, 0.16, "triangle"); if (k < 3) tone(f / 2, f / 2, 0.5, 0.1, "sine"); }, i * gap)); },
   shot(kind: "pistol" | "smg" | "shotgun" | "rifle", x?: number, z?: number) {
     if (play(kind === "smg" ? "pistol" : kind, kind === "shotgun" ? 0.9 : 0.75, x, z, kind === "smg" ? 1.25 : 1, kind === "smg" ? 0.35 : 1.6)) return;
     const big = kind === "shotgun" ? 1.4 : kind === "rifle" ? 1.15 : kind === "smg" ? 0.8 : 1;

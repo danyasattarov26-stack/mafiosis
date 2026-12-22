@@ -6,9 +6,11 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Building, ChunkData, Lamp, Style, Tree } from "./cityGen";
 import { Facades } from "./facades";
+import { Arvores } from "./arvores";
 import { matTex, MAT_GLSL } from "./materials";
 
-export const nightUniform = { value: 0 };
+import { nightUniform } from "./night";
+export { nightUniform };
 
 function buildingMaterial(detail: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 });
@@ -152,7 +154,7 @@ function buildingMaterial(detail: boolean) {
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         { float fd = gB.z * (1.0 - smoothstep(20.0, 70.0, length(vViewPosition)) * (1.0 - gGlass));
           if (abs(vObjN.y) < 0.5 && fd > 0.01) normal = normalize(normal + (vTan * gB.x + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * gB.y) * fd); }`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += gLitCol * gLit * uNight;");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += gLitCol * gLit * uNight;\nif (abs(vObjN.y) < 0.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.55, 0.24) * uNight * 0.22 * exp(-vFac.y * 0.16); // street light on the lower floors");
   };
   return m;
 }
@@ -219,134 +221,9 @@ function branch(x0: number, y0: number, x1: number, y1: number, z1: number, r: n
   b.applyQuaternion(q); b.translate(x0, y0, 0);
   return b;
 }
-// ---- trees with real crowns: forked trunks, limbs and twigs, and leaf clusters as crossed alpha-cut cards
-// (lit as if they were round, so the crown shades like foliage, with sky showing through the gaps)
-const WOOD_UV = 0.97;
-function leafTexture() {
-  const c = document.createElement("canvas"); c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#fff"; g.fillRect(240, 0, 16, 16); // the opaque corner the wood samples
-  let s = 7;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 420; i++) {
-    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 104;
-    const x = 112 + Math.cos(a) * d, y = 144 + Math.sin(a) * d;
-    const l = 130 + r() * 125 | 0;
-    g.save(); g.translate(x, y); g.rotate(r() * Math.PI * 2);
-    g.fillStyle = `rgb(${l * 0.92 | 0},${l},${l * 0.85 | 0})`;
-    g.beginPath(); g.ellipse(0, 0, 5 + r() * 5, 2.4 + r() * 2.2, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-class TreeKit {
-  pos: number[] = []; nor: number[] = []; col: number[] = []; uv: number[] = [];
-  constructor(private rnd: () => number) {}
-  private v(p: THREE.Vector3, n: THREE.Vector3, c: THREE.Color, u: number, w: number) { this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.col.push(c.r, c.g, c.b); this.uv.push(u, w); }
-  /** a tapered limb from a to b */
-  limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, color: number) {
-    const g = new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), 5, 1, true).toNonIndexed();
-    g.translate(0, a.distanceTo(b) / 2, 0);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
-    g.translate(a.x, a.y, a.z);
-    const P = g.attributes.position, N = g.attributes.normal, C = new THREE.Color(color), p = new THREE.Vector3(), n = new THREE.Vector3();
-    for (let i = 0; i < P.count; i++) this.v(p.fromBufferAttribute(P, i), n.fromBufferAttribute(N, i), C, WOOD_UV, WOOD_UV);
-  }
-  /** a clump of leaves: crossed cards around p, normals pointing out from the crown centre */
-  clump(p: THREE.Vector3, r: number, centre: THREE.Vector3, color: THREE.Color, flat = 1) {
-    const q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (let k = 0; k < 4; k++) {
-      const horiz = k === 3;
-      e.set(horiz ? -Math.PI / 2 + (this.rnd() - 0.5) * 0.5 : (this.rnd() - 0.5) * 0.7, (k / 3) * Math.PI + this.rnd() * 0.8, (this.rnd() - 0.5) * 0.5);
-      q.setFromEuler(e);
-      const sy = horiz ? 1 : flat;
-      const corners = [[-1, -1, 0, 0], [1, -1, 0.875, 0], [1, 1, 0.875, 0.875], [-1, 1, 0, 0.875]].map(([x, y, u, w]) => ({ p: new THREE.Vector3(x * r, y * r * sy, 0).applyQuaternion(q).add(p), u, w }));
-      const shade = color.clone().multiplyScalar(0.85 + this.rnd() * 0.3);
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        const cn = corners[i], n = cn.p.clone().sub(centre).normalize();
-        // leaves low in the crown sit in its own shade
-        const s = shade.clone().multiplyScalar(0.72 + 0.28 * Math.max(0, n.y * 0.5 + 0.5));
-        this.v(cn.p, n, s, cn.u, cn.w);
-      }
-    }
-  }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
-    return g;
-  }
-}
-/** a broadleaf street tree (plane tree, linden, jacaranda): trunk forking into 3–4 limbs, each splitting into twigs with leaf clumps */
-function broadleafTree() {
-  let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const k = new TreeKit(rnd), bark = 0x5b4a3a, leaf = new THREE.Color(0.95, 1, 0.92);
-  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const fork = V(0.1, 2.6, 0), centre = V(0, 5.4, 0);
-  k.limb(V(0, 0, 0), fork, 0.3, 0.22, bark);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + rnd() * 0.6, out = 1.4 + rnd() * 0.9;
-    const tip = V(Math.cos(a) * out, 4.6 + rnd() * 1.4, Math.sin(a) * out);
-    k.limb(fork, tip, 0.17, 0.09, bark);
-    for (let j = 0; j < 3; j++) {
-      const b = a + (rnd() - 0.5) * 1.6, o2 = out + 0.6 + rnd() * 1.2;
-      const t2 = V(Math.cos(b) * o2, tip.y + 0.4 + rnd() * 1.3, Math.sin(b) * o2);
-      k.limb(tip, t2, 0.08, 0.035, bark);
-      k.clump(t2, 1.35 + rnd() * 0.5, centre, leaf);
-      k.clump(tip.clone().lerp(t2, 0.45).add(V(0, 0.4, 0)), 1.1 + rnd() * 0.4, centre, leaf);
-      k.clump(t2.clone().add(V((rnd() - 0.5) * 1.2, 0.8 + rnd() * 0.6, (rnd() - 0.5) * 1.2)), 1.0 + rnd() * 0.4, centre, leaf);
-    }
-  }
-  k.clump(V(0, 6.6, 0), 1.2, centre, leaf);
-  return k.geometry();
-}
-/** the umbrella pine: a tall bare leaning trunk, limbs spreading out at the top, a wide flat crown of needle clumps */
-function umbrellaPine() {
-  let s = 23; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const k = new TreeKit(rnd), bark = 0x5a4232, needles = new THREE.Color(0x4b7340);
-  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const fork = V(0.45, 5.8, 0), centre = V(0.3, 7.2, 0);
-  k.limb(V(0, 0, 0), fork, 0.34, 0.22, bark);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rnd() * 0.5, out = 1.8 + rnd() * 1.2;
-    const tip = V(0.3 + Math.cos(a) * out, 7.3 + rnd() * 0.7, Math.sin(a) * out);
-    k.limb(fork, tip, 0.15, 0.07, bark);
-    for (let j = 0; j < 3; j++) {
-      const b = a + (rnd() - 0.5) * 1.4, o2 = out + 0.5 + rnd() * 1.4;
-      k.clump(V(0.3 + Math.cos(b) * o2, 7.9 + rnd() * 0.5, Math.sin(b) * o2), 1.2 + rnd() * 0.4, centre, needles, 0.45);
-    }
-  }
-  k.clump(V(0.3, 8.3, 0), 1.4, centre, needles, 0.45);
-  return k.geometry();
-}
-
 function treeGeometries() {
-  // 0: umbrella pine (pinheiro manso): bare leaning trunk forking into a wide flat crown
-  const pt = new THREE.CylinderGeometry(0.2, 0.34, 6.2, 6); pt.translate(0, 3.1, 0); pt.rotateZ(0.08);
-  void pt;
-  const pine = umbrellaPine();
-  // 1: broadleaf (jacaranda/plane tree): trunk, two limbs, a cloud of lobes; tinted per instance
-  const bt = new THREE.CylinderGeometry(0.18, 0.3, 3.2, 6); bt.translate(0, 1.6, 0);
-  void bt;
-  const broad = broadleafTree();
-  // 2: palm: a curved ringed trunk and drooping fronds
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 4; i++) {
-    const seg = new THREE.CylinderGeometry(0.2 - i * 0.02, 0.24 - i * 0.02, 2.1, 6); seg.translate(0, 1.05, 0); seg.rotateZ(-0.05 * i);
-    seg.translate(0.09 * i * i * 0.5, i * 2, 0);
-    parts.push(colored(seg, i % 2 ? 0x7a6248 : 0x6c563e));
-  }
-  for (let i = 0; i < 9; i++) {
-    const f = new THREE.ConeGeometry(0.55, 4.2, 3, 4); f.scale(1, 1, 0.18); f.translate(0, 2.1, 0);
-    const p = f.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < p.count; k++) { const y = p.getY(k); p.setX(k, p.getX(k) - y * y * 0.05); }
-    f.rotateZ(-Math.PI / 2 + 0.35 + (i % 3) * 0.15); f.rotateY((i / 9) * Math.PI * 2); f.translate(0.55, 8, 0);
-    parts.push(colored(f, i % 2 ? 0x4f7f34 : 0x5d8f3c));
-  }
-  const palm = mergeGeometries(parts);
+  // 0-2, the real trees, are in arvores.ts
+  const none = new THREE.BufferGeometry(); none.setAttribute("position", new THREE.Float32BufferAttribute([], 3));
   // 3: beach parasol (canopy tinted per instance)
   const pp = new THREE.CylinderGeometry(0.04, 0.04, 2.3, 5); pp.translate(0, 1.15, 0); pp.rotateZ(0.08);
   const pa = new THREE.ConeGeometry(1.25, 0.55, 8, 1, true); pa.translate(0, 2.25, 0);
@@ -365,7 +242,7 @@ function treeGeometries() {
   const back = new THREE.BoxGeometry(1.7, 0.36, 0.05); back.rotateX(-0.2); back.translate(0, 0.72, -0.24);
   const legs = [-0.7, 0.7].map((x) => { const l = new THREE.BoxGeometry(0.06, 0.46, 0.5); l.translate(x, 0.23, 0); return colored(l, 0x2a2b2e); });
   const bench = mergeGeometries([colored(seat, 0x8a5a36), colored(back, 0x8a5a36), ...legs]);
-  return [pine, broad, palm, parasol, bush, bed, bench];
+  return [none, none, none, parasol, bush, bed, bench];
 }
 function lampGeometry() {
   const pole = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 6); pole.translate(0, 2.3, 0);
@@ -406,7 +283,7 @@ class Tier {
 /** x, z and radius in which the real lamps (rua.ts) stand instead of the plain far-off ones */
 export const nearLamps = { value: new THREE.Vector3(0, 0, 0) };
 export class CityRenderer {
-  near: Tier; mid: Tier; far: Tier; roofs: Tier; trees: Tier[]; lamps: Tier; lanterns: Tier; glows: THREE.InstancedMesh;
+  near: Tier; mid: Tier; far: Tier; roofs: Tier; trees: Tier[]; arvores: Arvores; lamps: Tier; lanterns: Tier; glows: THREE.InstancedMesh;
   lanternMat: THREE.MeshStandardMaterial;
   facades: Facades;
   constructor(scene: THREE.Scene, shadows: boolean) {
@@ -440,8 +317,8 @@ export class CityRenderer {
     this.roofs = new Tier(hipRoof(), roofMat, 50000, scene, false);
     this.roofs.mesh.castShadow = shadows; this.roofs.mesh.receiveShadow = true;
     const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
-    const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide });
-    this.trees = treeGeometries().map((g, i) => { const t = new Tier(g, i <= 1 ? leafMat : treeMat, 24000, scene, false); t.mesh.castShadow = shadows; return t; });
+    this.trees = treeGeometries().map((g, i) => { const t = new Tier(g, treeMat, i < 3 ? 1 : 24000, scene, false); t.mesh.castShadow = shadows; if (i < 3) t.mesh.visible = false; return t; });
+    this.arvores = new Arvores(scene, shadows);
     const fade = (m: THREE.MeshStandardMaterial) => { m.onBeforeCompile = (sh) => { sh.uniforms.uNearLamp = nearLamps; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uNearLamp;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (distance(instanceMatrix[3].xz, uNearLamp.xy) < uNearLamp.z) transformed *= 0.0;"); }; return m; };
     this.lamps = new Tier(lampGeometry(), fade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 })), 9000, scene, false);
     this.lanternMat = fade(new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffd08a, emissiveIntensity: 0 }));
@@ -493,24 +370,24 @@ export class CityRenderer {
     this.roofs.finish(n);
     // trees
     const counts = [0, 0, 0, 0, 0, 0, 0];
+    const real: Tree[] = [];
     for (const c of treeChunks) for (const t of c.trees) {
+      if (t.type < 3) { real.push(t); continue; }
       const tier = this.trees[t.type];
       const k = counts[t.type];
       if (k >= tier.cap) continue;
       Q.setFromAxisAngle(Y, t.rot);
       M4.compose(V.set(t.x, t.y - 0.2, t.z), Q, S.setScalar(t.s));
       tier.mesh.setMatrixAt(k, M4);
-      if (t.type === 1) COLOR.setHSL(0.27 + (t.rot % 1) * 0.05, 0.4, 0.33);
-      else if (t.type === 3) COLOR.setHSL([0, 0.58, 0.13, 0.95, 0.33][Math.floor(t.rot) % 5], 0.75, 0.55);
+      if (t.type === 3) COLOR.setHSL([0, 0.58, 0.13, 0.95, 0.33][Math.floor(t.rot) % 5], 0.75, 0.55);
       else if (t.type === 4) COLOR.setHSL(0.26 + (t.rot % 1) * 0.08, 0.42, 0.3);
       else if (t.type === 5) COLOR.setHSL([0.0, 0.12, 0.85, 0.95, 0.75][Math.floor(t.rot) % 5], 0.8, 0.55);
       else COLOR.setRGB(1, 1, 1);
-      // jacarandas in the city get their lilac bloom
-      if (t.type === 1 && t.rot > 4.4) COLOR.setRGB(0.62, 0.5, 0.85);
       tier.mesh.setColorAt(k, COLOR);
       counts[t.type]++;
     }
     this.trees.forEach((t, i) => t.finish(counts[i]));
+    this.arvores.set(real);
     // lamps
     let l = 0;
     for (const c of lampChunks) for (const lp of c.lamps) {
