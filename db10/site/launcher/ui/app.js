@@ -403,7 +403,7 @@ function renderMe() {
   $('me-name').textContent = me ? me.name : 'Sign in';
   $('me-avatar').innerHTML = me && avatars[me.name.toLowerCase()] ? `<img src="${STORE}api/account?op=avatar&name=${encodeURIComponent(me.name)}&v=${avatars[me.name.toLowerCase()]}" alt="">` : esc(me ? me.name[0].toUpperCase() : '?');
   checkGifts();
-  $('nav-ana').hidden = !(me && me.admin); if (api.funKey && renderMe.fun !== !!(me && me.admin)) { renderMe.fun = !!(me && me.admin); api.funKey(renderMe.fun); }
+  $('nav-ana').hidden = !(me && me.admin); if (api.funKey && renderMe.fun !== !!me) { renderMe.fun = !!me; api.funKey(renderMe.fun); }
   $('me-pts').hidden = !me; if (me) { $('me-pts').textContent = `🪙 ${(me.pts || 0).toLocaleString()}`; $('me-pts').onclick = () => tab('rewards'); }
   const n = me ? me.incoming.length + unreadTotal() : 0; $('req-badge').hidden = !n; $('req-badge').textContent = n;
 }
@@ -1385,16 +1385,18 @@ function closeViewer(tell) {
 }
 
 /* ----- 🎉 fun: drawings, reactions, sounds, pranks, photo booth, watch party (ui/fx.js). It opens only with the secret shortcut
-   Ctrl+Alt+Shift+F, and only for admin accounts. Each PC checks who sent something, so a friend can't prank you back:
-   what doesn't come from an admin is ignored, and an admin's own screen ignores other admins too unless they allow it. ----- */
+   Ctrl+Alt+Shift+F (on a phone: hold the name at the top), and nothing on screen says it's there. The PC being watched decides what
+   gets through: its owner's friends and admins, never invited guests. Anyone can shut it off for themselves in the same secret window. ----- */
 const admins = new Map(), AIMED = ['draw', 'ping', 'emo', 'snd', 'prank'];
 async function adminOf(name) {
   const k = String(name || '').toLowerCase(); if (!k) return false; if (me && k === me.name.toLowerCase()) return !!me.admin;
   const c = admins.get(k); if (c && Date.now() - c.at < 300000) return c.v;
   const r = await api.apiGet({ op: 'profile', name }).catch(() => null), v = !!(r && r.profile && r.profile.admin && r.profile.name.toLowerCase() === k); if (r && !r.error) admins.set(k, { v, at: Date.now() }); return v;
 }
-const funOnMe = () => { try { return localStorage.getItem('db10-funme') === '1'; } catch { return false; } };
-const safeFromFun = k => AIMED.includes(k) && me && me.admin && !funOnMe();
+// admins are left alone unless they say so, everyone else is fair game to their friends until they say no
+const funOnMe = () => { let v = null; try { v = localStorage.getItem('db10-funme'); } catch { /* fine */ } return v === null ? !(me && me.admin) : v === '1'; };
+let funSeen = false; // the overlay's button only shows once you've opened it yourself
+const safeFromFun = k => AIMED.includes(k) && !!me && !funOnMe();
 const avUrl = n => { const v = avatars[String(n || '').toLowerCase()]; return v ? `${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}` : ''; };
 const hostName = h => (h.remote && !h.guest ? `${me.name} 📱`.slice(0, 20) : h.label);
 const spPeople = () => [{ n: me.name, r: 'host' }, ...spHosts.map(h => ({ n: hostName(h), r: h.ctl ? 'play' : 'watch' }))];
@@ -1404,7 +1406,7 @@ function peopleChanged() { if (!me || !spHosts.length) return; const m = { k: 'p
 async function hostFx(raw, h) {
   const m = cleanFx(raw); if (!m || !me || m.k === 'ppl' || !spHosts.length) return;
   const lim = h ? h.lim || (h.lim = makeLimiter()) : hostFx.lim || (hostFx.lim = makeLimiter()); if (!lim(m.k)) return;
-  if (m.k === 'say') { if (!spTv) return; } else if (h ? h.guest || !(h.remote ? me.admin : await adminOf(h.viewer)) : !me.admin) return;
+  if (m.k === 'say') { if (!spTv) return; } else if (h && (h.guest || !(h.remote || isFriend(h.viewer) || await adminOf(h.viewer)))) return;
   m.by = h ? hostName(h) : me.name;
   if (m.k === 'say') { tvChat.push({ t: h ? `${m.by}: ${m.text}` : m.text, mine: !h }); tvChat.splice(0, tvChat.length - 60); if (ovTalk === 'Watch party') ovChat(ovTalk); }
   if (m.k === 'tv') { spTv = m.on; if (m.on) tvChat.length = 0; ovNote(m.on ? `🛋 Watch party! Chat from ${ovKey()}.` : 'The watch party is over.'); peopleChanged(); }
@@ -1412,9 +1414,9 @@ async function hostFx(raw, h) {
   if (h && !safeFromFun(m.k) && api.ovSend && m.k !== 'tv') api.ovSend({ t: 'fx', m });
   ovState();
 }
-async function viewFx({ m: raw, q }) { // something fun arrives from the PC you're watching
+function viewFx({ m: raw, q }) { // something fun arrives from the PC you're watching
   const v = spView, m = cleanFx(raw); if (!v || !m || !v.stage) return; v.lim = v.lim || makeLimiter(); if (m.k !== 'ppl' && !v.lim(m.k)) return;
-  if (AIMED.includes(m.k) && (safeFromFun(m.k) || !(await adminOf(m.by.replace(/ 📱$/, ''))))) return; if (spView !== v) return;
+  if (safeFromFun(m.k)) return; // (who sent it was checked by the PC you're watching)
   if (m.k === 'ppl') { v.stage.apply(m); if (v.room) v.room.people(m.l); return; }
   if (m.k === 'tv') return setRoom(m.on);
   if (m.k === 'say' && v.room) return v.room.msg(m.by, m.text);
@@ -1426,7 +1428,7 @@ function setRoom(on) {
   else if (!on && v.room) { v.room.destroy(); v.room = null; }
 }
 function toggleFun() {
-  if (!me || !me.admin) return;
+  if (!me) return; funSeen = true;
   const v = spView;
   if (v && v.dc) {
     if (v.fun) { v.fun.destroy(); v.fun = null; return; }
@@ -1434,10 +1436,10 @@ function toggleFun() {
     if (document.pointerLockElement) document.exitPointerLock();
     v.fun = makeFunBar($('sp-box'), { stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => dcSend({ t: 'fx', m }) }); return;
   }
-  if (spHosts.length && api.ovMode) { if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
+  if (spHosts.length && api.ovMode) { ovState(); if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
   if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();
-  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then (on a phone, hold your friend's name at the top for 2 seconds): drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">Only admin accounts can open this. Friends don't see that it exists, and nothing they send can prank you.</p>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fun-me" ${funOnMe() ? 'checked' : ''}> Let other admins use it on me</label><div style="text-align:right"><button class="btn play small" id="fun-ok">Done</button></div>`); m.classList.add('fun-modal');
+  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then (on a phone, hold your friend's name at the top for 2 seconds): drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">It's a secret: nothing in DB10 shows it's here. It only works between friends.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fun-me" ${funOnMe() ? 'checked' : ''}> Let friends use it on me</label><div style="text-align:right"><button class="btn play small" id="fun-ok">Done</button></div>`); m.classList.add('fun-modal');
   m.querySelector('#fun-me').onchange = e => { try { localStorage.setItem('db10-funme', e.target.checked ? '1' : '0'); } catch { /* fine */ } }; m.querySelector('#fun-ok').onclick = () => m.remove();
 }
 async function keepPhoto(c, bytes) { // the photo booth's picture goes with your screenshots
@@ -1451,7 +1453,7 @@ let ovUp = false;
 const ovKey = () => { const g = playing && catalog.games.find(x => x.id === playing.id); return g && g.steam ? 'Shift+F1' : 'Shift+Tab'; };
 function ovState() {
   if (!(ovUp || spHosts.length) || !api.ovSend) return; const now = Date.now(), av = {}; for (const p of me ? spPeople() : []) av[p.n.toLowerCase()] = avUrl(p.n);
-  api.ovSend({ t: 'state', me: me && me.name, fun: !!(me && me.admin), tv: spTv, av, playing: playing ? playing.name : '', party: party ? { members: party.members, muted: party.muted } : null,
+  api.ovSend({ t: 'state', me: me && me.name, fun: !!me && (me.admin || funSeen), tv: spTv, av, playing: playing ? playing.name : '', party: party ? { members: party.members, muted: party.muted } : null,
     hosts: spHosts.map(h => ({ sid: h.sid, n: hostName(h), ctl: !!h.ctl })), asks: [...asks.values()].map(a => ({ id: a.id, msg: a.msg })),
     friends: [...(spTv ? [{ n: 'Watch party', live: true, game: '' }] : []), ...(me ? me.friends : []).map(n => { const p = presence.get(n.toLowerCase()), live = !!(p && now - p.at < 75000), g = live && p.game && catalog.games.find(x => x.id === p.game); return { n, live, game: g ? g.name : '', unread: (me.unread || {})[n] || 0 }; }).sort((a, b) => b.live - a.live)] });
 }

@@ -282,13 +282,11 @@ async function onOffer(d) {
 }
 // 🎉 drawings, reactions, sounds, pranks and the photo booth from the PC's side. What shows here comes from an admin account
 // (checked) or, when the PC is your own, from you; phones only receive these, they can't send them
-let stage = null, fxLim = makeLimiter(), avs = null; const admins = new Map(); fxStyle();
-async function isAdmin(n) { const k = n.replace(/ 📱$/, '').toLowerCase(); if (!admins.has(k)) { const r = await get({ op: 'profile', name: k }).catch(() => null); if (!r || !r.profile) return false; admins.set(k, !!r.profile.admin); } return admins.get(k); }
-async function onFx({ m: raw, q }) {
+let stage = null, fxLim = makeLimiter(), avs = null; fxStyle();
+function onFx({ m: raw, q }) {
   const m = cleanFx(raw), v = $('v'), box = $('fxbox'); if (!m || !pc) return;
   if (!stage) { stage = makeStage(box, { rect: () => pictureRect(v, box), video: async () => v, vol: () => (v.muted ? 0 : v.volume), avatar: n => (avs && avs[n.toLowerCase()] ? `${API}?op=avatar&name=${encodeURIComponent(n)}&v=${avs[n.toLowerCase()]}` : ''), onPhoto: c => { box.dataset.photo = '1'; onFx.photo = c; say('📸 Hold on, saving your photo…', 1500); c.toBlob(b => downloadClip(b, 'DB10 photo booth.png'), 'image/png'); } }); if (!avs) get({ op: 'avatars' }).then(r => { avs = r.avatars || {}; }).catch(() => {}); }
   if (m.k !== 'ppl' && !fxLim(m.k)) return;
-  if (['draw', 'ping', 'emo', 'snd', 'prank'].includes(m.k) && !(await isAdmin(m.by))) return; if (!stage) return;
   if (m.k === 'tv') { $('b-say').hidden = !m.on; say(m.on ? '🛋 Watch party! 💬 opens the chat.' : 'The watch party is over.', 4000); return; }
   stage.apply(m, !!q && !v.muted);
 }
