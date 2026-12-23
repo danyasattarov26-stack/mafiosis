@@ -23,7 +23,7 @@ import { CIVILIANS, OUTFITS, Person, folkLoaded, loadFolk } from "./folk";
 import { sfx } from "./audio";
 import type { Blip } from "../ui/hud";
 
-export type ShopKind = "armaria" | "roupa" | "pastelaria" | "farmacia" | "hospital" | "policia" | "mercado" | "garagem" | "casa" | "tasca";
+export type ShopKind = "armaria" | "roupa" | "pastelaria" | "farmacia" | "hospital" | "policia" | "mercado" | "garagem" | "casa" | "tasca" | "joias" | "museu" | "banco";
 export interface Shop {
   kind: ShopKind; x: number; z: number;
   /** the doorway on the building front (ground level) and the outward normal */
@@ -43,6 +43,9 @@ const INFO: Record<ShopKind, { sign: string; color: string; label: string; shop:
   policia: { sign: "PSP", color: "#2f63d6", label: "P", shop: false, name: "Police station" },
   garagem: { sign: "OFICINA DO ZÉ", color: "#ff8a1f", label: "🔧", shop: true, name: "Zé's workshop" },
   casa: { sign: "Nº 7", color: "#4fb3a5", label: "🏠", shop: true, name: "Home" },
+  joias: { sign: "JOALHARIA", color: "#d8a63a", label: "💎", shop: false, name: "Jeweller's" },
+  museu: { sign: "MUSEU DO AZULEJO", color: "#4f8fe0", label: "🏛", shop: false, name: "Tile museum" },
+  banco: { sign: "BANCO", color: "#c24a4a", label: "€", shop: false, name: "Bank" },
   tasca: { sign: "CASA DE FADO", color: "#c23b4e", label: "🎸", shop: true, name: "Fado house" },
 };
 
@@ -58,15 +61,15 @@ const OUTFIT_NAMES: Record<string, string> = {
 };
 
 // interiors sit far below the street, like the metro halls
-const IY = -150;
+export const IY = -150;
 /** width, depth and height of each kind of room */
 const DIMS = (k: ShopKind): [number, number, number] => (k === "casa" ? [10.4, 8.4, 2.9] : k === "tasca" ? [13, 10, 3.5] : k === "pastelaria" ? [13, 10, 3.7] : [15, 11, 4.4]);
 /** what the floor is made of: boards, stone tiles, painted concrete */
 const FLOOR: Partial<Record<ShopKind, number>> = { casa: 0, roupa: 0, armaria: 0, garagem: 2, tasca: 1, pastelaria: 1, farmacia: 1, mercado: 1 };
 // the rooms are plain boxes; their surfaces are drawn here, in metres: boards and tiles with joints, plaster that
 // isn't perfectly flat, and corners that go a little dark where walls meet the floor and the ceiling
-const ROOM = { uKind: { value: 0 }, uRoom: { value: new THREE.Vector3(15, 4.4, 11) } };
-function roomShader(m: THREE.MeshStandardMaterial) {
+export const ROOM = { uKind: { value: 0 }, uRoom: { value: new THREE.Vector3(15, 4.4, 11) } };
+export function roomShader(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, ROOM);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vR; varying vec3 vRn;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvR = position; vRn = normal;");
@@ -90,9 +93,9 @@ float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return m
 }
 
 /** an interior: merged boxes, a few glowing panels, its colliders and the shopkeeper */
-interface Interior { shop: Shop; group: THREE.Group; colliders: RAPIER.Collider[]; ox: number; oz: number; keeper: Person | null; spots: Spot[]; crowd: { p: Person; act: string; t: number }[]; music?: boolean }
+interface Interior { shop: Shop; group: THREE.Group; colliders: RAPIER.Collider[]; ox: number; oz: number; keeper: Person | null; spots: Spot[]; crowd: { p: Person; act: string; t: number }[]; music?: boolean; custom?: boolean }
 
-class Kit {
+export class Kit {
   geos: THREE.BufferGeometry[] = []; glow: THREE.BufferGeometry[] = [];
   boxes: { x: number; y: number; z: number; hx: number; hy: number; hz: number }[] = [];
   extra: THREE.Object3D[] = [];
@@ -151,12 +154,12 @@ export class Shops {
 
   async load() {
     const raw: { k: ShopKind; x: number; z: number }[] = await fetch(`${import.meta.env.BASE_URL}data/shops.json`).then((r) => r.json()).catch(() => []);
-    for (const [k, x, z] of [["casa", 2060, 2880], ["garagem", 2175, 2860], ["garagem", 1700, 3090], ["garagem", 2240, 2560], ["garagem", CONTINENTE.x + 60, CONTINENTE.z + 60], ["tasca", 2330, 2790], ["tasca", 1560, 2960], ["pastelaria", 2030, 3000], ["pastelaria", 2130, 2880], ["roupa", 2010, 2930]] as const) raw.push({ k, x, z });
+    for (const [k, x, z] of [["casa", 2060, 2880], ["garagem", 2175, 2860], ["garagem", 1700, 3090], ["garagem", 2240, 2560], ["garagem", CONTINENTE.x + 60, CONTINENTE.z + 60], ["tasca", 2330, 2790], ["tasca", 1560, 2960], ["joias", 1395, 1840], ["museu", 3560, 1720], ["banco", 1960, 2740], ["pastelaria", 2030, 3000], ["pastelaria", 2130, 2880], ["roupa", 2010, 2930]] as const) raw.push({ k, x, z });
     raw.push({ k: "mercado", x: CONTINENTE.x - 10, z: CONTINENTE.z - CONTINENTE.d / 2 - 4 }); // Continente, Alta de Lisboa
     const find = (x: number, z: number) => { const r = nearestRoad(x, z, 70); return r.e < 0 ? null : facade(x, z, r.x, r.z); };
     for (const s of raw) {
       let f = find(s.x, s.z);
-      if (!f && /garagem|casa|tasca/.test(s.k)) for (let d = 25; !f && d < 260; d += 25) for (let a = 0; a < 8 && !f; a++) f = find(s.x + Math.cos(a * 0.785) * d, s.z + Math.sin(a * 0.785) * d);
+      if (!f && /garagem|casa|tasca|joias|museu|banco/.test(s.k)) for (let d = 25; !f && d < 260; d += 25) for (let a = 0; a < 8 && !f; a++) f = find(s.x + Math.cos(a * 0.785) * d, s.z + Math.sin(a * 0.785) * d);
       if (!f || this.list.some((o) => Math.hypot(o.door.x - f.x, o.door.z - f.z) < 9)) continue;
       const door = new THREE.Vector3(f.x, heightAt(f.x, f.z), f.z);
       this.list.push({ kind: s.k, x: s.x, z: s.z, door, nx: f.nx, nz: f.nz, yaw: Math.atan2(f.nx, f.nz), obj: null });
@@ -193,7 +196,7 @@ export class Shops {
     add(new THREE.BoxGeometry(2.0, 2.75, 0.14), frame, 0, 1.375 - 0.2, 0.05);
     add(new THREE.PlaneGeometry(1.6, 2.35), lit, 0, 1.175 - 0.2 + 0.02, 0.13);
     add(new THREE.PlaneGeometry(1.5, 2.25), glass, 0, 1.15 - 0.2 + 0.02, 0.14);
-    if (I.shop) {
+    if (I.shop || s.kind === "joias") {
       // shop windows either side
       for (const side of [-1, 1]) {
         add(new THREE.BoxGeometry(2.4, 1.9, 0.12), frame, side * 2.5, 1.55 - 0.2, 0.04);
@@ -451,8 +454,20 @@ export class Shops {
       p.facing = s.yaw; this.rig.yaw = Math.atan2(-s.nx, -s.nz); this.rig.pitch = -0.15;
     });
   }
+  /** somewhere built by somebody else (a heist): the same fade, light and underground rules as a shop */
+  visit(v: { group: THREE.Group; x: number; z: number; w: number; d: number; h: number; dim: number; sx: number; sz: number }) {
+    this.through(() => {
+      this.scene.add(v.group); this.inside = { shop: { kind: "casa", x: v.x, z: v.z, door: new THREE.Vector3(v.x, 0, v.z), nx: 0, nz: 1, yaw: 0, obj: null }, group: v.group, colliders: [], ox: v.x, oz: v.z, keeper: null, spots: [], crowd: [], custom: true };
+      for (const [l, s] of [[this.light, -1], [this.lightB, 1]] as const) { l.color.setHex(v.dim < 1 ? 0x9fb6e0 : 0xfff0d8); l.intensity = 34 * v.dim; l.position.set(v.x + v.w * 0.24 * s, IY + v.h - 0.7, v.z); }
+      this.range = { w: v.w, d: v.d, x: v.x, z: v.z, h: v.h };
+      const p = this.player; p.spawn(v.sx, v.sz, IY + 0.05); p.underground = true; this.rig.underground = true; p.facing = Math.PI; this.rig.yaw = 0; this.rig.pitch = -0.2;
+    });
+  }
+  private range: { w: number; d: number; x: number; z: number; h: number } | null = null;
+  unvisit(at: { x: number; z: number; yaw: number }) { this.through(() => { this.dropInterior(); const p = this.player; this.ensure(at.x, at.z); p.underground = false; this.rig.underground = false; p.spawn(at.x, at.z); p.facing = at.yaw; this.rig.yaw = at.yaw + Math.PI; }); }
+  onForce: (() => void) | null = null;
   /** leave at once (death, arrest) */
-  forceOut() { this.showMenu(false); this.dropInterior(); }
+  forceOut() { if (this.inside?.custom) this.onForce?.(); this.showMenu(false); this.dropInterior(); }
 
   /** per frame on foot: streams shop fronts, walks you in and out, opens the counter */
   update(dt: number, x: number, z: number, onFoot: boolean, keyHit: (c: string) => boolean) {
@@ -470,6 +485,9 @@ export class Shops {
     if (this.busy > 0 || !onFoot) return;
     const p = this.player, v = p.vel;
     const it = this.inside;
+    if (it?.custom) { // big places: the two lamps keep near you
+      const r = this.range!, a = Math.max(r.x - r.w / 2 + 2, Math.min(r.x + r.w / 2 - 2, p.pos.x)), b = Math.max(r.z - r.d / 2 + 2, Math.min(r.z + r.d / 2 - 2, p.pos.z)); this.light.position.set(a - 3.4, IY + r.h - 0.7, b - 1.5); this.lightB.position.set(a + 3.4, IY + r.h - 0.7, b + 1.5); return;
+    }
     if (it) {
       it.keeper?.animate(dt, 0);
       // the keeper watches you
@@ -523,6 +541,8 @@ export class Shops {
     for (const s of this.list) if (s.kind === kind) { const d = Math.hypot(s.door.x - x, s.door.z - z); if (d < bd) { bd = d; best = s; } }
     return best;
   }
+  /** the front door of a place there is only one of */
+  doorOf(k: ShopKind) { const s = this.list.find((q) => q.kind === k); return s ? { x: s.door.x + s.nx * 1.3, z: s.door.z + s.nz * 1.3, yaw: s.yaw } : null; }
   /** where to stand when you come out of a hospital or police station */
   outside(s: Shop) { return { x: s.door.x + s.nx * 2, z: s.door.z + s.nz * 2, yaw: s.yaw }; }
 

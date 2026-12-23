@@ -30,6 +30,7 @@ const PAINT = [0xf2f2f0, 0xc4c8cc, 0x8a9097, 0x2b2f36, 0x101114, 0x8f1c1c, 0x1f3
 const FAST_PAINT = [0xb01212, 0xd6a21a, 0x173f9c, 0xf0f0f0, 0x101114, 0xd9591a];
 const SPEED: Record<string, number> = { street: 10, avenue: 14, motorway: 24, alley: 6, dirt: 7 };
 const DRIVE = (k: string) => k === "street" || k === "avenue" || k === "motorway";
+const _lane = { x: 0, z: 0 }, B4 = new THREE.Matrix4(), BQ = new THREE.Quaternion();
 const W4 = new THREE.Matrix4(), WQ = new THREE.Quaternion(), SQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0), YA = new THREE.Vector3(0, 1, 0), ZA = new THREE.Vector3(0, 0, 1);
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
 
@@ -58,6 +59,8 @@ interface Car {
   mind: Mind;
   /** last frame's speed change, for the brake lights */
   acc: number;
+  /** how the body sits on its springs: nose down under braking, leaning out of bends (angle, speed) */
+  dive: number; diveV: number; sway: number; swayV: number;
   /** mid U-turn: how far through (0–1), where it started and how wide */
   uturn: { u: number; x: number; z: number; yaw: number; r: number } | null;
   /** left at the kerb by its owner */
@@ -140,7 +143,7 @@ export class Traffic {
     world.createCollider(R.ColliderDesc.cuboid(half.x * 0.9, half.y * 0.8, half.z * 0.95).setTranslation(0, half.y * 0.8, 0)
       .setCollisionGroups(groups(G_VEHICLE, G_PLAYER | G_PED | G_STATIC | G_VEHICLE)), body);
     const car: Car = { bits: [], colour: 0xffffff, spin: 0, r: 0.3, key, e: edges[0], from: 0, to: 0, t: 0, v: 0, vmax: 10, x: 0, y: -500, z: 0, yaw: 0, pitch: 0, mesh, id, obj, body, half, alive: false,
-      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance|bus/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, uturn: null, parked: null, still: false, rough: false };
+      bike: key === "bike", heavy: /truck|delivery|garbage|van|ambulance|bus/.test(key), path: null, goalEdge: null, goalT: 0, errand: null, phase: 0, timer: 0, kerb: 0, next: null, mind: new Mind(), acc: 0, dive: 0, diveV: 0, sway: 0, swayV: 0, uturn: null, parked: null, still: false, rough: false };
     this.cars.push(car); return car;
   }
 
@@ -315,6 +318,34 @@ export class Traffic {
     c.x += (x - c.x) * Math.min(1, k * 2.5); c.z += (z - c.z) * Math.min(1, k * 2.5); c.y = y;
   }
 
+  /** the lane's middle `s` metres on from here, running on into the road after this one */
+  private lane(c: Car, s: number, out: { x: number; z: number }) {
+    let e = c.e, from = c.from, to = c.to, t = c.t + s;
+    if (t > e.len && c.next) { t -= e.len; e = c.next; from = to; to = e.a === from ? e.b : e.a; t = Math.min(t, e.len); }
+    const a = nodes[from], b = nodes[to], dx = (b.x - a.x) / e.len, dz = (b.z - a.z) / e.len, l = e.oneway ? (e.width > 7 ? e.width / 4 : 0) : e.width / 4, off = l + c.kerb * (e.width / 2 - l - c.half.x * 0.6) + c.mind.off;
+    out.x = a.x + dx * t - dz * off; out.z = a.z + dz * t + dx * off;
+  }
+  /** Drive it: the front wheels aim at a point ahead in the lane and the back ones follow, so it swings through a
+   *  corner on a real arc, as wide as its wheelbase asks for. */
+  private steer(c: Car, dt: number) {
+    const L = _lane, wb = c.half.z * 1.24, look = 3.2 + c.v * 0.42 + wb * 0.3; this.lane(c, look, L);
+    const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), rx = c.x - sn * wb / 2, rz = c.z - cs * wb / 2, dx = L.x - rx, dz = L.z - rz, ld = Math.hypot(dx, dz) || 1;
+    this.lane(c, 0, L); const far = Math.hypot(L.x - c.x, L.z - c.z);
+    if (far > 7 || c.t < 0) return this.place(c, dt * 6); // lost (just put here, or shoved): back to its lane the simple way
+    const al = Math.atan2(dx * cs - dz * sn, dx * sn + dz * cs), want = Math.max(-0.62, Math.min(0.62, Math.atan2(2 * wb * Math.sin(al), ld))), st = c.steer ?? 0, rate = 1.9 * dt;
+    c.steer = st + Math.max(-rate, Math.min(rate, want - st));
+    const turn = c.v * Math.tan(c.steer) / wb; c.yaw += turn * dt; const s2 = Math.sin(c.yaw), c2 = Math.cos(c.yaw), nx = rx + s2 * c.v * dt, nz = rz + c2 * c.v * dt;
+    c.x = nx + s2 * wb / 2; c.z = nz + c2 * wb / 2;
+    // how far along the road that is
+    const a = nodes[c.from], b = nodes[c.to], ex = (b.x - a.x) / c.e.len, ez = (b.z - a.z) / c.e.len, t = (c.x - a.x) * ex + (c.z - a.z) * ez; if (Math.abs(t - c.t) < 6) c.t += (Math.max(0, t) - c.t) * Math.min(1, dt * 3);
+    let y: number, pitch: number;
+    if (c.e.bridge) { y = a.y + (b.y - a.y) * Math.max(0, Math.min(1, t / c.e.len)); pitch = Math.atan2(a.y - b.y, c.e.len) * Math.cos(c.yaw - Math.atan2(ex, ez)); if (c.next && !c.next.bridge && c.e.len - t < 3) y = Math.max(y, heightAt(c.x, c.z)); }
+    else { const f = heightAt(c.x + s2 * wb / 2, c.z + c2 * wb / 2), k = heightAt(nx, nz); y = (f + k) / 2; pitch = Math.atan2(k - f, wb); }
+    c.pitch += (pitch - c.pitch) * Math.min(1, dt * 12); c.y = Math.abs(y - c.y) > 1.5 ? y : c.y + (y - c.y) * Math.min(1, dt * 14);
+    // the springs
+    const lat = c.v * turn, sp = 95, da = 9; c.diveV += ((-c.acc * 0.0062 - c.dive) * sp - c.diveV * da) * dt; c.dive += c.diveV * dt; c.swayV += ((lat * 0.0085 - c.sway) * sp - c.swayV * da) * dt; c.sway += c.swayV * dt;
+  }
+
   private green(nodeId: number, e: RoadEdge) {
     return !nodes[nodeId].light || signalPhase(this.time, nodeId, edgeEW(e)) === 2;
   }
@@ -449,9 +480,10 @@ export class Traffic {
       target = r.target;
       if (c.mind.fear <= 0 && scared) c.vmax = this.vmax(c, c.e);
       const v0 = c.v;
-      c.v += Math.max(-r.hard * dt, Math.min((c.bike ? 5 : c.heavy ? 1.8 : 3) * (scared ? 1.7 : 1) * dt, target - c.v));
-      c.acc += ((c.v - v0) / Math.max(dt, 1e-3) - c.acc) * Math.min(1, dt * 10);
-      if (c.v < 0) c.v = 0;
+      // a foot on a pedal, not a switch: the pull fades as the car gets up to speed, and it builds and eases off
+      const pull = (c.bike ? 4.5 : c.heavy ? 1.5 : 2.7) * (scared ? 1.7 : 1) * (1 - 0.55 * Math.min(1, c.v / 26)), want = Math.max(-r.hard, Math.min(pull, (target - c.v) / 0.35)), jerk = (want < c.acc ? (r.hard > 9.5 ? 60 : 24) : 5) * dt;
+      c.acc += Math.max(-jerk, Math.min(jerk, want - c.acc)); c.v = v0 + c.acc * dt; if (c.v > target && v0 <= target) { c.v = target; }
+      if (c.v < 0.05 && c.acc < 0.05) { c.v = 0; c.acc *= Math.exp(-dt * 8); }
       c.t += c.v * dt; c.spin = (c.spin + c.v * dt / c.r) % 6.2832;
       if (c.t >= c.e.len && !atGoal) {
         // the next road (picked ahead), consuming the route
@@ -463,8 +495,8 @@ export class Traffic {
         c.e = ne; c.from = n.id; c.to = ne.a === n.id ? ne.b : ne.a;
         c.vmax = this.vmax(c, ne);
       }
-      this.place(c, dt * 6);
-      this.pose(c);
+      this.steer(c, dt);
+      this.pose(c, dt);
     }
   }
 
@@ -492,13 +524,14 @@ export class Traffic {
     }
   }
 
-  private pose(c: Car) {
+  private pose(c: Car, dt = 0) {
     Q.setFromEuler(E.set(c.pitch, c.yaw, c.still && c.parked ? c.parked.roll : 0));
+    if (!dt) c.dive = c.sway = c.diveV = c.swayV = 0;
     if (c.mesh) c.mesh.setMatrixAt(c.id, M4.compose(V.set(c.x, c.y, c.z), Q, S));
     if (c.bits.length) {
-      M4.compose(V.set(c.x, c.y, c.z), Q, S);
+      M4.compose(V.set(c.x, c.y, c.z), Q, S); const sprung = c.dive || c.sway ? B4.compose(V, BQ.setFromEuler(E.set(c.pitch + c.dive, c.yaw, c.sway)), S) : M4;
       for (const b of c.bits) {
-        if (!b.hub) { b.m.setMatrixAt(b.id, M4); continue; }
+        if (!b.hub) { b.m.setMatrixAt(b.id, sprung); continue; }
         WQ.setFromAxisAngle(XA, c.spin); if (b.hub.z > 0) WQ.premultiply(SQ.setFromAxisAngle(YA, c.steer ?? 0));
         b.m.setMatrixAt(b.id, W4.compose(b.hub, WQ, S).premultiply(M4));
       }

@@ -60,6 +60,7 @@ import { Craft, CRAFTS, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
 import { BIKE_PAINT, helmet } from "./vehicles/mota";
 import { forecast, sea, storm, swell, tsunami } from "./world/sea";
+import { solids } from "./game/ragdoll";
 import { Flood } from "./game/flood";
 import { Wrecks, downed } from "./vehicles/wreck";
 import { FarTraffic } from "./game/farTraffic";
@@ -74,6 +75,7 @@ import { road } from "./vehicles/car";
 import { applyTune, cleanTune, type Tune } from "./vehicles/tuning";
 import { Friends, type Friend } from "./net/friends";
 import { Title } from "./ui/title";
+import { Heist } from "./game/heist";
 import { Missions, MISSIONS } from "./game/missions";
 import { readSave, writeSave, clearSave, type SaveGame } from "./game/save";
 import { loadArvores } from "./world/arvores";
@@ -284,7 +286,7 @@ async function boot() {
     people: (x, z, r): Shootable[] => {
       const out: Shootable[] = [];
       for (const p of peds.peds) if (p.alive && !p.dead && Math.hypot(p.x - x, p.z - z) < r) out.push(pedTarget(p));
-      return out.concat(police.people(x, z, r));
+      return out.concat(police.people(x, z, r), heist.people(x, z, r));
     },
     vehicle: (h, dmg, _at, _dir) => {
       const c = carOf(h);
@@ -369,7 +371,7 @@ async function boot() {
   const fail = (kind: "dead" | "busted") => {
     if (failKind) return;
     failKind = kind; failT = 4.5;
-    shops.forceOut();
+    missions.fail(kind === "dead" ? "You didn't make it" : "They got you"); shops.forceOut();
     if (mode === "car" && car) { const e = car.exitPoint(); car.driven = false; car = null; toFoot(e.x, e.z); }
     if (mode === "jet" && jet) { const pj = jet.pos.clone(); jet.driven = false; jet = null; toFoot(pj.x + 6, pj.z); }
     if (mode === "tram") { const d = tram.doorPoint(); tram.driving = false; toFoot(d.x, d.z); }
@@ -630,7 +632,11 @@ async function boot() {
   let hourWas = game.sky.hours, warned = -1, stormOn = false;
   const near = (x: number, z: number) => { let X = x; for (let i = 0; i < 400 && hm.heightAt(X, z) < 1; i++) X += 20; return { x: X, z }; };
   const save = readSave();
+  const heist: Heist = new Heist({ scene: game.scene, shops, player, rig, notify: (t, s) => hud.notify(t, s), say: (w, l) => missions.say(w, l), heat: (n) => { police.heat = Math.max(police.heat, n + 0.4); }, shots: () => combat.fired, spark: (x, y, z, k) => { v0.set(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.4); fx.impact(v0, null, k === "drill" || Math.random() < 0.4 ? "metal" : "dust"); }, ensure: (x, z) => shops.ensure(x, z) }), v0 = new THREE.Vector3();
+  Object.assign(window as any, { heist });
+  shops.onForce = () => { heist.clear(); missions.fail("They got you"); };
   const missions: Missions = new Missions({
+    door: (k) => shops.doorOf(k), rob: heist,
     scene: game.scene, pos: () => (mode === "sky" ? sky.pos : game.focus), mode: () => (failKind ? "fail" : mode), car: () => (mode === "car" ? car : null), boating: () => !!craft && craft.kind === "boat", height: () => game.focus.y - Math.max(0, hm.heightAt(game.focus.x, game.focus.z)), busy: () => !!failKind || player.underground || !!shops.inside || !!title?.open,
     spawn: (key, x, z, yaw) => spawnCar({ key, x, y: hm.heightAt(x, z) + 0.2, z, yaw, v: 0 }),
     boat: (x, z) => { const w = waterSpot(x, z) ?? { x, z }; addCraft("jetski", w.x, w.z, -1.6); hud.setWaypoint(w.x, w.z, true); },
@@ -650,7 +656,7 @@ async function boot() {
     });
   }
   window.addEventListener("pagehide", () => saveNow());
-  game.onFrame.push((dt) => { missions.update(title?.open ? 0 : dt); if ((saveT += dt) > 12) { saveT = 0; saveNow(); } });
+  game.onFrame.push((dt) => { if (heist.on && shops.inside && !game.paused) heist.update(dt, input); missions.update(title?.open ? 0 : dt); if ((saveT += dt) > 12) { saveT = 0; saveNow(); } });
   Object.assign(window as any, { missions, titleUi: title, saveNow });
   /** your own car, the way Zé left it */
   const myCar = () => { const yaw = rig.yaw + Math.PI, inn = shops.inside?.shop, b = inn ? roads.nearestRoad(inn.door.x + inn.nx * 4, inn.door.z + inn.nz * 4, 40) : null, x = b ? b.x : player.pos.x + Math.sin(yaw) * 7, z = b ? b.z : player.pos.z + Math.cos(yaw) * 7, k = tuned?.key ?? "coupe"; const c = spawnCar({ key: k, x, y: hm.heightAt(x, z) + 0.8, z, yaw: yaw + Math.PI / 2, v: 0 }); if (tuned) applyTune(c, tuned.tune); };
@@ -683,6 +689,8 @@ async function boot() {
     skydive: () => startDive(player.pos.x, player.pos.z),
   });
   function startDive(X: number, Z: number) { sky.start(new THREE.Vector3(X, player.pos.y + 1700, Z), new THREE.Vector3(Math.sin(player.facing) * 30, 0, Math.cos(player.facing) * 30), player.facing); player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; camView = 0; hud.notify("Free fall · WASD to steer · <kbd>F</kbd> / <kbd>Space</kbd> opens the parachute", 5); }
+  // falling: a drop you can walk off, a drop that hurts, a drop that kills
+  player.onLand = (v) => { sfx.thud(player.pos.x, player.pos.z); if (v > 9) { player.hurt(Math.min(140, (v - 8) ** 1.7 * 2.1)); rig.shake = Math.max(rig.shake, Math.min(1.2, (v - 7) * 0.09)); } };
   const flood = new Flood({ peds, cars: () => [...cars, ...police.vehicles], player, foot: () => mode === "foot", dry: () => !!shops.inside || (player.underground && mode === "foot") || !!metro.riding, you: game.focus, notify: (h, s) => hud.notify(h, s), shake: (k) => { rig.shake = Math.max(rig.shake, k); },
     // the water reaches a car in traffic or at the kerb: it becomes a loose one, a few at a time
     sweep: (x, z, depth) => { const g = traffic.take(x, z, 60, (c) => depth(c.x, c.z) > 0.5); if (g) spawnCar({ ...g, v: 0 }); } });
@@ -786,6 +794,23 @@ async function boot() {
     for (const f of friends.list.values()) if (Math.abs(f.pos.x - game.focus.x) < 330 && Math.abs(f.pos.z - game.focus.z) < 330 && f.mode !== "guest") traffic.blockers.push({ x: f.pos.x, z: f.pos.z, vx: f.vel.x, vz: f.vel.z, yaw: f.yaw, hw: f.veh ? f.veh.size.x / 2 : 0.35, hl: f.veh ? f.veh.size.z / 2 : 0.35, kind: f.veh ? "car" : "foot" });
     if (mode === "foot" && !player.underground) traffic.blockers.push({ x: player.pos.x, z: player.pos.z, vx: player.vel?.x ?? 0, vz: player.vel?.z ?? 0, yaw: 0, hw: 0.35, hl: 0.35, kind: "foot" });
     updateDrivers(dt);
+    { // everything hard that bodies can hit, and who is in the way of whom
+      solids.length = 0; const F = game.focus, near = (x: number, z: number) => Math.abs(x - F.x) < 75 && Math.abs(z - F.z) < 75, low = (y: number) => Math.abs(y - F.y) < 40;
+      const mePed = mode === "foot" && !player.underground && !shops.inside && player.state !== "climb" && player.health > 0;
+      const strike = (x: number, y: number, z: number, yaw: number, hw: number, hl: number, vx: number, vz: number, mine: boolean) => { // a moving car against anybody standing
+        const v = Math.hypot(vx, vz); if (v < 2.6) return; const s = Math.sin(yaw), k = Math.cos(yaw), touch = (px: number, pz: number) => { const dx = px - x, dz = pz - z; return Math.abs(dx * s + dz * k) < hl + 0.28 && Math.abs(dx * k - dz * s) < hw + 0.2; };
+        if (!mine && peds.points.some((p) => touch(p.x, p.z))) peds.hit(new THREE.Vector3(x, y, z), 8, 0, false, { x: vx, y: 0, z: vz }, touch);
+        if (mePed && !player.rag && Math.abs(player.pos.y - y) < 2 && touch(player.pos.x, player.pos.z)) { player.knockDown(new THREE.Vector3(vx * 0.3, 0.4, vz * 0.3), 1.6 + v * 0.06); player.hurt(Math.min(120, Math.max(3, (v - 3) * 5.5))); sfx.thud(x, z); rig.shake = Math.max(rig.shake, Math.min(1, v * 0.05)); }
+      };
+      for (const c of [...cars, ...police.vehicles]) {
+        const p = c.body.translation(); if (!near(p.x, p.z) || !low(p.y)) continue; const v = c.body.linvel(), m = c.spec.mass, up = !c.upsideDown, h = c.size.y, big = !!c.spec.heavy || h > 2;
+        solids.push({ x: p.x, y: up ? p.y : p.y - h * 0.85, z: p.z, yaw: c.heading, hw: c.size.x / 2 * 0.95, hl: c.size.z / 2, hood: big ? h : h * 0.62, roof: h, vx: v.x, vy: v.y, vz: v.z, hitBy: (nx, nz, dv) => { const i = Math.min(3, dv) * 9; if (m < 4000) c.body.applyImpulse({ x: -nx * i, y: 0, z: -nz * i }, true); } });
+        if (c !== car || mode !== "car") strike(p.x, p.y, p.z, c.heading, c.size.x / 2, c.size.z / 2, v.x, v.z, false);
+        // a loose or police car that runs into traffic knocks it loose too
+        if (c !== car && Math.hypot(v.x, v.z) > 2.5) { const g = traffic.touching(p.x, p.z, c.heading, c.size.x / 2, c.size.z / 2, v.x, v.z, dt * 2); if (g) bumped.set(spawnCar(g), { t: 1.6 + Math.random() * 1.8, worst: 0 }); }
+      }
+      for (const c of traffic.cars) if (c.alive && near(c.x, c.z) && low(c.y)) { const s = Math.sin(c.yaw) * c.v, k = Math.cos(c.yaw) * c.v, h = c.half.y * 2; solids.push({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, hw: c.half.x * 0.95, hl: c.half.z, hood: c.heavy || c.bike ? h : h * 0.62, roof: h, vx: s, vy: 0, vz: k }); if (!c.still) strike(c.x, c.y, c.z, c.yaw, c.half.x, c.half.z, s, k, false); }
+    }
 
     if (mode === "jet" && jet) {
       metro.update(dt, input, player, rig, ensure, false);

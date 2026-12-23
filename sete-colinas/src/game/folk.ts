@@ -105,6 +105,8 @@ export interface PoseIn {
   recoil: number;
   /** knocked down / thrown: limbs go loose and flail (0..1) */
   limp?: number;
+  /** 0..1 through a kick with the right foot */
+  kick?: number;
   /** off the ground: 0..1 */
   air?: number;
   swim?: number;
@@ -119,7 +121,7 @@ export interface PoseIn {
   /** holding an umbrella up in the right hand */
   brolly?: boolean;
 }
-export type Stunt = "ski" | "moto" | "prone" | "surf" | "canopy" | "fall";
+export type Stunt = "ski" | "moto" | "prone" | "surf" | "canopy" | "fall" | "rod" | "mic" | "dance";
 export const poseIn = (): PoseIn => ({ phase: 0, gait: 0, moveYaw: 0, hold: "none", aiming: false, aimPitch: 0, strike: -1, lefty: false, sit: 0, handsUp: 0, recoil: 0 });
 
 const B = {
@@ -161,7 +163,7 @@ export class Rig {
   private inv = 1;
   private act = ""; private actT = 0; private prevAct = ""; private prevT = 0; private fade = 1;
   private idleSwap = 4 + Math.random() * 10;
-  private w = { dev: 0, brl: 0, ski: 0, moto: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
+  private w = { dev: 0, brl: 0, ski: 0, moto: 0, prone: 0, surf: 0, canopy: 0, fall: 0, rod: 0, mic: 0, dance: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
   private yawS = 0;
   constructor(public model: THREE.Object3D, public key = "") {
     const byName = new Map<string, THREE.Object3D>();
@@ -322,6 +324,7 @@ export class Rig {
     let ys = this.yawS; if (Math.cos(ys) < -0.17) ys = ys > 0 ? ys - Math.PI : ys + Math.PI;
     ys = Math.max(-1.05, Math.min(1.05, ys)) * move;
     if (Math.abs(ys) > 0.01) { this.rotate("Hips", Yv, ys); this.rotate("Spine1", Yv, -ys * 0.5); this.rotate("Spine2", Yv, -ys * 0.5); }
+    if (p.kick && p.kick > 0) { const u = p.kick, back = Math.sin(Math.min(1, u / 0.4) * 1.57), a = u < 0.4 ? back * 0.75 : 0.75 - 2.2 * smooth((u - 0.4) / 0.25) + 1.45 * smooth((u - 0.65) / 0.35), kn = u < 0.45 ? back * 1.3 : 1.3 * (1 - smooth((u - 0.45) / 0.18)); this.rotate("RightUpLeg", X, a); this.rotate("RightLeg", X, kn); this.rotate("Spine1", X, 0.12 * Math.sin(u * 3.14)); this.rotate("LeftArm", X, -0.7 * Math.sin(u * 3.14)); this.rotate("RightArm", X, 0.6 * Math.sin(u * 3.14)); }
     // ---- sitting, flying through the air, swimming
     const sit = ease("sit", p.sit), air = ease("air", p.air ?? 0), swim = ease("swim", p.swim ?? 0), limp = ease("limp", p.limp ?? 0, 1 - Math.exp(-dt * 20));
     const H = this.rest.p.get("Bip01")!.y, side = (s: number, x: number, yy: number, z: number) => v3(s * x, yy, z);
@@ -410,7 +413,7 @@ export class Rig {
   private stunts(p: PoseIn, dt: number, H: number) {
     const W = this.w, f = 1 - Math.exp(-dt * 7); this.st += dt; const t = this.st;
     this.lean += ((p.stunt ? p.steer ?? 0 : 0) - this.lean) * (1 - Math.exp(-dt * 6)); const L = this.lean, D = p.drive ?? 0;
-    for (const n of ["ski", "moto", "prone", "surf", "canopy", "fall"] as const) {
+    for (const n of ["ski", "moto", "prone", "surf", "canopy", "fall", "rod", "mic", "dance"] as const) {
       const w = (W[n] += ((p.stunt === n ? 1 : 0) - W[n]) * f); if (w < 0.01) continue;
       const hips = this.b.Hips.position, arm = (s: "Left" | "Right", at: V3, pole: V3) => this.reach(`${s}Arm`, `${s}ForeArm`, `${s}Hand`, at, pole, w), leg = (s: "Left" | "Right", at: V3, pole: V3) => this.reach(`${s}UpLeg`, `${s}Leg`, `${s}Foot`, at, pole, w);
       const flat = (s: "Left" | "Right", a = 0) => this.to(`${s}Foot`, _hq.setFromAxisAngle(X, a).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
@@ -449,6 +452,14 @@ export class Rig {
           leg(s, v3(g * 0.15, 0.16 + 0.03 * g, 0.2 + sw + g * 0.06), v3(g * 0.25, 0.2, 1)); this.to(`${s}Foot`, _hq.setFromAxisAngle(X, 0.5).multiply(this.rest.w.get(B[`${s}Foot`])!), w);
           arm(s, v3(g * 0.25, H + 0.86 - pull * 0.5 + 0.012 * Math.sin(t * 5.3 + g * 2), 0.13 - pull * 0.02), v3(g, -0.55, -0.1)); this.handTo(s, v3(g * 0.1, 1, 0.05).normalize(), v3(-g * 0.3, 0, -1).normalize(), w); this.grip(s === "Left" ? "L" : "R", w);
         }
+      } else if (n === "rod") { // the rod held low in both hands; D bends the back into it, L casts it over the shoulder
+        const cast = Math.max(0, L), y = H + 0.12 + D * 0.12 + cast * 0.42; this.rotate("Spine1", X, (-0.12 * D - 0.1 * cast) * w);
+        arm("Right", v3(-0.1 - cast * 0.1, y, 0.34 - cast * 0.3), v3(-0.8, -0.7, -0.4)); arm("Left", v3(0.03, y + 0.17, 0.46 - cast * 0.34 + 0.03 * Math.sin(t * 9) * D), v3(0.8, -0.7, -0.3));
+      } else if (n === "mic") { // the microphone at the mouth, the other hand telling the story
+        this.rotate("Head", X, (-0.14 - D * 0.16) * w); this.rotate("Spine2", X, -0.08 * D * w); arm("Right", v3(-0.05, H + 0.56, 0.17), v3(-0.9, -0.6, 0.1)); arm("Left", v3(0.36 + 0.1 * Math.sin(t * 0.9), H + 0.12 + D * 0.42 + 0.05 * Math.sin(t * 1.4), 0.26 + D * 0.12), v3(0.9, -0.5, -0.4)); this.handTo("Left", v3(0.35, 0.3, 0.9).normalize(), v3(0, 1, -0.2).normalize(), w);
+      } else if (n === "dance") { // step and sway, arms up when the song says so
+        const b = t * 6.6; hips.lerp(_a.set(0.05 * Math.sin(b / 2), H - 0.035 + 0.03 * Math.abs(Math.sin(b / 2)), 0), w); this.rotate("Hips", Z, 0.09 * Math.sin(b / 2) * w); this.rotate("Spine1", Yv, 0.2 * Math.sin(b / 2) * w);
+        for (const [s, g] of SIDES) { const u = Math.max(0, Math.sin(b / 2) * g); leg(s, v3(g * (0.1 + u * 0.06), 0.09 + u * 0.1, 0.05 * u), v3(g * 0.2, 0.1, 1)); flat(s, -0.25 * u); arm(s, v3(g * (0.34 + 0.06 * Math.sin(b)), H + 0.12 + D * 0.62 + 0.08 * Math.sin(b + g), 0.26), v3(g * 0.9, -0.5, -0.3)); }
       } else { // belly to earth, arched: hips forward, arms and shins up in the wind
         hips.lerp(_a.set(0, H, 0), w); this.rotate("Spine1", X, -0.18 * w); this.rotate("Spine2", X, -0.2 * w); this.rotate("Head", X, -0.45 * w);
         for (const [s, g] of SIDES) {

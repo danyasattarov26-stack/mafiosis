@@ -185,14 +185,14 @@ export class Car {
 
   private makeBody(x: number, y: number, z: number, yaw: number) {
     const { mass } = this.spec, w = this.size.x, h = this.size.y, l = this.size.z;
-    const comY = this.radius * 0.9;
+    const comY = this.radius * (this.spec.heavy ? 0.9 : 1.15);
     this.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(_q.setFromAxisAngle(_v.set(0, 1, 0), yaw))
       .setAdditionalMassProperties(mass, { x: 0, y: comY, z: this.spec.heavy ? (this.wheelBase[0].z + this.wheelBase[2].z) / 2 : 0.05 }, { x: mass * (h * h + l * l) / 12, y: mass * (w * w + l * l) / 12, z: mass * (w * w + h * h) / 12 }, { x: 0, y: 0, z: 0, w: 1 })
       .setLinearDamping(0.05).setAngularDamping(0.6).setCanSleep(true).setCcdEnabled(true));
     const bottom = this.radius * 0.8, top = h * 0.92;
     this.collider = world.createCollider(R.ColliderDesc.cuboid(w * 0.46, (top - bottom) / 2, l * 0.48).setTranslation(0, (top + bottom) / 2, 0)
       .setDensity(0).setFriction(0.4).setRestitution(0.1)
-      .setCollisionGroups(groups(G_VEHICLE, G_STATIC | G_VEHICLE | G_PLAYER | G_PED))
+      .setCollisionGroups(groups(G_VEHICLE, G_STATIC | G_VEHICLE | G_PLAYER | G_PED)).setSolverGroups(groups(G_VEHICLE, G_STATIC | G_VEHICLE))
       .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(mass * 25), this.body);
     impactHandlers.set(this.collider.handle, (f) => this.impact(f));
     this.ctrl = world.createVehicleController(this.body);
@@ -218,7 +218,7 @@ export class Car {
   }
   private hitT = 0; private hitDv = 0; private hitV = new THREE.Vector3(); private hitDir = new THREE.Vector3();
   private crashStep(dt: number) {
-    const v = this.body.linvel(), dx = v.x - this.hitV.x, dy = v.y - this.hitV.y, dz = v.z - this.hitV.z, dv = Math.hypot(dx, dy * 0.5, dz);
+    const v = this.body.linvel(), dx = v.x - this.hitV.x, dy = v.y - this.hitV.y, dz = v.z - this.hitV.z, dv = Math.hypot(dx, dy * 0.8, dz);
     if (dv > this.hitDv) { this.hitDv = dv; this.hitDir.set(dx, 0, dz); }
     if ((this.hitT -= dt) > 0 || this.hitDv < 1.4) return;
     const hit = this.hitDv, p = this.body.translation();
@@ -244,6 +244,7 @@ export class Car {
     if (this.localHit.lengthSq() < 0.05) this.localHit.set(0, 0, -1);
     this.localHit.normalize().negate();
     const front = this.localHit.z, side = this.localHit.x;
+    if (this.upsideDown && dv > 3) this.crush(Math.min(0.3, dv * 0.022)); // landed on its roof
     if (this.dents < 24) { this.dents++; this.dent(Math.min(0.42, 0.03 + dv * 0.02), 0.6 + Math.min(0.7, dv * 0.045)); }
     if (dv > 6.5) this.drop(front > 0.5 ? "bumperF" : front < -0.5 ? "bumperR" : "");
     if (dv > 12 && front > 0.4) this.drop("hood");
@@ -276,6 +277,14 @@ export class Car {
         if (hit) { P.needsUpdate = true; m.geometry.computeVertexNormals(); }
       });
     }
+  }
+  /** the roof folds down over the cabin */
+  private crush(by: number) {
+    const y0 = this.size.y * 0.62, y1 = this.size.y; if (this.dents > 30) return; this.dents += 4;
+    for (const c of this.carro!.root.children) { if (/^wheel/.test(c.name)) continue; c.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh) return; const u = m.userData as { own?: boolean; p0?: Float32Array }; let P = m.geometry.attributes.position as THREE.BufferAttribute, hit = false;
+      for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < y0) continue; if (!u.own) { m.geometry = m.geometry.clone(); u.own = true; u.p0 = Float32Array.from({ length: P.count * 3 }, (_, j) => P.getComponent(Math.floor(j / 3), j % 3)); P = m.geometry.attributes.position as THREE.BufferAttribute; } const k = Math.min(1, (y - y0) / (y1 - y0)); P.setY(i, y - k * by * (0.7 + 0.6 * Math.abs(Math.sin(P.getX(i) * 5.1 + P.getZ(i) * 2.3)))); hit = true; }
+      if (hit) { P.needsUpdate = true; m.geometry.computeVertexNormals(); } }); }
   }
   /** a panel comes off and tumbles down the road */
   private drop(part: string) {
@@ -350,7 +359,7 @@ export class Car {
     this.ctrl.updateVehicle(dt, undefined, groups(0x8000, G_STATIC), (col) => col.handle !== this.collider.handle);
     // keep it from flipping too easily (arcade): a little roll stabiliser
     const av = this.body.angvel();
-    if (this.ctrl.wheelIsInContact(0) || this.ctrl.wheelIsInContact(2)) this.body.setAngvel({ x: av.x * 0.985, y: av.y, z: av.z * 0.985 }, true);
+    if ((this.ctrl.wheelIsInContact(0) || this.ctrl.wheelIsInContact(2)) && Math.abs(this.roll) < 0.35) this.body.setAngvel({ x: av.x * 0.985, y: av.y, z: av.z * 0.985 }, true);
     if (this.hitT > 0) this.crashStep(dt);
     const lv = this.body.linvel(); this.vPrev.set(lv.x, lv.y, lv.z);
     if (this.debris.length) this.updateDebris(dt);

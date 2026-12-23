@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_PLAYER, G_STATIC, G_VEHICLE, G_PED } from "../core/physics";
+import { Ragdoll } from "../game/ragdoll";
 import { seaHeight, tsunami } from "../world/sea";
 import { Person, Hold, Stunt } from "../game/folk";
 import { Input } from "../core/input";
@@ -37,6 +38,10 @@ export class Player {
   barred: ((x: number, z: number, dx: number, dz: number) => boolean) | null = null;
   private climbFrom = new THREE.Vector3(); private climbTo = new THREE.Vector3(); private climbT = 0;
   private downT = 0; private airT = 0;
+  /** limp: knocked over, thrown or fallen; the same simulated body everybody else has */
+  rag: Ragdoll | null = null; private wasY = 0;
+  /** landed: how fast, metres a second */
+  onLand: ((v: number) => void) | null = null;
   punchT = 0;
   /** set by the game: called when a punch lands, with the point in front of the player */
   onPunch: ((p: THREE.Vector3, dir: THREE.Vector3) => void) | null = null;
@@ -78,7 +83,7 @@ export class Player {
     }
     this.pos.set(x, gy, z);
     this.vel.set(0, 0, 0);
-    this.state = "foot";
+    this.unrag(); this.state = "foot"; this.wasY = 0;
     this.root.visible = true;
   }
 
@@ -113,7 +118,7 @@ export class Player {
 
   /** Remove from physics while driving. */
   setInVehicle(inside: boolean) {
-    this.state = inside ? "vehicle" : "foot";
+    this.unrag(); this.state = inside ? "vehicle" : "foot";
     this.root.visible = !inside;
     if (!inside) { this.root.quaternion.identity(); this.person.pose.stunt = null; }
     this.collider.setEnabled(!inside);
@@ -125,6 +130,8 @@ export class Player {
     this.armour -= a; this.health = Math.max(0, this.health - (dmg - a));
     this.hurtT = 0.35;
   }
+  /** what you carry slows you: 0…1 */
+  slow = 0;
   /** a current that carries you: flood water */
   current = { x: 0, z: 0 };
   /** seconds of the red hurt flash left */
@@ -134,6 +141,25 @@ export class Player {
     this.state = "down";
     this.downT = t;
     this.vel.copy(impulse);
+    if (!this.person.rig) return;
+    if (!this.rag || this.rag.up >= 0) {
+      this.pivot.rotation.set(0, 0, 0); this.pivot.position.set(0, 0, 0); this.root.position.copy(this.pos); this.root.rotation.set(0, this.facing, 0);
+      this.rag = new Ragdoll(this.person, this.pos.x, this.pos.y, this.pos.z, this.facing); if (this.underground) this.rag.floor = () => -1e9;
+    }
+    // a blow tips you over: the chest goes with it, the feet are left behind
+    const v = Math.hypot(impulse.x, impulse.z), k = v > 0.5 ? 1.15 : 1; this.rag.push(impulse.x * 0.75, impulse.y, impulse.z * 0.75, impulse.x * k + (v < 0.5 ? (Math.random() - 0.5) * 1.4 : 0), impulse.y * 0.9, impulse.z * k + (v < 0.5 ? (Math.random() - 0.5) * 1.4 : 0));
+  }
+  private unrag() { if (!this.rag) return; this.person.rig?.endRag(); this.rag = null; }
+  /** the limp body, until it has come to rest and got up again */
+  private limp(dt: number) {
+    const r = this.rag!; r.tone = this.health > 0 ? 1 : 0; this.downT -= dt;
+    const w = this.underground ? -1e9 : heightAt(this.pos.x, this.pos.z) < 0 || tsunami.t >= 0 ? seaHeight(this.pos.x, this.pos.z) : -1e9; if (w > r.p[1] - 0.4) { r.float(w, this.current.x, this.current.z, dt); if (this.downT < 0 && this.health > 0) { this.unrag(); this.state = "swim"; return; } }
+    r.step(dt); if (r.impact > 3.5) { this.onLand?.(r.impact); } r.impact = 0;
+    const J = r.points(); this.pos.set(J[0].x, r.up > 0 ? Math.min(J[0].y, J[11].y + 0.1, J[14].y + 0.1) - 0.08 : J[0].y - 0.12, J[0].z); this.speed = 0;
+    this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + RADIUS + HALF, z: this.pos.z });
+    if (r.up >= 1) { this.facing = r.yaw; this.root.rotation.set(0, r.yaw, 0); this.root.position.copy(this.pos); this.unrag(); this.state = "foot"; this.vel.set(0, 0, 0); this.wasY = 0; return; }
+    if (this.health > 0 && r.up < 0 && this.downT <= 0 && (r.still > 0.25 || this.downT < -6)) r.getUp();
+    this.root.position.copy(this.pos); this.root.rotation.set(0, 0, 0); this.pivot.rotation.set(0, 0, 0); this.pivot.position.set(0, 0, 0); this.person.rig!.rag(J);
   }
 
   update(dt: number, input: Input | null, camYaw: number) {
@@ -141,6 +167,7 @@ export class Player {
     this.punchT = Math.max(0, this.punchT - dt);
     this.strikeT = Math.max(0, this.strikeT - dt);
     this.recoil = Math.max(0, this.recoil - dt * 8);
+    if (this.rag) { if (this.state === "down") return this.limp(dt); this.unrag(); }
     const t = this.body.translation();
     const feetY = t.y - RADIUS - HALF;
 
@@ -171,7 +198,7 @@ export class Player {
     const water = this.underground ? 0 : (heightAt(t.x, t.z) < 0 || tsunami.t >= 0 ? seaHeight(t.x, t.z) : WATER_LEVEL) - feetY;
     const swimming = water > 1.35;
     if (this.state !== "down") this.state = swimming ? "swim" : "foot";
-    const maxSpeed = this.state === "swim" ? (sprint ? 3.6 : 2.2) : sprint ? 7.2 : 3.4;
+    const maxSpeed = (this.state === "swim" ? (sprint ? 3.6 : 2.2) : sprint ? 7.2 : 3.4) * (1 - this.slow);
     const accel = this.grounded || this.state === "swim" ? 14 : 3;
     if (this.state === "down") {
       this.vel.x = damp(this.vel.x, 0, 3, dt); this.vel.z = damp(this.vel.z, 0, 3, dt);
@@ -188,11 +215,12 @@ export class Player {
       this.vel.y = (target - feetY) * 3;
       if (input?.jumpHit) this.vel.y = 3;
     } else {
-      this.vel.y -= 20 * dt;
+      this.vel.y -= 13 * dt;
       if (this.grounded && this.vel.y < 0) this.vel.y = -1;
-      if (input && this.grounded && input.jumpHit && this.state === "foot") { this.vel.y = 6.2; this.grounded = false; }
+      if (input && this.grounded && input.jumpHit && this.state === "foot") { this.vel.y = 4.6; this.grounded = false; }
     }
 
+    this.wasY = this.vel.y;
     const desired = { x: (this.vel.x + this.current.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.current.z) * dt };
     this.ctrl.computeColliderMovement(this.collider, desired, undefined, groups(G_PLAYER, G_STATIC | G_VEHICLE));
     const mv = this.ctrl.computedMovement();
@@ -201,6 +229,8 @@ export class Player {
     // never fall through the terrain
     const gh = heightAt(nx, nz);
     if (!this.underground && ny - RADIUS - HALF < gh - 0.6) { ny = gh + RADIUS + HALF; this.vel.y = 0; this.grounded = true; }
+    // coming down hard: knees first, then the rest of you
+    if (this.grounded && this.wasY < -7.2 && this.state === "foot") { const v = -this.wasY; this.onLand?.(v); if (v > 8.6) { this.pos.set(nx, ny - RADIUS - HALF, nz); this.knockDown(new THREE.Vector3(this.vel.x, -1.5, this.vel.z), 0.8 + Math.min(2.5, (v - 8) * 0.25)); return; } }
     if (this.grounded && this.vel.y < 0) this.vel.y = 0;
     if (mv.y > desired.y + 0.001 && this.vel.y > 0 && Math.abs(mv.y) < 1e-4) this.vel.y = 0; // hit a ceiling
 

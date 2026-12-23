@@ -198,3 +198,9 @@ body.cutscene .hud, body.cutscene .touch, body.cutscene .touch-bar { display: no
 .ms-card { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font: 900 clamp(44px, 6.4vw, 92px)/1 var(--display); letter-spacing: -.02em; color: var(--cal); text-shadow: 0 4px 30px rgba(0,0,0,.75); opacity: 0; transition: opacity .5s; pointer-events: none; } .ms-card.on { opacity: 1; } .ms-card small { display: block; margin-top: 14px; font: 500 20px var(--ui); letter-spacing: 0; color: #fff; } .ms-card.good { color: var(--amarelo); } .ms-card.bad { color: #ff6b5b; }
 .ph-list button[disabled] { opacity: .45; }
 @media (max-width: 760px), (max-height: 460px) { .ms-obj { font-size: 15px; bottom: auto; top: 74px; } .ms-talk { font-size: 14px; bottom: auto; top: 118px; } .ms-clock { font-size: 28px; top: 30px; } .tt-sub { margin-bottom: 18px; } .tt-name { font-size: 78px; } .tt nav button { padding-block: 5px; } }
+
+.ht-hud { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); min-width: 240px; padding: 12px 18px; text-align: center; font: 600 16px/1.4 var(--ui); color: #fff; background: rgba(12,14,18,.82); border-radius: 12px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.ht-hud.on { opacity: 1; } .ht-hud p { margin: 0; } .ht-hud svg { width: 170px; display: block; margin: 0 auto 8px; }
+.ht-hud kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; background: #fff; color: #14161a; font: inherit; }
+.ht-bar { height: 7px; margin-top: 9px; border-radius: 4px; background: rgba(255,255,255,.18); overflow: hidden; } .ht-bar i { display: block; height: 100%; background: #ffb81c; }
+@media (max-width: 760px), (max-height: 460px) { .ht-hud { top: 34%; font-size: 14px; padding: 8px 12px; } .ht-hud svg { width: 110px; } }

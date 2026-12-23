@@ -26,7 +26,7 @@ const falloff = (x?: number, z?: number) => (x === undefined || z === undefined 
 
 // ---------- samples ----------
 const FILES = ["engine", "city", "birds", "pistol", "shotgun", "rifle", "punch", "explosion", "crash", "horn", "siren",
-  "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash", "chuva", "trovao", "ladrar", "miar", "gaivota", "asas"] as const;
+  "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash", "chuva", "trovao", "ladrar", "miar", "gaivota", "asas", "estadio", "golo"] as const;
 export type SoundKey = typeof FILES[number] | "cavaquinho" | "metro";
 const BUF: Partial<Record<SoundKey, AudioBuffer>> = {};
 /** the busker's tune: our own little fado-ish waltz, plucked string by string (Karplus–Strong) */
@@ -148,6 +148,9 @@ export const sfx = {
   seeker(locked: boolean) { tone(locked ? 1650 : 720, locked ? 1650 : 690, locked ? 0.1 : 0.09, 0.09, "square"); },
   /** a carriage's doors: chime, then air */
   doors(x: number, z: number, open: boolean) { if (!open) [988, 784, 988, 784].forEach((f, i) => setTimeout(() => tone(f, f, 0.14, 0.12, "sine", x, z), i * 150)); else tone(660, 660, 0.2, 0.1, "sine", x, z); setTimeout(() => burst(0.5, 2600, 0.8, 0.16, x, z), open ? 60 : 500); },
+  whistle(x: number, z: number, long = false) { for (const [t, d] of long ? [[0, 0.35], [450, 0.35], [900, 0.9]] : [[0, 0.32]]) setTimeout(() => { for (const f of [2380, 2510]) tone(f, f * 1.01, d, 0.13, "sine", x, z); burst(d, 2600, 6, 0.1, x, z, "bandpass"); }, t); },
+  kick(x: number, z: number, hard: number) { burst(0.05, 1400, 1, 0.25 + hard * 0.35, x, z); tone(150, 62, 0.11, 0.35 + hard * 0.4, "sine", x, z); },
+  splash(x: number, z: number, big = 0.4) { burst(0.35 + big * 0.4, 1500, 0.7, big, x, z, "bandpass"); },
   click() { tone(1800, 1200, 0.03, 0.2, "square"); },
   reload() { if (play("reload", 0.6)) return; tone(900, 700, 0.05, 0.15, "square"); setTimeout(() => tone(600, 500, 0.06, 0.18, "square"), 260); },
   punch(x?: number, z?: number) { if (play("punch", 0.7, x, z)) return; burst(0.08, 900, 1, 0.6, x, z); tone(110, 50, 0.1, 0.5, "sine", x, z); },

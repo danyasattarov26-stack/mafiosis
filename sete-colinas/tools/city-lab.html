@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000"><div id="ui"></div><script type="module">
+import * as THREE from "three";
+import { initPhysics, world } from "/src/core/physics.ts"; import { loadFolkAll } from "/src/game/folk.ts"; import * as SL from "/src/world/stadium.ts"; import { Football } from "/src/game/football.ts";
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(960, 540); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 3000); s.background = new THREE.Color(0x9cc4e8); const sun = new THREE.DirectionalLight(0xfff2dc, 3); s.add(sun, sun.target, new THREE.HemisphereLight(0xcfe2ff, 0x8a7a60, 1.3));
+await initPhysics(); await loadFolkAll(["m02", "m04", "m06", "m09", "m17", "f01", "f05", "bernardo"]);
+const S = SL.STADIUM, g = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb8b09c })); g.position.set(S.x, S.y, S.z); g.receiveShadow = true; s.add(g);
+const st = new SL.Stadium(); s.add(st.group); const player = { pos: new THREE.Vector3(S.x, S.y, S.z + 37), state: "foot", speed: 0, facing: 0, person: { pose: {} } }, foot = new Football(s, st, { notify: (h) => (window.said = h), player, earn() {} });
+Object.assign(window, { THREE, s, c, r, st, foot, player, S, sun, run: (n, h = 15.4, night = 0) => { for (let i = 0; i < n; i++) foot.update(1 / 30, h, player.pos, night, true, null); }, look: (x, y, z, a, b, e) => { c.position.set(S.x + x, S.y + y, S.z + z); c.lookAt(S.x + a, S.y + b, S.z + e); sun.position.set(S.x + 80, S.y + 120, S.z + 60); sun.target.position.set(S.x, S.y, S.z); r.render(s, c); return [r.info.render.calls, r.info.render.triangles]; }, READY: 1 });
+</script>

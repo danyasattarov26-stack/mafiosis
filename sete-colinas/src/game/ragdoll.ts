@@ -4,6 +4,13 @@
 import * as THREE from "three";
 import { groundAt as heightAt } from "../world/passeio";
 import type { Person } from "./folk";
+import { G_DEBRIS, G_STATIC, groups, R, world } from "../core/physics";
+
+/** something hard and moving that bodies hit: a car, with a low bonnet and a cabin. Filled in every frame by the game */
+export interface Solid { x: number; y: number; z: number; yaw: number; hw: number; hl: number; hood: number; roof: number; vx: number; vy: number; vz: number; hitBy?: (nx: number, nz: number, dv: number) => void }
+export const solids: Solid[] = [];
+/** how high a car is `f` of the way from its tail (−1) to its nose (1): boot, back window, roof, windscreen, bonnet */
+const profile = (s: Solid, f: number) => { const w = f > 0.5 ? 0 : f > 0.12 ? (0.5 - f) / 0.38 : f > -0.55 ? 1 : f > -0.8 ? (f + 0.8) / 0.25 : 0; return s.hood + (s.roof - s.hood) * (s.roof - s.hood < 0.25 ? 1 : w); };
 
 export const RAG_BONES = ["Hips", "Spine2", "Head", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand",
   "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"] as const;
@@ -39,6 +46,12 @@ export class Ragdoll {
   /** getting up: 0..1, or -1 */
   up = -1;
   yaw = 0;
+  /** hardest knock since it was last read: metres a second lost at once by the head or the trunk */
+  impact = 0;
+  /** what they stand on: the ground, unless they're somewhere below or above it */
+  floor: (x: number, z: number) => number = heightAt;
+  /** how much they brace: a living body holds itself together a little, a dead one doesn't */
+  tone = 1;
 
   constructor(person: Person, x: number, y: number, z: number, yaw: number) {
     const rig = person.rig!;
@@ -95,6 +108,9 @@ export class Ragdoll {
         P[i] += vx; P[i + 1] += vy + G * h * h; P[i + 2] += vz;
       }
       ratio = 1;
+      // joints are not oiled hinges: neighbours drag each other along, so limbs swing heavily instead of flapping
+      const drag = 0.035 + 0.05 * this.tone;
+      for (const [a, b] of LIMBS) { const i = a * 3, j = b * 3; for (let k = 0; k < 3; k++) { const va = P[i + k] - O[i + k], vb = P[j + k] - O[j + k], d = (vb - va) * drag; O[i + k] -= d * 0.5; O[j + k] += d; } }
       for (let it = 0; it < ITER; it++) {
         for (const c of this.cons) {
           const a = c.a * 3, b = c.b * 3;
@@ -106,11 +122,55 @@ export class Ragdoll {
           P[b] -= dx * f; P[b + 1] -= dy * f; P[b + 2] -= dz * f;
         }
         this.hinges();
-        if (it === 2 || it === ITER - 1) this.ground(h, it === ITER - 1);
+        if (it === 2 || it === ITER - 1) { this.ground(h, it === ITER - 1); if (solids.length) this.cars(h); }
       }
       for (let i = 0; i < N * 3; i += 3) vmax = Math.max(vmax, Math.hypot(P[i] - O[i], P[i + 1] - O[i + 1], P[i + 2] - O[i + 2]) / h);
     }
+    this.walls(h);
     if (vmax < 0.35) { this.still += dt; if (this.still > 1.2) this.sleeping = true; } else this.still = 0;
+  }
+
+  /** cars: the bumper takes the legs, the body folds onto the bonnet, slides up the windscreen or is thrown off the side */
+  private cars(h: number) {
+    const P = this.p, O = this.o;
+    for (const s of solids) {
+      if (Math.abs(P[0] - s.x) > s.hl + 2.2 || Math.abs(P[2] - s.z) > s.hl + 2.2 || P[1] > s.y + s.roof + 2) continue;
+      const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw); let worst = 0, wx = 0, wz = 0;
+      for (let i = 0; i < N; i++) {
+        const j = i * 3, r = RAD[i], dx = P[j] - s.x, dz = P[j + 2] - s.z, u = dx * cs - dz * sn, f = dx * sn + dz * cs, y = P[j + 1] - s.y;
+        const pu = s.hw + r - Math.abs(u), pf = s.hl + r - Math.abs(f); if (pu <= 0 || pf <= 0 || y < 0.2) continue; // (flat on the road, it goes over them)
+        const top = profile(s, f / s.hl) + r, pt = top - y; if (pt <= 0) continue;
+        let nx = 0, ny = 0, nz = 0, d = 0;
+        if (pt < pu && pt < pf * 1.6) { // on top: the windscreen leans, so it pushes back as well as up
+          const g = (profile(s, f / s.hl + 0.06) - profile(s, f / s.hl - 0.06)) / (0.12 * s.hl), l = Math.hypot(g, 1); ny = 1 / l; nx = -g / l * sn; nz = -g / l * cs; d = pt * ny;
+        } else if (pu < pf) { const k = Math.sign(u) || 1; nx = cs * k; nz = -sn * k; d = pu; } else { const k = Math.sign(f) || 1; nx = sn * k; nz = cs * k; d = pf; }
+        const vx = (P[j] - O[j]) / h - s.vx, vy = (P[j + 1] - O[j + 1]) / h - s.vy, vz = (P[j + 2] - O[j + 2]) / h - s.vz, vn = vx * nx + vy * ny + vz * nz;
+        d = Math.min(d, 0.12); P[j] += nx * d; P[j + 1] += ny * d; P[j + 2] += nz * d;
+        // the part of the speed that goes into the metal is gone (it dents); along it the body slides
+        const slip = vn < 0 ? 0.88 : 0.97, out = vn < 0 ? -vn * 0.12 : vn, tx = (vx - vn * nx) * slip, ty = (vy - vn * ny) * slip, tz = (vz - vn * nz) * slip;
+        O[j] = P[j] - (s.vx + tx + nx * out) * h; O[j + 1] = P[j + 1] - (s.vy + ty + ny * out) * h; O[j + 2] = P[j + 2] - (s.vz + tz + nz * out) * h;
+        if (-vn > worst) { worst = -vn; wx = nx; wz = nz; } if (i < 3 && -vn > this.impact) this.impact = -vn;
+      }
+      if (worst > 2) s.hitBy?.(wx, wz, worst);
+      if (worst > 0) { this.sleeping = false; }
+    }
+  }
+  private last = new Float32Array(N * 3); private seen = false;
+  /** walls, steps, decks and floors: no joint may pass through the city between one frame and the next */
+  private walls(h: number) {
+    const P = this.p, O = this.o, A = this.last; if (!this.seen) { this.seen = true; A.set(P); return; }
+    for (let i = 0; i < N; i++) {
+      const j = i * 3; let dx = P[j] - A[j], dy = P[j + 1] - A[j + 1], dz = P[j + 2] - A[j + 2]; const l = Math.hypot(dx, dy, dz);
+      if (l > 0.002 && l < 6) {
+        dx /= l; dy /= l; dz /= l; const r = RAD[i], hit = world.castRayAndGetNormal(new R.Ray({ x: A[j], y: A[j + 1], z: A[j + 2] }, { x: dx, y: dy, z: dz }), l + r, false, undefined, groups(G_DEBRIS, G_STATIC));
+        if (hit) {
+          const n = hit.normal, t = Math.max(0, hit.timeOfImpact), vx = (P[j] - O[j]) / h, vy = (P[j + 1] - O[j + 1]) / h, vz = (P[j + 2] - O[j + 2]) / h, vn = vx * n.x + vy * n.y + vz * n.z;
+          const over = r - ((P[j] - A[j] - dx * t) * n.x + (P[j + 1] - A[j + 1] - dy * t) * n.y + (P[j + 2] - A[j + 2] - dz * t) * n.z);
+          if (over > 0 && vn < 0.5) { P[j] += n.x * over; P[j + 1] += n.y * over; P[j + 2] += n.z * over; const k = n.y > 0.5 ? 0.8 : 0.93, o = vn < 0 ? -vn * 0.15 : vn; O[j] = P[j] - ((vx - vn * n.x) * k + n.x * o) * h; O[j + 1] = P[j + 1] - ((vy - vn * n.y) * k + n.y * o) * h; O[j + 2] = P[j + 2] - ((vz - vn * n.z) * k + n.z * o) * h; if (i < 3 && -vn > this.impact) this.impact = -vn; }
+        }
+      }
+      A[j] = P[j]; A[j + 1] = P[j + 1]; A[j + 2] = P[j + 2];
+    }
   }
 
   /** knees only fold back and elbows only fold forward: a joint on the wrong side of its limb is put right */
@@ -132,12 +192,12 @@ export class Ragdoll {
   private ground(h: number, friction: boolean) {
     const P = this.p, O = this.o;
     for (let i = 0; i < N; i++) {
-      const j = i * 3, g = heightAt(P[j], P[j + 2]) + RAD[i];
+      const j = i * 3, g = this.floor(P[j], P[j + 2]) + RAD[i];
       if (P[j + 1] >= g + (friction ? 0.02 : 0)) continue;
       P[j + 1] = Math.max(P[j + 1], g);
       if (!friction) continue;
       const vy = P[j + 1] - O[j + 1];
-      if (vy < 0) O[j + 1] = P[j + 1] + vy * 0.15;
+      if (vy < 0) { O[j + 1] = P[j + 1] + vy * 0.15; if (i < 3 && -vy / h > this.impact) this.impact = -vy / h; }
       const dx = P[j] - O[j], dz = P[j + 2] - O[j + 2], sp = Math.hypot(dx, dz);
       const k = sp > 0 ? Math.max(0, sp - 8.5 * h * h) / sp : 0;
       O[j] = P[j] - dx * k; O[j + 2] = P[j + 2] - dz * k;
@@ -150,13 +210,15 @@ export class Ragdoll {
     // facing from the hips: character left is +x
     const lx = P[27] - P[36], lz = P[29] - P[38];
     this.yaw = Math.atan2(-lz, lx);
-    this.from.set(P);
+    this.from.set(P); this.seen = false;
+    { const y = Math.min(P[1], P[34], P[43]) + 0.3, hit = world.castRay(new R.Ray({ x: P[0], y: Math.max(P[1], y) + 0.2, z: P[2] }, { x: 0, y: -1, z: 0 }), 1.6, false, undefined, groups(G_DEBRIS, G_STATIC)); this.base = hit ? Math.max(P[1], y) + 0.2 - hit.timeOfImpact : -1e9; }
     this.up = 0;
   }
+  private base = -1e9;
   private rise(dt: number) {
     this.up = Math.min(1, this.up + dt / 1.5);
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw), P = this.p;
-    const px = this.from[0], pz = this.from[2], gy = heightAt(px, pz);
+    const px = this.from[0], pz = this.from[2], gy = Math.max(this.floor(px, pz), this.base);
     const sx = this.stand[0], sz = this.stand[2];
     for (let i = 0; i < N; i++) {
       const j = i * 3, t = this.h(i);

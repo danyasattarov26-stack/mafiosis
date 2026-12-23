@@ -31,10 +31,12 @@ interface Step {
   exact?: boolean;
   /** what the police think of it */
   heat?: number;
+  /** walk in through this front door: the robbery runs until you are back out */
+  heist?: string; door?: "joias" | "museu" | "banco";
   /** how battered the car may be (0…100) before the job fails */
   fragile?: number;
 }
-export interface Mission { id: string; name: string; who: string; at: Pt; pay: number; hour?: number; brief: string; steps: Step[] }
+export interface Mission { id: string; name: string; who: string; at: Pt; pay: number; hour?: number; brief: string; steps: Step[]; /** a heist: opens once this job is done */ after?: string }
 
 const PRACA: Pt = [2071, 2882], CASTELO: Pt = [2230, 2470], SODRE: Pt = [1385, 3055], ROSSIO: Pt = [1890, 2440], AVENIDA: Pt = [1290, 1690], BELEM: Pt = [-4038, 4273], DOCAS: Pt = [-1500, 3900], ORIENTE: Pt = [5350, -3600], GRACA: Pt = [2560, 2060], ESTRELA: Pt = [90, 2370], SAUDE: Pt = [820, 420];
 
@@ -76,12 +78,32 @@ export const MISSIONS: Mission[] = [
     { t: "Get into the <b>Faísca GT</b>", say: ["Zé da Oficina", "The whole city put money on this. All seven viewpoints, before the sun goes down. She's yours if you make it."], run: (m) => m.park("coupe"), until: (m) => m.inMine() },
     { t: "Reach all <b>seven viewpoints</b>", need: "car", heat: 1, time: 330, gates: [[2350, 2560], GRACA, [2130, 1950], [1650, 1900], [1330, 2330], ESTRELA, [800, 2900]] },
     { t: "Back to the <b>arch</b>", go: PRACA, r: 10, need: "car", time: 120, say: ["Avó Rosa", "Come home, son. The sardines are on the grill and everybody is here."] } ] },
+  { id: "h-joias", name: "Heist: Smash and Grab", who: "Marisa", at: ROSSIO, pay: 5000, hour: 11, after: "primeiro", brief: "A jeweller's in broad daylight. Two of you, one minute, one fast car.", steps: [
+    { t: "Get into the <b>getaway car</b>", say: ["Marisa", "Glass cases, one guard, police four streets away. We walk in, we break everything, we leave. You drive."], run: (m) => m.park("kestrel"), until: (m) => m.inMine() },
+    { t: "Drive to the <b>jeweller's</b> and leave the car close", door: "joias", need: "car", r: 16, fragile: 35 },
+    { t: "Go in through the <b>front door</b>", door: "joias", need: "foot", r: 1.9, heist: "jewel", say: ["Marisa", "I'm right behind you. Hit the first case and the clock starts. Don't be greedy."] },
+    { t: "<b>Lose the police</b>", lose: true, say: ["Marisa", "Go, go, go! Car, now!"] },
+    { t: "Bring the stones to <b>Zé's</b>", go: PRACA, r: 10, say: ["Marisa", "Zé knows somebody who doesn't ask where rings come from."] } ] },
+  { id: "h-museu", name: "Heist: Blue and White", who: "Dr.ª Lurdes", at: GRACA, pay: 12000, hour: 1.5, after: "malas", brief: "One painted panel, five guards and a floor full of lasers. Nobody has to know.", steps: [
+    { t: "Get into the <b>van</b>", say: ["Dr.ª Lurdes", "A panel of tiles, stolen from my client's family long ago. We are only stealing it back. At night. Quietly."], run: (m) => m.park("van"), until: (m) => m.inMine() },
+    { t: "Drive to the <b>museum</b>", door: "museu", need: "car", r: 16 },
+    { t: "Slip in through the <b>side door</b>", door: "museu", need: "foot", r: 1.9, heist: "museum", say: ["Dr.ª Lurdes", "Walk, don't run: they hear running. Stay behind them. The beams go off for a moment, count and go. If nobody sees you, I'll add a quarter."] },
+    { t: "Get <b>clear of the police</b>", lose: true },
+    { t: "Take the panel to the <b>lawyer</b>. It breaks if you crash", go: ESTRELA, r: 10, need: "car", fragile: 55, say: ["Dr.ª Lurdes", "Drive like you are carrying eggs. Four-hundred-year-old eggs."] } ] },
+  { id: "h-banco", name: "Heist: The Big One", who: "Marisa", at: DOCAS, pay: 38000, hour: 15.5, after: "fuga", brief: "A drill, a code and a round steel door. Everything you did before was practice.", steps: [
+    { t: "Get into the <b>armoured van</b>", say: ["Marisa", "The bank by the river end of Baixa. I've been watching it for a month. First we need a proper drill."], run: (m) => m.park("van"), until: (m) => m.inMine() },
+    { t: "Take the <b>drill</b> from the building site", go: [640, 2920], need: "car", r: 9, stop: 2.5 },
+    { t: "Drive to the <b>bank</b>", door: "banco", need: "car", r: 16, fragile: 30, say: ["Marisa", "The vault code is in three pieces, in the manager's wall safe. You'll feel each number tremble under your fingers. Then the drill. Don't cook the bit."] },
+    { t: "Walk in like you <b>own the place</b>", door: "banco", need: "foot", r: 1.9, heist: "bank" },
+    { t: "Four stars. <b>Lose every one of them</b>", lose: true, say: ["Marisa", "Everybody in Lisbon is looking for us. Tunnels, alleys, the river. Anything but a straight line!"] },
+    { t: "Leave the money at the <b>docks</b>", go: DOCAS, r: 10, say: ["Marisa", "We did it. We actually did it! Bring it home."] } ] },
 ];
 
 export interface MissionDeps {
   scene: THREE.Scene; pos(): THREE.Vector3; mode(): string; car(): Car | null; boating(): boolean; height(): number; busy(): boolean;
   spawn(key: string, x: number, z: number, yaw: number): Car; boat(x: number, z: number): void; dive(x: number, z: number): void;
   stars(): number; addHeat(n: number): void; clearHeat(): void; earn(n: number): void; setHour(h: number): void;
+  door(k: "joias" | "museu" | "banco"): { x: number; z: number; yaw: number } | null; rob: { enter(key: string, door: { x: number; z: number; yaw: number }): void; clear(): void; readonly on: boolean; out: boolean; take: number; alarm: boolean; line: string };
   waypoint(x: number, z: number): void; noWaypoint(): void; notify(t: string, s?: number): void; saved(): void;
 }
 
@@ -116,11 +138,11 @@ export class Missions {
   }
   /** the job you took in the phone's Jobs app; with nothing picked there is no marker and nothing can begin */
   offer(pick?: string) { this.next = MISSIONS.find((m) => m.id === pick) ?? null; if (this.next) this.start = onRoad(this.next.at); }
-  unlocked(m: Mission) { const i = MISSIONS.indexOf(m); return this.done.has(m.id) || i === 0 || this.done.has(MISSIONS[i - 1].id); }
+  unlocked(m: Mission) { if (m.after) return this.done.has(m.id) || this.done.has(m.after); const i = MISSIONS.indexOf(m); return this.done.has(m.id) || i === 0 || this.done.has(MISSIONS[i - 1].id); }
   pick(id: string) { if (this.active) return false; if (this.next?.id === id) { this.offer(); this.d.noWaypoint(); return true; } this.offer(id); this.d.waypoint(this.start.x, this.start.z); return true; }
   get picked() { return this.next?.id ?? ""; }
   blip() { const p = this.active ? (this.showing ? this.at : null) : this.next ? this.start : null; return p ? { x: p.x, z: p.z, color: "#f5b800", label: this.active ? "◆" : this.next!.who[0], size: 1 } : null; }
-  private showing = false;
+  private showing = false; private inRob = false; private loot = 0; private quiet = false;
   say(who: string, line: string) { storyLine(line); this.talk.innerHTML = `<b>${who}</b>${line}`; this.talk.classList.add("on"); this.talkT = 3 + line.length * 0.055; }
   private big(title: string, sub: string, cls: string) { this.card.className = `ms-card on ${cls}`; this.card.innerHTML = `${title}<small>${sub}</small>`; this.cardT = 5; }
   /** leaves a car for you a few steps away */
@@ -129,20 +151,21 @@ export class Missions {
   get ride() { return this.active ? this.mine : null; }
   inMine() { return this.d.mode() === "car" && this.d.car() === this.mine; }
   private has(n: Need) { const m = this.d.mode(), c = this.d.car(); return n === "car" ? m === "car" : n === "heavy" ? m === "car" && !!c?.spec.heavy : n === "taxi" ? m === "car" && c?.spec.livery === "taxi" : n === "foot" ? m === "foot" : n === "boat" ? m === "craft" && this.d.boating() : m === n; }
-  begin(m: Mission) { this.active = m; this.began = this.t; this.mine = null; if (m.hour !== undefined) this.d.setHour(m.hour); this.big(m.name, m.brief, "start"); sfx.mission(0); this.enter(0); }
+  begin(m: Mission) { this.active = m; this.began = this.t; this.mine = null; this.loot = 0; this.quiet = false; if (m.hour !== undefined) this.d.setHour(m.hour); this.big(m.name, m.brief, "start"); sfx.mission(0); this.enter(0); }
   private enter(i: number) {
     const m = this.active!; this.step = i; if (i >= m.steps.length) return this.pass();
-    const s = m.steps[i]; this.gate = 0; this.still = 0; this.lost = 0; this.wait = 0; this.left = s.time ?? -1; this.showing = !!(s.go || s.gates || s.run);
+    const s = m.steps[i]; this.gate = 0; this.still = 0; this.lost = 0; this.wait = 0; this.left = s.time ?? -1; this.showing = !!(s.go || s.gates || s.run || s.door); this.inRob = false;
+    if (s.door) { const q = this.d.door(s.door); if (q) { this.at = { x: q.x, z: q.z, yaw: q.yaw, side: 0 }; this.d.waypoint(q.x, q.z); } }
     if (s.go || s.gates) this.aim(s.go ?? s.gates![0], s); s.run?.(this); if (s.heat) this.d.addHeat(s.heat); if (s.say) this.say(...s.say);
-    if (!s.go && !s.gates) this.d.noWaypoint();
+    if (!s.go && !s.gates && !s.door) this.d.noWaypoint();
   }
   private aim(p: Pt, s: Step) { this.at = s.exact ? { x: p[0], z: p[1], yaw: 0, side: 0 } : onRoad(p); this.d.waypoint(this.at.x, this.at.z); }
   private pass() {
-    const m = this.active!, first = !this.done.has(m.id), pay = first ? m.pay : Math.round(m.pay * 0.4); this.done.add(m.id); this.d.earn(pay); this.active = null; this.showing = false; this.d.noWaypoint();
-    this.big("Mission passed", `${m.name} · +€${pay.toLocaleString("en")}`, "good"); sfx.mission(1); this.offer(); this.d.saved();
-    const n = MISSIONS.find((x) => !this.done.has(x.id)); if (n) this.d.notify(`<b>${n.who}</b> has a job for you. It's in your phone, under <b>Jobs</b>`, 7); else this.d.notify("That was the whole story. Every job is still in your phone, under <b>Jobs</b>", 9);
+    const m = this.active!, first = !this.done.has(m.id), full = m.after ? Math.round(this.loot * (this.quiet ? 1.25 : 1)) : m.pay, pay = first ? full : Math.round(full * 0.4); this.done.add(m.id); this.d.earn(pay); this.active = null; this.showing = false; this.d.noWaypoint();
+    this.big("Mission passed", `${m.name}${this.quiet ? " · Nobody saw a thing" : ""} · +€${pay.toLocaleString("en")}`, "good"); sfx.mission(1); this.offer(); this.d.saved();
+    const n = MISSIONS.find((x) => !x.after && !this.done.has(x.id)); if (n) this.d.notify(`<b>${n.who}</b> has a job for you. It's in your phone, under <b>Jobs</b>`, 7); else this.d.notify("That was the whole story. Every job is still in your phone, under <b>Jobs</b>", 9);
   }
-  fail(why: string) { if (!this.active) return; const m = this.active; this.active = null; this.showing = false; this.d.noWaypoint(); this.big("Mission failed", why, "bad"); sfx.mission(2); this.offer(); this.d.notify(`Want another go at <b>${m.name}</b>? It's in your phone, under <b>Jobs</b>`, 7); }
+  fail(why: string) { if (!this.active) return; if (this.d.rob.on) this.d.rob.clear(); const m = this.active; this.active = null; this.showing = false; this.d.noWaypoint(); this.big("Mission failed", why, "bad"); sfx.mission(2); this.offer(); this.d.notify(`Want another go at <b>${m.name}</b>? It's in your phone, under <b>Jobs</b>`, 7); }
   update(dt: number) {
     this.t += dt; const P = this.d.pos();
     if ((this.talkT -= dt) < 0) this.talk.classList.remove("on"); if ((this.cardT -= dt) < 0) this.card.classList.remove("on");
@@ -154,6 +177,11 @@ export class Missions {
       return;
     }
     const m = this.active, s = m.steps[this.step]; let line = s.t;
+    if (this.inRob) { // inside: the robbery says what to do, the job waits
+      const R = this.d.rob; this.beam.visible = this.gem.visible = this.ring.visible = this.ring2.visible = false; this.clock.classList.remove("on");
+      if (R.out) { this.loot = R.take; this.quiet = !R.alarm; if (R.alarm) this.d.addHeat(m.id === "h-banco" ? 4 : m.id === "h-joias" ? 3 : 2); sfx.mission(3); return this.enter(this.step + 1); }
+      if (R.line && this.obj.innerHTML !== R.line) this.obj.innerHTML = R.line; this.obj.classList.add("on"); return;
+    }
     if (this.mine?.wrecked) return this.fail("The car is a wreck");
     if (s.fragile && this.mine && this.mine.health < s.fragile) return this.fail("You were supposed to be careful");
     if (this.left > 0 && (this.left -= dt) <= 0) return this.fail("Out of time");
@@ -162,7 +190,7 @@ export class Missions {
     // the sky-dive starts in the air, everything else gives you a minute to get back in
     if (!ok && s.need !== "foot" && (this.lost += dt) > 90) return this.fail("You walked away from the job"); if (ok) this.lost = 0;
     const d = Math.hypot(P.x - this.at.x, P.z - this.at.z); this.wait += dt;
-    const target = s.gates ? s.gates[this.gate] : s.go;
+    const target = s.gates ? s.gates[this.gate] : s.door ? ([this.at.x, this.at.z] as Pt) : s.go;
     if (s.gates) line += ` <i>${this.gate + 1}/${s.gates.length}</i>`;
     if (s.y) {
       const h = Math.abs(P.y - s.y); this.beam.visible = this.gem.visible = false; this.ring.visible = true; const R = 70, face = (g: THREE.Group, p: Pt, q: Pt) => { g.position.set(p[0], s.y!, p[1]); g.scale.setScalar(R); g.rotation.y = Math.atan2(q[0] - p[0], q[1] - p[1]); };
@@ -170,7 +198,8 @@ export class Missions {
       if (ok && d < R && h < R) this.nextGate(s);
     } else {
       this.ring.visible = this.ring2.visible = false; const on = this.showing && d < 1500; this.beam.visible = this.gem.visible = on; const r = s.r ?? (s.gates ? (s.need === "boat" ? 16 : 9) : 6); if (on) { if (s.run && !s.go) { this.place(this.at, 1.2); this.beam.visible = false; if (this.mine) this.gem.position.set(this.mine.position.x, this.mine.position.y + this.mine.size.y + 1.1 + Math.sin(this.t * 3) * 0.12, this.mine.position.z); } else this.place(this.at, r); }
-      if (target && ok && d < r && !s.until) {
+      if (target && ok && d < r && s.heist && !this.d.busy()) { this.inRob = true; this.d.rob.enter(s.heist, { x: this.at.x, z: this.at.z, yaw: this.at.yaw }); return; }
+      if (target && ok && d < r && !s.until && !s.heist) {
         if (s.stop) { const v = this.d.car()?.speed ?? 0; line = "Stop here"; this.still = v < 0.8 ? this.still + dt : 0; if (this.still > s.stop) { sfx.mission(3); return this.enter(this.step + 1); } }
         else if (s.gates) this.nextGate(s); else { sfx.mission(3); return this.enter(this.step + 1); }
       }

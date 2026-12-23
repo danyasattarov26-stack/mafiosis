@@ -194,21 +194,18 @@ export class Peds {
       }
       if (d < radius) {
         const ox = (p.x - at.x) / (d || 1), oz = (p.z - at.z) / (d || 1);
-        const r = this.limp(p);
+        const fresh = !p.rag || p.rag.up >= 0, r = this.limp(p);
         if (r && vel && sp > 2) {
           sfx.thud(p.x, p.z);
-          // the bumper sweeps the legs out, the upper body lags and folds over the bonnet, then the whole body is thrown
-          const f = 0.62 + Math.random() * 0.15, side = sp * 0.12;
-          const lift = Math.min(5.5, 0.8 + sp * 0.22);
-          r.push(vel.x * (f + 0.12) + ox * side, lift * 0.9, vel.z * (f + 0.12) + oz * side,
-            vel.x * f * 0.55 + ox * side, lift * 0.7, vel.z * f * 0.55 + oz * side);
-          if (sp > 6) this.damage(p, (sp - 5) * 9, byPlayer);
+          // the car's own shape does the rest: bumper, bonnet, windscreen (see Ragdoll.cars)
+          if (fresh) r.push(vel.x * 0.35, sp * 0.05, vel.z * 0.35, vel.x * 0.05, 0, vel.z * 0.05);
+          if (sp > 6 && fresh) this.damage(p, (sp - 5) * 9, byPlayer);
         } else if (r) {
           // a shove or a blow: knocked back from the chest up, the feet stay put
           const k = 1.2 + Math.random();
           r.push(0, 0, 0, ox * k * 2, 0.3, oz * k * 2);
         }
-        p.down = 3 + Math.random() * 2; if (!dmg) this.onVoice(p, "ei");
+        p.down = 3 + Math.random() * 2; if (!dmg && fresh) this.onVoice(p, "ei");
         this.scare(p, at.x, at.z, 12);
         if (dmg) this.damage(p, dmg, byPlayer);
       } else if (d < 25) this.scare(p, at.x, at.z, 10);
@@ -247,8 +244,11 @@ export class Peds {
   private ragStep(p: Ped, dt: number, near: boolean) {
     const r = p.rag!;
     r.step(dt);
+    r.tone = p.dead ? 0 : 1;
+    // landing on their head or their back hurts, and so does a wall
+    if (r.impact > 4) sfx.thud(p.x, p.z); if (r.impact > 7.5 && !p.dead) { this.damage(p, (r.impact - 6.5) * 9, true); p.down = Math.max(p.down, 4); } r.impact = 0;
     const J = r.points();
-    p.x = J[0].x; p.z = J[0].z; p.y = heightAt(p.x, p.z);
+    p.x = J[0].x; p.z = J[0].z; p.y = Math.max(heightAt(p.x, p.z), r.up > 0 ? J[0].y - 1 : -1e9);
     if (r.up >= 1) {
       // standing again
       p.person.rig!.endRag(); p.rag = null; p.down = 0;
