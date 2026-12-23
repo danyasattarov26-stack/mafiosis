@@ -9,13 +9,13 @@ const SHOTS: [THREE.Vector3Tuple, THREE.Vector3Tuple, THREE.Vector3Tuple, THREE.
 ];
 export class Title {
   open = true; private root: HTMLElement; private t = 0; private el: HTMLElement[] = []; private sel = 0; private cam = [0, 0, 0, 0, 0, 0];
-  constructor(save: SaveGame | null, jobs: number, on: { play(fresh: boolean): void; settings(): void; help(): void }) {
+  constructor(save: SaveGame | null, jobs: number, room: string, on: { play(fresh: boolean): void; friends(): void; settings(): void; help(): void }) {
     const r = this.root = document.createElement("div"); r.className = "tt"; const when = save ? `Day at ${String(Math.floor(save.hour)).padStart(2, "0")}:${String(Math.floor((save.hour % 1) * 60)).padStart(2, "0")} · €${Math.round(save.money).toLocaleString("en")} · ${save.done.length}/${jobs} jobs` : "";
-    r.innerHTML = `<div class="tt-in"><div class="tt-name">GLR<b>7</b></div><div class="tt-sub">Grand Lisbon Recreation 7</div><nav>${save ? `<button data-k="go">Continue<small>${when}</small></button>` : ""}<button data-k="new">New game</button><button data-k="set">Settings</button><button data-k="help">Controls</button></nav><p class="tt-ask" hidden>Start over? Your saved game will be replaced. <button data-k="yes">Start over</button><button data-k="no">Keep it</button></p></div>`;
+    r.innerHTML = `<div class="tt-in"><div class="tt-name">GLR<b>7</b></div><div class="tt-sub">Grand Lisbon Recreation 7</div><nav>${save ? `<button data-k="go">Continue<small>${when}</small></button>` : ""}<button data-k="new">New game</button><button data-k="mates">${room ? "Join your friends" : "Play with friends"}<small>${room ? `Room ${room}` : "Up to four of you, by link"}</small></button><button data-k="set">Settings</button><button data-k="help">Controls</button></nav><p class="tt-ask" hidden>Start over? Your saved game will be replaced. <button data-k="yes">Start over</button><button data-k="no">Keep it</button></p></div>`;
     document.getElementById("ui")!.append(r); this.el = [...r.querySelectorAll<HTMLElement>("nav button")];
-    const ask = r.querySelector<HTMLElement>(".tt-ask")!, act: Record<string, () => void> = { go: () => this.close(() => on.play(false)), new: () => (save ? (ask.hidden = false) : this.close(() => on.play(true))), yes: () => this.close(() => on.play(true)), no: () => (ask.hidden = true), set: on.settings, help: on.help };
+    const ask = r.querySelector<HTMLElement>(".tt-ask")!, act: Record<string, () => void> = { go: () => this.close(() => on.play(false)), new: () => (save ? (ask.hidden = false) : this.close(() => on.play(true))), yes: () => this.close(() => on.play(true)), no: () => (ask.hidden = true), mates: () => this.close(() => on.friends()), set: on.settings, help: on.help };
     r.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-k]"); if (b) act[b.dataset.k!](); });
-    window.addEventListener("keydown", this.key, true); this.mark(0);
+    window.addEventListener("keydown", this.key, true); this.mark(room ? this.el.findIndex((b) => b.dataset.k === "mates") : 0);
   }
   private key = (e: KeyboardEvent) => {
     const st = document.querySelector<HTMLElement>(".hud-settings"); if (!this.open || (st && st.style.display !== "none") || document.querySelector(".hud-help.on")) return; const c = e.code;

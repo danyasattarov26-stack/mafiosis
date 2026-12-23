@@ -53,9 +53,11 @@
         "A parachute that moves with the wind",
         "Streets with cafés, trams, buskers and police",
         "A phone with apps",
+        "Play with friends: race, Catch and shootouts for up to four",
         "Graphics settings from potato to max"
       ],
       "news": [
+        {"date": "2026-12-23", "text": "0.13.0: games with your friends! Start a room from the title screen (Play with friends), send the link, then open the phone, Friends, and pick one. Race: your car, a fresh route through the real streets every time, or to the place you marked on the map. Catch: someone is “it” and has to touch somebody to pass it on. Shootout: first to 7, and no hospital bills. The winner gets €250."},
         {"date": "2026-12-23", "text": "0.12.0: Tsunamis now destroy things. Low buildings near the shore come down in dust, trees snap, cars and street furniture are carried off, shops are gutted, and mud and wreckage stay behind. When the sea goes back you see how many buildings were lost, and by the next day the crews have cleaned up. Drivers turn back from flooded streets."},
         {"date": "2026-12-23", "text": "0.11.0: heists! Hit the jeweller's, sneak through the tile museum past guards and lasers, or crack the bank vault, all from the Jobs app. A livelier city: football matches at the stadium (you can join in), a night market, a street party with dancing, fishing and karaoke, all in the new Going out app. The sea is rebuilt, with waves that really rise, curl and break, rare storms, and very rarely a tsunami, so get to high ground. Car hits, falls and knocks now have real weight, traffic drives real curves, and thousands of road and building mistakes on the map are fixed."},
         {"date": "2026-12-23", "text": "0.10.0: play with friends! Up to four of you in the same Lisbon: open the phone, tap Friends, send the link. Also new: rain and thunderstorms with umbrellas and slippery roads, people who talk (quieter the further away they are), pigeons, gulls, dogs you can pet and cats, your own flat, cafés and a fado house to walk into, and workshops where you paint, lower and tune your car."},
@@ -80,7 +82,7 @@
           "text": "Grand Lisbon Recreation 7 is here: all of Lisbon to drive, fly, sail, surf and explore, in your browser."
         }
       ],
-      "version": "0.12.0",
+      "version": "0.13.0",
       "icon": "img/glr7-icon.png",
       "image": "img/glr7.jpg",
       "price": "Free",

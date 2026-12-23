@@ -78,6 +78,7 @@ import { pour, wetness } from "./world/terrain";
 import { road } from "./vehicles/car";
 import { applyTune, cleanTune, type Tune } from "./vehicles/tuning";
 import { Friends, type Friend } from "./net/friends";
+import { Games } from "./net/games";
 import { Title } from "./ui/title";
 import { Heist } from "./game/heist";
 import { Missions, MISSIONS } from "./game/missions";
@@ -290,7 +291,7 @@ async function boot() {
     people: (x, z, r): Shootable[] => {
       const out: Shootable[] = [];
       for (const p of peds.peds) if (p.alive && !p.dead && Math.hypot(p.x - x, p.z - z) < r) out.push(pedTarget(p));
-      return out.concat(police.people(x, z, r), heist.people(x, z, r));
+      return out.concat(police.people(x, z, r), heist.people(x, z, r), games.people(x, z, r));
     },
     vehicle: (h, dmg, _at, _dir) => {
       const c = carOf(h);
@@ -300,6 +301,7 @@ async function boot() {
       return true;
     },
     noise: (kind, x, z, dir) => {
+      if (games.shooting) { if (kind === "shot") { peds.panic(x, z, 70); animals.scare(x, z, 60); traffic.scare(x, z, 60); } return; } // the police leave a shootout between friends alone
       if (kind === "shot") {
         peds.panic(x, z, 70); animals.scare(x, z, 60); traffic.scare(x, z, 60);
         const witnessed = peds.peds.some((p) => p.alive && !p.dead && Math.hypot(p.x - x, p.z - z) < 50);
@@ -310,6 +312,7 @@ async function boot() {
       }
     },
   });
+  const gamesDied = () => { const was = games.down, on = games.died(); if (on && !was) player.knockDown(new THREE.Vector3(), 99); return on; };
   const police: Police = new Police(game.scene, player, combat);
   police.onAdopt = (c) => { cars.push(c); };
   police.ensure = (x, z) => game.chunks.ensurePhysics(x, z);
@@ -373,7 +376,7 @@ async function boot() {
   const fade = document.createElement("div"); fade.className = "hud-fade"; document.getElementById("ui")!.append(fade);
   let failKind: "dead" | "busted" | null = null, failT = 0;
   const fail = (kind: "dead" | "busted") => {
-    if (failKind) return;
+    if (failKind || (kind === "dead" && gamesDied())) return;
     failKind = kind; failT = 4.5;
     missions.fail(kind === "dead" ? "You didn't make it" : "They got you"); shops.forceOut();
     if (mode === "car" && car) { const e = car.exitPoint(); car.driven = false; car = null; toFoot(e.x, e.z); }
@@ -656,8 +659,9 @@ async function boot() {
   const restore = (s: SaveGame) => { for (const k of s.wardrobe ?? []) if ((OUTFITS as readonly string[]).includes(k)) shops.wardrobe.add(k); if (s.outfit && s.outfit !== player.person.key && (OUTFITS as readonly string[]).includes(s.outfit)) { const k = s.outfit; void loadFolk(k).then(() => { player.setOutfit(k); combat.select(combat.current); }); } if (s.tuned && CAR_SPECS[s.tuned.key]) tuned = { key: s.tuned.key, tune: cleanTune(s.tuned.tune) }; player.money = s.money; player.armour = s.armour; hourWas = game.sky.hours = s.hour; toFoot(s.x, s.z); for (const [k, c, r] of s.guns) { const id = k as Parameters<typeof combat.give>[0]; combat.give(id, 0); const q = combat.owned.get(id); if (q) { q.clip = c; q.reserve = r; } } combat.select("fists"); };
   if (titled) {
     ui.classList.add("titled"); game.sky.hours = 17.2; const speed = game.sky.speed; game.sky.speed = 0;
-    title = new Title(save, MISSIONS.length, {
+    title = new Title(save, MISSIONS.length, Friends.invited(), {
       play: (fresh) => { ui.classList.remove("titled"); game.sky.speed = speed; unlockAudio(); if (fresh) { clearSave(); missions.done.clear(); missions.offer(); hourWas = game.sky.hours = 16.9; setTimeout(() => missions.say("Zé da Oficina", "Bernardo! You're finally back in Lisbon. Have a look around. When you want work, it's all in your phone, under Jobs."), 1500); } else if (save) restore(save); if (!IS_TOUCH) game.input.lock(); },
+      friends: () => { ui.classList.remove("titled"); game.sky.speed = speed; unlockAudio(); if (save) restore(save); if (friends.code) { if (!IS_TOUCH) game.input.lock(); hud.notify(friends.list.size ? "Going to your friends…" : "Looking for your friends…", 5); } else setTimeout(() => { phone.toggle(true); phone.show("friends"); }, 950); },
       settings: () => settings.toggle(true), help: () => hud.toggleHelp(),
     });
   }
@@ -682,8 +686,31 @@ async function boot() {
     return { x: P.x, y: P.y, z: P.z, yaw: mode === "car" && car ? car.heading : mode === "craft" && craft ? craft.heading : mode === "jet" && jet ? jet.heading : mode === "sky" ? sky.heading : mode === "surf" ? surf.yaw : player.root.rotation.y, v: mode === "foot" ? player.speed : mode === "car" && car ? car.speed : mode === "craft" && craft ? craft.groundSpeed : mode === "jet" && jet ? jet.speed : 0, mode, outfit: player.person.key, hp: player.health, veh: v, weapon: combat.current, shots: combat.fired, honks, day: swell.day, hour: game.sky.hours, sky: weather.set, swell: swell.set };
   };
   game.onFrame.push((dt) => { if (!title?.open) friends.send(dt, mine); friends.update(dt, game.camera); });
-  const phone = new Phone({
-    friends, join: joinFriend,
+  // ---- games between friends
+  let lent = false;
+  /** the nearest open spot to stand on: not inside a building, against a wall or in the river */
+  const open = (x: number, z: number) => {
+    for (let r = 0; r <= 60; r += 3) for (let a = 0; a < (r ? 10 : 1); a++) { const X = x + Math.sin(a * 0.628) * r, Z = z + Math.cos(a * 0.628) * r; if (footprintFree(X, Z, 5, 5, 0, -1)) return { x: X, z: Z }; }
+    const q = roads.nearestRoad(x, z, 300); return q.e >= 0 ? { x: q.x, z: q.z } : near(x, z);
+  };
+  const games: Games = new Games({
+    scene: game.scene, friends, pos: () => { const p = mode === "car" && car ? car.position : mode === "foot" ? player.pos : game.focus; return p; }, hit: (k) => input.hit(k), touch: IS_TOUCH,
+    busy: () => (failKind ? "Not right now." : missions.active ? "Finish your job first." : player.underground || metro.riding || metro.walking ? "Come up from the metro first." : shops.inside ? "Go outside first." : mode === "foot" || mode === "car" || (mode === "craft" && craft!.groundSpeed < 12) ? "" : "Stop and get out first."),
+    notify: (t, s) => hud.notify(t, s), big: (t, s) => hud.bigText(t, s), waypoint: (p) => { if (!p) hud.clearWaypoint(); else if (hud.waypoint?.x !== p.x || hud.waypoint?.z !== p.z) hud.setWaypoint(p.x, p.z, true); }, target: () => hud.waypoint,
+    place: (x, z, yaw, wheel) => {
+      phone.toggle(false); if (mode === "car" && car) { car.driven = false; car = null; } if (mode === "craft" && craft) { craft.driven = false; craft = null; }
+      if (!wheel) { const p = open(x, z); toFoot(p.x, p.z); player.facing = yaw; return; }
+      ensure(x, z); const k = tuned?.key ?? "coupe", y = roads.deckAt(x, z); car = spawnCar({ key: k, x, y: (Number.isNaN(y) ? hm.heightAt(x, z) : y) + 0.5, z, yaw, v: 0 }); if (tuned) applyTune(car, tuned.tune); car.driven = true; player.setInVehicle(true); rig.setProfile(CAM.car); rig.yaw = yaw + Math.PI; mode = "car"; camView = 0;
+    },
+    hold: () => { if (mode === "car" && car) { const v = car.body.linvel(); car.body.setLinvel({ x: 0, y: Math.min(0, v.y), z: 0 }, true); } },
+    arm: () => { player.health = 100; lent = !combat.owned.has("pistol"); if (lent) combat.give("pistol", 90); else { combat.addAmmo("pistol", 60); combat.select("pistol"); } },
+    disarm: () => { player.health = Math.max(player.health, 100); if (lent) { combat.owned.delete("pistol"); combat.select("fists"); lent = false; } },
+    hurt: (n, dx, dz) => { player.hurt(n); fx.impact(new THREE.Vector3(player.pos.x, player.pos.y + 1.2, player.pos.z), new THREE.Vector3(-dx, 0, -dz), "blood"); sfx.hitFlesh(player.pos.x, player.pos.z); },
+    revive: (x, z) => { player.health = 100; const p = open(x, z); toFoot(p.x, p.z); player.state = "foot"; player.vel.set(0, 0, 0); }, peace: () => police.clear(), prize: (n) => { player.money += n; },
+  });
+  games.onChange = () => phone.refresh(); game.onFrame.push((dt) => { if (!title?.open) games.update(dt); }); Object.assign(window as any, { games, openSpot: open });
+  const phone: Phone = new Phone({
+    games: () => games, friends, join: joinFriend,
     input, clock: () => game.sky.clock, hours: () => game.sky.hours, setHours: (h) => { hourWas = game.sky.hours = h; }, money: () => player.money, pay: (n) => { if (player.money < n) return false; player.money -= n; return true; }, earn: (n) => { player.money += n; },
     pos: () => game.focus, onFoot: () => mode === "foot" && !player.underground && !shops.inside && !failKind && player.state === "foot", notify: (t) => hud.notify(t), waypoint: (x, z) => hud.setWaypoint(x, z), map: () => { hud.openMap(true); game.paused = true; },
     go: (x, z) => { const T = terminal.spawn; if (Math.hypot(T.x - x, T.z - z) < 60) { toFoot(T.x, T.z, T.y); return; } const p = near(x, z); toFoot(p.x, p.z); }, photo: () => new Promise((ok) => game.afterRender.push(() => ok(game.renderer.domElement.toDataURL("image/jpeg", 0.92)))),

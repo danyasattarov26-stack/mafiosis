@@ -55,10 +55,15 @@ export class Friends {
   onClock: (day: number, hour: number, sky: string, swell: number) => void = () => {};
   /** first sight of a friend after following their link */
   onArrive: ((f: Friend) => void) | null = null;
+  /** what the games between friends add to every message, and what they read from one */
+  extra: () => Record<string, unknown> = () => ({}); onExtra: (m: Record<string, unknown>, f: Friend) => void = () => {};
   private room: FamilyRoom | null = null; private sendT = 0; private since = Date.now(); private say = ""; private sayN = 0; private clockT = 0; private seenSay = new Map<string, number>(); private leads = new Map<string, number>();
   private id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); private tmp = new THREE.Vector3(); private E = new THREE.Euler(0, 0, 0, "YXZ");
   constructor(private scene: THREE.Scene) { window.addEventListener("pagehide", () => this.room?.leave()); }
   get code() { return this.room?.code ?? ""; }
+  get me() { return this.id; }
+  /** tell the others straight away */
+  soon() { this.sendT = 0; }
   get direct() { return this.room?.directCount ?? 0; }
   /** the room in the page's address, or the one you were in before a reload */
   static invited() { const q = (new URLSearchParams(location.search).get("room") ?? "").toUpperCase(); if (goodCode(q)) return q; try { const k = sessionStorage.getItem(ROOM_KEY) ?? ""; return goodCode(k) ? k : ""; } catch { return ""; } }
@@ -93,6 +98,7 @@ export class Friends {
     const s = num(m.sh, 1e9), h = num(m.hk, 1e9); if (f.shots >= 0 && s > f.shots && f.who) { f.who.pose.aiming = true; f.sayT = Math.max(f.sayT, 0); (f.who.pose as { recoil: number }).recoil = 1; const wd = WEAPONS[f.weapon as WeaponId]; if (wd && !wd.melee) sfx.shot(wd.sound ?? "pistol", x, z); } if (!Number.isNaN(s)) f.shots = s;
     if (f.honks >= 0 && h > f.honks) sfx.honk(x, z, 0.9); if (!Number.isNaN(h)) f.honks = h;
     const sn = num(m.sn, 1e6), say = String(m.s ?? ""); if (SAYINGS.includes(say) && sn > (this.seenSay.get(id) ?? 0)) { this.seenSay.set(id, sn); f.said = say; f.sayT = 6; this.notify(`<b>${f.name}</b>: ${say}`); }
+    this.onExtra(m, f);
     // clock and weather from whoever has been here longest
     const from = num(m.j, 1e14); if (!Number.isNaN(from)) this.leads.set(id, from);
     if ([...this.leads].every(([i, j]) => i === id || from <= j) && (from < this.since || (from === this.since && id < this.id))) { const hr = num(m.h, 24), d = num(m.d, 1e5), w = String(m.wx); if (!Number.isNaN(hr) && !Number.isNaN(d) && now - this.clockT > 900 && /^(auto|dry|rain|storm)$/.test(w)) { this.clockT = now; this.onClock(d, hr, w, Math.max(0, Math.min(20, num(m.sw, 20) || 0))); } }
@@ -120,7 +126,7 @@ export class Friends {
 
   send(dt: number, get: () => Mine) {
     if (!this.room || (this.sendT -= dt) > 0) return; this.sendT = this.list.size ? 1 / 12 : 0.6; const s = get(), v = s.veh; if (!Number.isFinite(s.x + s.y + s.z)) return;
-    this.room.send({ x: r2(s.x), y: r2(s.y), z: r2(s.z), r: r2(s.yaw), v: r2(s.v), m: s.mode, o: s.outfit, hp: Math.round(s.hp), w: s.weapon, sh: s.shots, hk: s.honks, j: this.since, d: s.day, h: r4(s.hour), wx: s.sky, sw: s.swell, ...(v ? { t2: v.t, k: v.k, q: v.q.toArray().map(r4), ...(v.tune ? { tn: v.tune } : {}) } : {}), ...(this.sayN ? { s: this.say, sn: this.sayN } : {}) });
+    this.room.send({ x: r2(s.x), y: r2(s.y), z: r2(s.z), r: r2(s.yaw), v: r2(s.v), m: s.mode, o: s.outfit, hp: Math.round(s.hp), w: s.weapon, sh: s.shots, hk: s.honks, j: this.since, d: s.day, h: r4(s.hour), wx: s.sky, sw: s.swell, ...(v ? { t2: v.t, k: v.k, q: v.q.toArray().map(r4), ...(v.tune ? { tn: v.tune } : {}) } : {}), ...(this.sayN ? { s: this.say, sn: this.sayN } : {}), ...this.extra() });
   }
   blips(): Blip[] { return [...this.list.values()].map((f) => ({ x: f.to.x, z: f.to.z, color: f.colour, shape: "dot" as const, size: 1.1, tag: f.name })); }
   /** a friend's car you could climb into from here */
