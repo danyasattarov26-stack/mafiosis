@@ -1,9 +1,12 @@
 // 🎉 The fun layer of remote play: drawings, pings, reactions, sounds, pranks, the photo booth and the watch-party room.
 // The same code runs in the launcher's viewer, on the phone page and in the see-through overlay on top of the game.
 // Everything is short and ends by itself; nothing here can touch files, input or the game.
+import { DRAWN, PICTURE } from './pranks.js';
 export const EMOJIS = ['😂', '😱', '🔥', '💀', '❤️', '👏', '🤡', '🎉', '😭', '👀', '🍌', '💩'];
 export const SOUNDS = { horn: '📯 Air horn', boom: '💥 Boom', womp: '🎺 Womp womp', drum: '🥁 Ba-dum tss', ding: '🔔 Ding', quack: '🦆 Quack', crickets: '🦗 Crickets', clap: '👏 Clapping' };
-export const PRANKS = { crash: ['💥 Fake crash', 3000], flip: ['🙃 Upside down', 10000], mirror: ['🪞 Mirror', 10000], potato: ['🥔 Potato mode', 15000] };
+export const PRANKS = { crash: ['💥 Fake crash', 3000], flip: ['🙃 Upside down', 10000], mirror: ['🪞 Mirror', 10000], potato: ['🥔 Potato mode', 15000],
+  bug: ['🪳 Bug on the screen', 14000], crack: ['💔 Cracked screen', 11000], update: ['🔄 Fake update', 13000], cursors: ['🖱 Fake cursors', 13000], lag: ['📶 Fake lag', 12000], drunk: ['🌀 Drunk mode', 14000], tiny: ['🔍 Tiny screen', 11000], cat: ['🐱 Cat attack', 14000], trophy: ['🏆 Fake achievement', 7000] };
+const SEEN = ['bug', 'crack', 'cursors', 'cat', 'trophy']; // small enough that whoever sends them can watch along
 export const COLORS = ['#ff4d6d', '#ffd23f', '#3ddc84', '#4cc9f0', '#ffffff'];
 const num = (v, lo = 0, hi = 1) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : null);
 const cleanText = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e]/g, ' ').trim().slice(0, n);
@@ -14,7 +17,7 @@ export function cleanFx(m) {
   if (k === 'ping') { const x = num(m.x), y = num(m.y); return x == null || y == null ? null : { k, by, x, y }; }
   if (k === 'emo') return EMOJIS.includes(m.e) ? { k, by, e: m.e } : null;
   if (k === 'snd') return Object.hasOwn(SOUNDS, m.s) ? { k, by, s: m.s } : null;
-  if (k === 'prank') return Object.hasOwn(PRANKS, m.p) ? { k, by, p: m.p } : null;
+  if (k === 'prank') return Object.hasOwn(PRANKS, m.p) ? { k, by, p: m.p, ...(m.p === 'trophy' ? { x: cleanText(m.x, 40) } : {}) } : null;
   if (k === 'photo') return { k, by };
   if (k === 'tv') return { k, by, on: !!m.on };
   if (k === 'say') { const t = cleanText(m.text, 200); return t ? { k, by, text: t } : null; }
@@ -43,6 +46,9 @@ export function playSound(name, vol = 0.5) {
     else if (name === 'clap') for (let i = 0; i < 34; i++) hiss(Math.random() * 1.5, 0.05, 0.4 * Math.random() + 0.15, 1100 + Math.random() * 1500, 1.2);
     else if (name === 'tick') tone('square', 880, 880, 0, 0.07, 0.25);
     else if (name === 'snap') hiss(0, 0.13, 0.9, 4500, 0.7);
+    else if (name === 'crack') { hiss(0, 0.05, 1, 5200, 0.5, 'highpass'); hiss(0.01, 0.35, 0.7, 2600, 0.8); for (let i = 0; i < 9; i++) { const f = 2600 + Math.random() * 4200; tone('sine', f, f * 0.97, 0.04 + Math.random() * 0.4, 0.12, 0.14); } }
+    else if (name === 'unlock') [[0, 659], [0.09, 880], [0.18, 1318]].forEach(([at, f]) => { tone('triangle', f, f, at, 0.6, 0.35); tone('sine', f * 2, f * 2, at, 0.35, 0.1); });
+    else if (name === 'meow') { const o = ac.createOscillator(), f = ac.createBiquadFilter(), a = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430, t); o.frequency.linearRampToValueAtTime(720, t + 0.18); o.frequency.linearRampToValueAtTime(640, t + 0.42); o.frequency.linearRampToValueAtTime(380, t + 0.8); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1900, t + 0.28); f.frequency.linearRampToValueAtTime(800, t + 0.8); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.7, t + 0.09); a.gain.setValueAtTime(0.7, t + 0.45); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.85); o.connect(f).connect(a).connect(out); o.start(t); o.stop(t + 0.9); }
     else if (name === 'pop') tone('sine', 500, 1100, 0, 0.1, 0.35);
   } catch { /* no sound */ }
 }
@@ -53,7 +59,8 @@ export function playSound(name, vol = 0.5) {
 export function makeStage(box, o) {
   const root = document.createElement('div'); root.className = 'fx-stage'; box.append(root);
   const cv = document.createElement('canvas'), pk = document.createElement('canvas'); pk.className = 'fx-prank'; pk.hidden = true; root.append(pk, cv);
-  const ctx = cv.getContext('2d'); let strokes = [], pings = [], raf = 0, prank = null, people = [], shots = [], dead = false;
+  const ctx = cv.getContext('2d'); let strokes = [], pings = [], raf = 0, prank = null, people = [], shots = [], dead = false, mouse = null;
+  const onMouse = e => { const b = box.getBoundingClientRect(), r = rect(), x = e.clientX - b.left - r.x, y = e.clientY - b.top - r.y; mouse = e.pointerType === 'mouse' && x >= 0 && y >= 0 && x <= r.w && y <= r.h ? { x, y } : null; }; addEventListener('pointermove', onMouse, { passive: true });
   const size = () => { const w = box.clientWidth, h = box.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); } return d; };
   const rect = () => o.rect() || { x: 0, y: 0, w: box.clientWidth, h: box.clientHeight };
   function frame() {
@@ -72,27 +79,30 @@ export function makeStage(box, o) {
     }
     ctx.globalAlpha = 1; ctx.shadowBlur = 0;
     if (prank && prank.v) drawPrank(r);
+    if (prank && prank.draw) { ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip(); ctx.translate(r.x, r.y); prank.draw(ctx, r.w, r.h, (now - prank.t0) / 1000, prank.len, mouse); ctx.restore(); }
+    if (prank && prank.stuck) { const x = r.x + r.w / 2, y = r.y + r.h / 2; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 5; ctx.shadowColor = '#000'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(x, y, 24, now / 160, now / 160 + 4.4); ctx.stroke(); ctx.shadowBlur = 0; }
     if (strokes.length || pings.length || prank) raf = requestAnimationFrame(frame);
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   function drawPrank(r) {
     const v = prank.v, vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
     const k = prank.p === 'potato', W = k ? 64 : Math.min(1280, Math.round(r.w)), H = k ? 36 : Math.round(W * r.h / r.w); if (pk.width !== W || pk.height !== H) { pk.width = W; pk.height = H; }
-    Object.assign(pk.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); pk.hidden = false;
-    const c = pk.getContext('2d'); c.save(); if (prank.p === 'flip') { c.translate(W, H); c.rotate(Math.PI); } if (prank.p === 'mirror') { c.translate(W, 0); c.scale(-1, 1); }
+    Object.assign(pk.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', imageRendering: k ? 'pixelated' : 'auto' }); pk.hidden = false;
+    const c = pk.getContext('2d'); if (prank.paint) { prank.stuck = prank.paint(c, v, W, H, (Date.now() - prank.t0) / 1000, prank.len) === true; return; } c.save(); if (prank.p === 'flip') { c.translate(W, H); c.rotate(Math.PI); } if (prank.p === 'mirror') { c.translate(W, 0); c.scale(-1, 1); }
     c.drawImage(v, 0, 0, W, H); c.restore();
   }
   const add = (cls, html, ms) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; root.append(e); if (ms) setTimeout(() => e.remove(), ms); return e; };
   const text = (cls, t, ms) => { const e = add(cls, '', ms); e.textContent = t; return e; };
   let noteBox = null;
   function note(t, ms = 5000) { noteBox = noteBox && noteBox.isConnected ? noteBox : add('fx-notes', ''); const e = document.createElement('div'); e.textContent = t; noteBox.append(e); while (noteBox.children.length > 5) noteBox.firstChild.remove(); setTimeout(() => e.remove(), ms); }
-  async function startPrank(p, by) {
-    if (prank || !PRANKS[p]) return; const ms = PRANKS[p][1], me = prank = { p, v: null };
-    let end = null;
+  async function startPrank(p, by, x) {
+    if (prank || !PRANKS[p]) return; const ms = PRANKS[p][1], me = prank = { p, v: null, len: ms / 1000, t0: Date.now() }, later = [];
+    let end = null; const cue = (s, at) => later.push(setTimeout(() => playSound(s, o.vol()), at));
     if (p === 'crash') end = add('fx-crash', '<div><b>🍌</b><h1>Oh no! Your game slipped on a banana.</h1><p>Collecting banana pieces… <span>0</span>%</p><small>ERROR CODE: BANANA_67</small></div>');
-    else { try { me.v = await o.video(p); } catch { me.v = null; } if (!me.v || prank !== me) { if (prank === me) prank = null; if (me.v && me.v.fxStop) me.v.fxStop(); return; } kick(); }
+    else if (DRAWN[p]) { const r = rect(); me.draw = DRAWN[p](r.w, r.h, x); if (p === 'crack') cue('crack', 0); if (p === 'trophy') cue('unlock', 150); if (p === 'cat') cue('meow', 4500); kick(); }
+    else { try { me.v = await o.video(p); } catch { me.v = null; } if (!me.v || prank !== me) { if (prank === me) prank = null; if (me.v && me.v.fxStop) me.v.fxStop(); return; } me.t0 = Date.now(); if (PICTURE[p]) me.paint = PICTURE[p](); kick(); }
     const t0 = Date.now(), n = end && end.querySelector('span'), iv = n && setInterval(() => { n.textContent = Math.min(100, Math.round((Date.now() - t0) / ms * 100)); }, 90);
-    me.stop = () => { if (prank !== me) return; clearInterval(iv); clearTimeout(me.t); prank = null; pk.hidden = true; if (end) end.remove(); if (me.v && me.v.fxStop) me.v.fxStop(); };
+    me.stop = () => { if (prank !== me) return; clearInterval(iv); clearTimeout(me.t); later.forEach(clearTimeout); prank = null; pk.hidden = true; if (end) end.remove(); if (me.v && me.v.fxStop) me.v.fxStop(); };
     me.t = setTimeout(() => { me.stop(); text('fx-gotcha', `😂 Pranked by ${by || 'a friend'}!`, 2600); playSound('drum', o.vol() * 0.6); }, ms);
   }
   async function photo() {
@@ -109,13 +119,13 @@ export function makeStage(box, o) {
       else if (m.k === 'ping') { pings.push({ ...m, at: Date.now() }); if (!quiet) playSound('pop', o.vol() * 0.7); kick(); }
       else if (m.k === 'emo') { const r = rect(), e = add('fx-emo', '', 2600); e.textContent = m.e; e.style.left = r.x + r.w * (0.1 + Math.random() * 0.8) + 'px'; e.style.top = r.y + r.h * 0.82 + 'px'; e.style.setProperty('--dx', Math.round(Math.random() * 120 - 60) + 'px'); }
       else if (m.k === 'snd') { if (!quiet) playSound(m.s, o.vol()); }
-      else if (m.k === 'prank') startPrank(m.p, m.by);
+      else if (m.k === 'prank') startPrank(m.p, m.by, m.x);
       else if (m.k === 'photo') photo();
       else if (m.k === 'ppl') people = m.l;
       else if (m.k === 'say') note(`${m.by}: ${m.text}`, 8000);
     },
     clear() { strokes = []; pings = []; if (prank && prank.stop) prank.stop(); prank = null; pk.hidden = true; },
-    destroy() { dead = true; cancelAnimationFrame(raf); if (prank && prank.stop) prank.stop(); root.remove(); },
+    destroy() { dead = true; removeEventListener('pointermove', onMouse); cancelAnimationFrame(raf); if (prank && prank.stop) prank.stop(); root.remove(); },
   };
 }
 // 📸 the photo: the game in a frame with everyone's picture and name around it
@@ -149,7 +159,12 @@ export function makeFunBar(host, { send, stage, rect, tv, target }) {
   row('Point', tools.draw, ...cols, tools.ping);
   row('React', ...EMOJIS.map(e => btn(e, 'Send ' + e, () => go({ k: 'emo', e }), 'emo')));
   row('Sounds', ...Object.entries(SOUNDS).map(([s, t]) => btn(t, 'Everyone hears it', () => go({ k: 'snd', s }))));
-  row('Prank', ...Object.entries(PRANKS).map(([p, [t, ms]]) => btn(t, `For ${ms / 1000} seconds, ${target || 'on their screen'}`, b => { if (go({ k: 'prank', p }, false)) { b.classList.add('on'); setTimeout(() => b.classList.remove('on'), ms); } }, 'prank')));
+  const doPrank = (p, b, x) => { if (!go({ k: 'prank', p, x }, SEEN.includes(p))) return; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), PRANKS[p][1]); };
+  let trophyB = null; const ask = document.createElement('form'), say = document.createElement('input'); ask.className = 'fx-row fx-ask'; ask.hidden = true; say.maxLength = 40; say.placeholder = 'Worst driver in Lisbon'; say.autocomplete = 'off'; ask.append(document.createElement('small'), say, btn('Send', 'It pops up on their screen', () => {}));
+  for (const n of ['keydown', 'keyup']) say.addEventListener(n, e => { e.stopPropagation(); if (n === 'keydown' && e.key === 'Escape') { ask.hidden = true; say.blur(); } }); // what you type here stays here
+  ask.onsubmit = e => { e.preventDefault(); ask.hidden = true; say.blur(); doPrank('trophy', trophyB, say.value.trim() || say.placeholder); };
+  row('Prank', ...Object.entries(PRANKS).map(([p, [t, ms]]) => btn(t, `For ${ms / 1000} seconds, ${target || 'on their screen'}`, b => { if (p !== 'trophy') return doPrank(p, b); trophyB = b; ask.hidden = !ask.hidden; if (!ask.hidden) say.focus(); }, 'prank')));
+  bar.append(ask);
   const tvB = btn('🛋 Watch party', 'Turns the picture into a TV with everyone on the sofa and a chat', () => { tvOn = !tvOn; if (go({ k: 'tv', on: tvOn })) tvB.classList.toggle('on', tvOn); else tvOn = !tvOn; }); tvB.classList.toggle('on', tvOn);
   row('Together', btn('📸 Photo booth', '3, 2, 1, cheese!', () => go({ k: 'photo' })), tvB);
   let sid = '', pts = [], last = 0; const at = e => { const r = rect(), b = layer.getBoundingClientRect(), x = (e.clientX - b.left - r.x) / r.w, y = (e.clientY - b.top - r.y) / r.h; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [+x.toFixed(4), +y.toFixed(4)] : null; };
@@ -191,7 +206,7 @@ export const FX_CSS = `
 .fx-notes{position:absolute;left:18px;bottom:18px;display:flex;flex-direction:column;gap:6px;max-width:min(420px,70%)}.fx-notes div{background:rgba(12,16,26,.88);color:#fff;border-radius:12px;padding:8px 14px;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.4);overflow-wrap:anywhere}
 .fx-aim{position:absolute;inset:0;z-index:6;cursor:crosshair;touch-action:none}
 .fx-bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;background:rgba(14,18,30,.94);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;width:max-content;max-width:min(860px,96%);box-shadow:0 16px 50px rgba(0,0,0,.6);font:13px system-ui,"Segoe UI",sans-serif}
-.fx-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.fx-row small{width:62px;opacity:.6}.fx-bar button{border:0;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font:inherit;padding:6px 10px;cursor:pointer}.fx-bar button:hover{background:rgba(255,255,255,.2)}.fx-bar button.on{background:#7c5cff}.fx-bar button.emo{font-size:20px;padding:2px 6px}.fx-bar button.prank{background:rgba(255,77,109,.28)}.fx-bar button.prank.on{background:#ff4d6d}.fx-bar button.dot{width:20px;height:20px;padding:0;border-radius:50%}.fx-bar button.dot.on{outline:2px solid #fff;outline-offset:2px}
+.fx-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.fx-row small{width:62px;opacity:.6}.fx-bar button{border:0;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font:inherit;padding:6px 10px;cursor:pointer}.fx-ask[hidden]{display:none!important}.fx-ask input{flex:1;min-width:0;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:16px;padding:6px 10px}.fx-bar button:hover{background:rgba(255,255,255,.2)}.fx-bar button.on{background:#7c5cff}.fx-bar button.emo{font-size:20px;padding:2px 6px}.fx-bar button.prank{background:rgba(255,77,109,.28)}.fx-bar button.prank.on{background:#ff4d6d}.fx-bar button.dot{width:20px;height:20px;padding:0;border-radius:50%}.fx-bar button.dot.on{outline:2px solid #fff;outline-offset:2px}
 .fx-tv{background:radial-gradient(900px 420px at 40% 20%,#3a2a5c,#140f22 75%)!important}.fx-tv>video{border:14px solid #15151b!important;border-radius:16px;box-shadow:0 0 0 2px #2c2c38,0 0 90px rgba(140,110,255,.4);box-sizing:border-box;margin:18px 330px 96px 24px!important;width:auto!important;height:auto!important;min-width:0}
 .fx-seats{position:absolute;left:24px;right:330px;bottom:0;display:flex;justify-content:center;align-items:flex-end;gap:14px;height:104px;z-index:4;background:linear-gradient(transparent 38%,#5a3560 38%,#3c2342);border-radius:40px 40px 0 0;pointer-events:none}
 .seat{position:relative;text-align:center;color:#fff;font:600 12px system-ui,sans-serif;animation:fxbob 2.6s ease-in-out infinite;padding-bottom:8px}.seat i{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#7c5cff;font:800 26px system-ui;overflow:hidden;margin:0 auto 4px;border:3px solid rgba(255,255,255,.25)}.seat.me i{border-color:#3ddc84}.seat img{width:100%;height:100%;object-fit:cover}.seat em{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);background:#fff;color:#111;border-radius:12px;padding:5px 10px;font:600 13px system-ui;width:max-content;max-width:180px}@keyframes fxbob{50%{transform:translateY(-5px)}}

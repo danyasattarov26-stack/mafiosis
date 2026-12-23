@@ -2,7 +2,7 @@
 // Run after changing launcher/ui:  node tools/sync-web.mjs
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), ui = path.join(root, 'launcher/ui'), out = path.join(root, 'site/app');
-for (const f of ['app.js', 'style.css', 'nostr.js', 'pad.js', 'clip.js', 'fx.js', 'clipedit.js']) fs.copyFileSync(path.join(ui, f), path.join(out, f));
+for (const f of ['app.js', 'style.css', 'nostr.js', 'pad.js', 'clip.js', 'fx.js', 'pranks.js', 'clipedit.js']) fs.copyFileSync(path.join(ui, f), path.join(out, f));
 let html = fs.readFileSync(path.join(ui, 'index.html'), 'utf8');
 html = html.replace('<html lang="en">', '<html lang="en" class="web">')
   .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n?/, '')
