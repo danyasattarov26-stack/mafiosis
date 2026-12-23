@@ -47,7 +47,7 @@ export class Surf {
   fall() { this.up = false; this.down = 2.6; this.speed = 1; this.best = Math.max(this.best, this.ride); for (let i = 0; i < 60; i++) this.spray(this.pos.x + Math.random() - 0.5, this.pos.y + 0.2, this.pos.z + Math.random() - 0.5, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.18); }
 
   update(dt: number, input: Input, player: Player) {
-    const p = this.pos, w = { ...seaAt(p.x, p.z) }, n = seaNormal(p.x, p.z, 0.7), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), depth = -heightAt(p.x, p.z), along = sn * SWELL.x + cs * SWELL.z;
+    const p = this.pos, w = { ...seaAt(p.x, p.z) }, n = seaNormal(p.x, p.z, 0.7), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), depth = -heightAt(p.x, p.z), along = sn * w.dx + cs * w.dz;
     this.steer = damp(this.steer, clamp(input.steer, -1, 1), 5, dt);
     const down = (n.x * sn + n.z * cs) / Math.max(0.3, n.y); // how much the water falls away ahead
     this.speed += 9.8 * clamp(down, -0.7, 0.9) * dt * (this.up ? 1 : 0.55);
@@ -74,7 +74,7 @@ export class Surf {
     // the board out to sea and it lets go over the back
     const want = input.forward > 0 ? 0.1 : input.forward < 0 ? 0.03 : 0.062, grab = this.up ? w.steep * clamp(w.crest * 4, 0, 1) * clamp((along + 0.05) / 0.3, 0, 1) * (w.c > -0.1 && w.c < 0.3 ? 1 : 0) : 0;
     const hold = grab * clamp(w.speed + (want - w.c) * w.len * 0.9 - this.speed * along, -5, 6);
-    p.x += (sn * this.speed + SWELL.x * hold) * dt; p.z += (cs * this.speed + SWELL.z * hold) * dt;
+    p.x += (sn * this.speed + w.dx * hold) * dt; p.z += (cs * this.speed + w.dz * hold) * dt;
     const s = seaAt(p.x, p.z); p.y = damp(p.y, s.y + 0.03, 22, dt); if (Math.abs(p.y - s.y) > 1) p.y = s.y;
     // the board lies on the water, and leans into its turns
     this.lean = damp(this.lean, this.up ? this.steer * 0.5 : 0, 6, dt); this.low = damp(this.low, Math.abs(this.steer), 4, dt);

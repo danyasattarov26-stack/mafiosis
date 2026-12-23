@@ -176,6 +176,7 @@ export class Game {
       const skyU = (this.sky.sky.material as THREE.ShaderMaterial).uniforms;
       this.water.follow(this.camera.position.x, this.camera.position.z);
       this.water.update(this.time, this.sky.sunDir, skyU.uSunCol.value, skyU.uTop.value, skyU.uHorizon.value, this.sky.night);
+      this.water.mist(dt, this.camera.position, this.sky.night);
       this.city.updateGlows(this.camera, this.sky.night);
       this.city.facades.update(this.focus.x, this.focus.z);
       lampField.update(this.focus.x, this.focus.z, this.sky.night);

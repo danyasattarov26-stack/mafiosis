@@ -74,6 +74,11 @@ export class Ragdoll {
     }
     this.sleeping = false; this.still = 0; this.up = -1;
   }
+  /** afloat: water at height `y` holds the body up and carries it along */
+  float(y: number, fx: number, fz: number, dt: number) {
+    const P = this.p, O = this.o, h = this.lastH; this.sleeping = false; this.still = 0; if (this.up >= 0) this.up = -1;
+    for (let j = 0; j < N * 3; j += 3) { const sub = Math.min(1, Math.max(0, (y - P[j + 1] + 0.05) / 0.3)); if (!sub) continue; const k = Math.min(1, dt * 3 * sub); O[j] += (P[j] - O[j] - fx * h) * k; O[j + 2] += (P[j + 2] - O[j + 2] - fz * h) * k; O[j + 1] += (P[j + 1] - O[j + 1]) * k - 10.6 * sub * dt * h; }
+  }
   private lastH = 1 / 120;
 
   step(dt: number) {

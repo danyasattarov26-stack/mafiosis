@@ -80,6 +80,7 @@ export function buildRoads() {
   // the bridge flag on an edge whose ends are on the ground at both ends of a deck chain: give its nodes deck heights
   fixPonte25();
   for (const e of edges) if (e.bridge) for (const id of [e.a, e.b]) { const n = nodes[id]; if (Number.isNaN(n.y)) n.y = heightAt(n.x, n.z); }
+  easeDecks();
   // spatial grid
   const counts = new Int32Array(GN * GNZ + 1);
   const cells = (e: RoadEdge, f: (c: number) => void) => {
@@ -104,6 +105,15 @@ export function buildRoads() {
       if (same) e.tram = true;
     });
   }
+}
+
+/** a deck has to meet the road it comes from: its ends lie on the ground, and the ramp between is no steeper than a
+ * real one. Decks are only baked at some points, so without this a car hits a step at the foot of a bridge. */
+function easeDecks() {
+  const ends = new Set<number>(), E: RoadEdge[] = [], fixed = (e: RoadEdge) => e.name === "Ponte 25 de Abril";
+  for (const e of edges) if (e.bridge) { if (fixed(e)) continue; E.push(e); for (const id of [e.a, e.b]) { let g = false, keep = false; for (const k of NEL.subarray(NES[id], NES[id + 1])) { const q = edges[k]; if (!q.bridge && DRIVABLE[q.kind]) g = true; if (q.bridge && fixed(q)) keep = true; } if (g && !keep) ends.add(id); else if (keep) ends.add(-id - 1); } }
+  for (const id of ends) if (id >= 0) NY[id] = heightAt(NX[id], NZ[id]);
+  for (let pass = 0; pass < 24; pass++) { let left = 0; for (const e of E) { const a = e.a, b = e.b, d = NY[b] - NY[a], over = Math.abs(d) - 0.085 * e.len; if (over <= 0.02) continue; left++; const A = !ends.has(a) && !ends.has(-a - 1), B = !ends.has(b) && !ends.has(-b - 1), s = Math.sign(d) * over; if (A && B) { NY[a] += s / 2; NY[b] -= s / 2; } else if (A) NY[a] += s; else if (B) NY[b] -= s; } if (!left) break; }
 }
 
 /** Ponte 25 de Abril: the baked deck heights sag into the river on one carriageway, so lay both on the real

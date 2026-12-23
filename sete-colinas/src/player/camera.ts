@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Input } from "../core/input";
 import { clamp, damp, wrapAngle } from "../core/math";
 import { heightAt } from "../world/heightmap";
-import { seaHeight } from "../world/sea";
+import { seaHeight, tsunami } from "../world/sea";
 import { R, world, groups, G_STATIC } from "../core/physics";
 
 export interface CamProfile {
@@ -82,7 +82,7 @@ export class CameraRig {
     if (!this.underground) {
       const gh = heightAt(this.pos.x, this.pos.z) + 0.6;
       if (this.pos.y < gh) this.pos.y = gh;
-      const wy = gh < 0.6 ? seaHeight(this.pos.x, this.pos.z) + 0.55 : 0.4; if (this.pos.y < wy) this.pos.y = wy;
+      const wy = gh < 0.6 || tsunami.t >= 0 ? seaHeight(this.pos.x, this.pos.z) + 0.55 : 0.4; if (this.pos.y < wy) this.pos.y = wy;
     }
     this.cam.position.copy(this.pos);
     if (this.shake > 0) {

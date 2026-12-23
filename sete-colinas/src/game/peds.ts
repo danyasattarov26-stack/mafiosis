@@ -170,7 +170,7 @@ export class Peds {
   }
 
   /** run away from (x,z): turn round on the pavement if the danger is ahead */
-  private scare(p: Ped, x: number, z: number, t: number) {
+  scare(p: Ped, x: number, z: number, t: number) {
     if (p.dead) return;
     const wasFleeing = p.flee > 0;
     p.flee = Math.max(p.flee, t); p.cower = 0;

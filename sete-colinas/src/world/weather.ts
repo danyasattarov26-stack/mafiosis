@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { preset } from "../core/settings";
 import { rayStatic } from "../core/physics";
 import { groundAt } from "./passeio";
+import { sea, storm } from "./sea";
 import { sfx, Loop } from "../game/audio";
 
 export type Sky = "auto" | "dry" | "rain" | "storm";
@@ -18,7 +19,7 @@ export const weather = {
 };
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 /** the forecast: how hard it rains `h` hours after the first midnight (blocks of two hours) */
-export function rainAt(h: number) {
+export function rainAt(h: number) { if (storm(h) > 5) return 1; // the big swells come with their storm
   const b = Math.floor(h / 2), f = h / 2 - b, of = (k: number) => { const r = hash(k); return k < 10 ? 0 : r > 0.88 ? 1 : r > 0.66 ? 0.6 : 0; }; // it's dry on your first evening until eight
   const a = of(b), n = of(b + 1); return f < 0.8 ? a : a + (n - a) * (f - 0.8) / 0.2;
 }
@@ -62,6 +63,7 @@ export class Weather {
     w.rain += Math.sign(want - w.rain) * Math.min(Math.abs(want - w.rain), dt / 14);
     w.wet += ((w.rain > 0.05 ? 0.8 + w.rain * 0.2 : 0.55) - w.wet) * (1 - Math.exp(-dt / (w.rain > 0.05 ? 9 : 50)));
     w.flash = Math.max(0, w.flash - dt * 3.2);
+    this.u.uWind.value.set(1.2 + sea.wind * 2.6 * w.rain, 0.4 - sea.wind * w.rain * 1.2);
     const falls = w.rain > 0.02 && !dry && high < 900;
     if ((this.coverT -= dt) < 0) { this.coverT = 0.25; this.covered = falls && rayStatic(cam.position.x, cam.position.y + 0.3, cam.position.z, 0, 1, 0, 30) >= 0; }
     // lightning when it really pours; the thunder follows as late as it is far

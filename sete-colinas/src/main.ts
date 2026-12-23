@@ -59,7 +59,8 @@ import { Car, SPEC_FOR_TRAFFIC, CAR_SPECS } from "./vehicles/car";
 import { Craft, CRAFTS, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
 import { BIKE_PAINT, helmet } from "./vehicles/mota";
-import { forecast, sea, storm, swell } from "./world/sea";
+import { forecast, sea, storm, swell, tsunami } from "./world/sea";
+import { Flood } from "./game/flood";
 import { Wrecks, downed } from "./vehicles/wreck";
 import { FarTraffic } from "./game/farTraffic";
 import { setView } from "./core/view";
@@ -678,17 +679,21 @@ async function boot() {
     heal: () => { player.health = 100; }, stars: () => police.stars, clearStars: () => police.clear(),
     car: () => myCar(),
     jetski: () => { let w = null as { x: number; z: number } | null; const P = player.pos; for (let r = 0; !w && r <= 900; r += 60) for (let a = 0; a < 8 && !w; a++) w = waterSpot(P.x + Math.cos(a * 0.785) * r, P.z + Math.sin(a * 0.785) * r); if (!w) return false; addCraft("jetski", w.x, w.z, rig.yaw); hud.setWaypoint(w.x, w.z); return true; },
+    tsunami: () => { if (flood.on) flood.stop(); else flood.start(); return flood.on; },
     skydive: () => startDive(player.pos.x, player.pos.z),
   });
   function startDive(X: number, Z: number) { sky.start(new THREE.Vector3(X, player.pos.y + 1700, Z), new THREE.Vector3(Math.sin(player.facing) * 30, 0, Math.cos(player.facing) * 30), player.facing); player.setInVehicle(false); rig.setProfile(CAM.sky); mode = "sky"; camView = 0; hud.notify("Free fall · WASD to steer · <kbd>F</kbd> / <kbd>Space</kbd> opens the parachute", 5); }
+  const flood = new Flood({ peds, cars: () => [...cars, ...police.vehicles], player, foot: () => mode === "foot", dry: () => !!shops.inside || (player.underground && mode === "foot") || !!metro.riding, you: game.focus, notify: (h, s) => hud.notify(h, s), shake: (k) => { rig.shake = Math.max(rig.shake, k); },
+    // the water reaches a car in traffic or at the kerb: it becomes a loose one, a few at a time
+    sweep: (x, z, depth) => { const g = traffic.take(x, z, 60, (c) => depth(c.x, c.z) > 0.5); if (g) spawnCar({ ...g, v: 0 }); } });
   game.onFrame.push((dt) => {
     const h = game.sky.hours; if (h < hourWas - 12) swell.day++; hourWas = h;
-    const f = swell.set ? { h: Math.min(4.4, swell.set), big: swell.set > 5 ? swell.set : 0 } : forecast(swell.day * 24 + h), ks = Math.min(1, dt * 0.3); sea.h += (f.h - sea.h) * ks; sea.big += (f.big - sea.big) * ks; if (sea.big < 0.05 && !f.big) sea.big = 0;
+    const f = swell.set ? { h: Math.min(4.4, swell.set), big: swell.set > 5 ? swell.set : 0 } : forecast(swell.day * 24 + h), ks = Math.min(1, dt * 0.3); sea.h += (f.h - sea.h) * ks; sea.big += (f.big - sea.big) * ks; if (sea.big < 0.05 && !f.big) sea.big = 0; sea.wind += (0.75 + weather.rain * 0.55 + Math.min(1, sea.big / 12) * 0.8 - sea.wind) * ks * 0.5; flood.update(dt, swell.day * 24 + h);
     const warn = Math.floor(swell.day * 24 + h); if (warn !== warned) { warned = warn; let top = 0; for (let i = 0; i < 8; i++) top = Math.max(top, storm(warn + i)); if (top > 5 && !stormOn) { stormOn = true; hud.notify(`📱 <b>Waves</b> · Storm swell on its way: up to <b>${Math.round(Math.min(20, top * 1.35))} m</b>`, 8); } else if (!top) stormOn = false; }
     phone.update(dt, player.person, mode === "foot");
   });
   sea.h = forecast(game.sky.hours).h;
-  Object.assign(window as any, { timeCtl, wheel, phone, sea, swell }); console.info('[boot] +', Math.round(performance.now() - t0), 'timeCtl');
+  Object.assign(window as any, { timeCtl, wheel, phone, sea, swell, flood, tsunami }); console.info('[boot] +', Math.round(performance.now() - t0), 'timeCtl');
   game.preFrame.push(() => {
     if (!hud.mapOpen) timeCtl.update();
     const w = wheel.update(!game.paused && mode === "foot" && !metro.riding && !metro.walking && !failKind && player.state !== "down" && !shops.inside);

@@ -18,10 +18,10 @@ const VS = `attribute vec3 aG; uniform vec2 uC; uniform float uView, uExL, uExW,
 varying vec3 vP, vN; varying float vH, vLand, vF, vBr, vSkirt; varying vec2 vUv2;
 void main(){
   vec2 p = uC + position.xz*uView; float d = aG.y, e = aG.z; vUv2 = position.xz + 0.5; vSkirt = position.y;
-  float want = uSwellNow*e, lim = 0.5*d + 0.02, r = want/lim, st = smoothstep(0.35, 0.95, r), H = min(want*(1.0 + 0.35*st), lim*1.15);
+  float want = uSwellNow*e, lim = 0.62*d + 0.02, r = want/lim, st = smoothstep(0.35, 0.95, r), H = min(want*(1.0 + 0.35*st), lim*1.15);
   vec2 S = vec2(0.893, -0.45); float s = dot(p, S), q = dot(p, vec2(0.45, 0.893));
   // from far off the waves are drawn larger and further apart than they are; from 1.6 km in they are the real ones
-  float L0 = uTrain.x, L = max(L0, uView/17.0), m = 92.0/L, near = step(L, L0 + 0.5), g = 92.0/L0;
+  float L0 = uTrain.x, L = max(L0, uView/17.0), m = 92.0/L, near = 0.0, g = 92.0/L0;
   float ph = near > 0.5 ? (uTrain.y*s - uTrain.z*uTimeS + 0.6*sin(q*0.011*g + 0.4) + 0.3*sin(q*0.031*g + s*0.004*g))/6.2831853 : (s*m/92.0 - uAnim*0.42 + 0.16*sin(q*m*0.011 + 0.4) + 0.07*sin(q*m*0.031 + s*m*0.013));
   float n = floor(ph + 0.5), c = ph - n; H *= near > 0.5 ? 0.66 + 0.22*sin(n*1.9 + q*0.007*g) + 0.12*sin(n*4.3 + q*0.023*g) : 0.8 + 0.2*sin(n*1.9 + q*m*0.02);
   float xs = min(0.5, abs(c)*(c > 0.0 ? mix(1.0, 1.9, st) : 1.0)), f = pow(0.5 + 0.5*cos(6.2831853*xs), mix(1.4, 2.1, st));

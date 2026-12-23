@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_PLAYER, G_STATIC, G_VEHICLE, G_PED } from "../core/physics";
-import { seaHeight } from "../world/sea";
+import { seaHeight, tsunami } from "../world/sea";
 import { Person, Hold, Stunt } from "../game/folk";
 import { Input } from "../core/input";
 import { groundAt as heightAt } from "../world/passeio";
@@ -125,6 +125,8 @@ export class Player {
     this.armour -= a; this.health = Math.max(0, this.health - (dmg - a));
     this.hurtT = 0.35;
   }
+  /** a current that carries you: flood water */
+  current = { x: 0, z: 0 };
   /** seconds of the red hurt flash left */
   hurtT = 0;
 
@@ -166,7 +168,7 @@ export class Player {
       if (m > 1) { mx /= m; mz /= m; }
       sprint = input.sprint;
     }
-    const water = this.underground ? 0 : (heightAt(t.x, t.z) < 0 ? seaHeight(t.x, t.z) : WATER_LEVEL) - feetY;
+    const water = this.underground ? 0 : (heightAt(t.x, t.z) < 0 || tsunami.t >= 0 ? seaHeight(t.x, t.z) : WATER_LEVEL) - feetY;
     const swimming = water > 1.35;
     if (this.state !== "down") this.state = swimming ? "swim" : "foot";
     const maxSpeed = this.state === "swim" ? (sprint ? 3.6 : 2.2) : sprint ? 7.2 : 3.4;
@@ -191,7 +193,7 @@ export class Player {
       if (input && this.grounded && input.jumpHit && this.state === "foot") { this.vel.y = 6.2; this.grounded = false; }
     }
 
-    const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
+    const desired = { x: (this.vel.x + this.current.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.current.z) * dt };
     this.ctrl.computeColliderMovement(this.collider, desired, undefined, groups(G_PLAYER, G_STATIC | G_VEHICLE));
     const mv = this.ctrl.computedMovement();
     this.grounded = this.ctrl.computedGrounded();

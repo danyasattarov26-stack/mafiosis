@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Sea lab</title><style>body{margin:0;background:#000}</style>
+<!-- the sea on its own, to work on the waves without starting the whole game: /tools/sea-lab.html on the dev server -->
+<script type="module">
+import * as THREE from "three";
+import * as D from "/src/world/data.ts"; import * as H from "/src/world/heightmap.ts"; import * as SEA from "/src/world/sea.ts"; import { Water } from "/src/world/water.ts";
+await D.loadWorldData(); H.buildHeightGrid(); H.smoothBeaches?.();
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 20000), fog = new THREE.FogExp2(0xb9cfe0, 0.00025); scene.fog = fog; scene.background = new THREE.Color(0x9fc3e6);
+const sun = new THREE.Vector3(-0.35, 0.62, 0.7).normalize(); const L = new THREE.DirectionalLight(0xfff2dd, 3); L.position.copy(sun); scene.add(L, new THREE.HemisphereLight(0xbfd8ff, 0x998866, 1.2));
+const w = new Water(scene); let t = 1000, ground = null;
+const lab = window.lab = { THREE, SEA, H, w, cam, scene, r, step(dt) { t += dt; SEA.sea.now = t % 5300; w.update(t, sun, new THREE.Color(1, 0.94, 0.84), new THREE.Color(0.2, 0.42, 0.78), new THREE.Color(0.66, 0.78, 0.9), 0); w.mist(dt, cam.position, 0); },
+  land(x, z) { if (ground) scene.remove(ground); const g = new THREE.PlaneGeometry(1200, 1200, 240, 240).rotateX(-Math.PI / 2).translate(x, 0, z), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, H.heightAt(p.getX(i), p.getZ(i))); g.computeVertexNormals(); ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xd8c08c, roughness: 1 })); scene.add(ground); },
+  look(a) { cam.position.set(a[0], a[1], a[2]); cam.lookAt(a[3], a[4], a[5]); w.follow(a[0], a[2]); }, draw() { r.render(scene, cam); return r.domElement.toDataURL("image/jpeg", 0.92); } };
+document.title = "ready";
+</script>
