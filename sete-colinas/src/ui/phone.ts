@@ -12,7 +12,7 @@ import "./phone.css";
 export interface PhoneDeps {
   input: Input; clock(): string; hours(): number; setHours(h: number): void; money(): number; pay(n: number): boolean; earn(n: number): void;
   pos(): { x: number; z: number }; onFoot(): boolean; notify(html: string): void; waypoint(x: number, z: number): void; map(): void; go(x: number, z: number): void; photo(): Promise<string>;
-  missions(): { list(): { id: string; name: string; brief: string; pay: number; done: boolean; open: boolean }[]; active(): boolean; pick(id: string): void; quit(): void };
+  missions(): { list(): { id: string; name: string; brief: string; pay: number; done: boolean; open: boolean }[]; active(): boolean; picked(): string; pick(id: string): void; quit(): void };
   tune: Loop; heal(): void; stars(): number; clearStars(): void; car(): void; jetski(): boolean; skydive(): void;
 }
 /** the biggest it gets on the way in: from the beach out to half a kilometre */
@@ -123,8 +123,8 @@ export class Phone {
   }
   // ---- Jobs: the story so far, and any job again
   jobs() {
-    const M = this.d.missions(), L = M.list(); this.html(`${this.bar("Jobs")}<p class="ph-dim">${M.active() ? "You're on a job right now." : "Pick one and follow the line on your map."}</p><div class="ph-list who">${L.map((m, i) => `<button data-i="${i}" ${m.open && !M.active() ? "" : "disabled"}><i style="background:${m.done ? "#2f9b57" : m.open ? "#e08a00" : "#7b7f88"}">${m.done ? "✓" : i + 1}</i><span>${m.open ? m.name : "Locked"}<em>${m.open ? m.brief : "Finish the job before it"}</em></span><b>€${m.pay.toLocaleString("en")}</b></button>`).join("")}</div>${M.active() ? `<div class="ph-row"><button data-q>Give up this job</button></div>` : ""}`);
-    this.on("[data-i]", (b) => { M.pick(L[+b.dataset.i!].id); this.toggle(false); }); this.on("[data-q]", () => { M.quit(); this.toggle(false); });
+    const M = this.d.missions(), L = M.list(); this.html(`${this.bar("Jobs")}<p class="ph-dim">${M.active() ? "You're on a job right now." : M.picked() ? "Follow the line on your map. It starts when you get there. Tap it again to drop it." : "Nothing starts until you pick it here."}</p><div class="ph-list who">${L.map((m, i) => `<button data-i="${i}" class="${m.id === M.picked() ? "on" : ""}" ${m.open && !M.active() ? "" : "disabled"}><i style="background:${m.done ? "#2f9b57" : m.open ? "#e08a00" : "#7b7f88"}">${m.done ? "✓" : i + 1}</i><span>${m.open ? m.name : "Locked"}<em>${m.open ? m.brief : "Finish the job before it"}</em></span><b>${m.id === M.picked() ? "Drop" : `€${m.pay.toLocaleString("en")}`}</b></button>`).join("")}</div>${M.active() ? `<div class="ph-row"><button data-q>Give up this job</button></div>` : ""}`);
+    this.on("[data-i]", (b) => { M.pick(L[+b.dataset.i!].id); if (M.picked()) this.toggle(false); else this.jobs(); }); this.on("[data-q]", () => { M.quit(); this.toggle(false); });
   }
   // ---- Contactos
   people() {

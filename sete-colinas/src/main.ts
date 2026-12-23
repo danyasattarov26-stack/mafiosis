@@ -632,7 +632,7 @@ async function boot() {
   if (titled) {
     ui.classList.add("titled"); game.sky.hours = 17.2; const speed = game.sky.speed; game.sky.speed = 0;
     title = new Title(save, MISSIONS.length, {
-      play: (fresh) => { ui.classList.remove("titled"); game.sky.speed = speed; unlockAudio(); if (fresh) { clearSave(); missions.done.clear(); missions.offer(); hourWas = game.sky.hours = 16.9; const s = missions.startAt; if (s) hud.setWaypoint(s.x, s.z, true); setTimeout(() => missions.say("Zé da Oficina", "Bernardo! You're finally back in Lisbon. Come and see me, I have a job. Follow the line on your map."), 1500); } else if (save) restore(save); if (!IS_TOUCH) game.input.lock(); },
+      play: (fresh) => { ui.classList.remove("titled"); game.sky.speed = speed; unlockAudio(); if (fresh) { clearSave(); missions.done.clear(); missions.offer(); hourWas = game.sky.hours = 16.9; setTimeout(() => missions.say("Zé da Oficina", "Bernardo! You're finally back in Lisbon. Have a look around. When you want work, it's all in your phone, under Jobs."), 1500); } else if (save) restore(save); if (!IS_TOUCH) game.input.lock(); },
       settings: () => settings.toggle(true), help: () => hud.toggleHelp(),
     });
   }
@@ -643,7 +643,7 @@ async function boot() {
     input, clock: () => game.sky.clock, hours: () => game.sky.hours, setHours: (h) => { hourWas = game.sky.hours = h; }, money: () => player.money, pay: (n) => { if (player.money < n) return false; player.money -= n; return true; }, earn: (n) => { player.money += n; },
     pos: () => game.focus, onFoot: () => mode === "foot" && !player.underground && !shops.inside && !failKind && player.state === "foot", notify: (t) => hud.notify(t), waypoint: (x, z) => hud.setWaypoint(x, z), map: () => { hud.openMap(true); game.paused = true; },
     go: (x, z) => { const T = terminal.spawn; if (Math.hypot(T.x - x, T.z - z) < 60) { toFoot(T.x, T.z, T.y); return; } const p = near(x, z); toFoot(p.x, p.z); }, photo: () => new Promise((ok) => game.afterRender.push(() => ok(game.renderer.domElement.toDataURL("image/jpeg", 0.92)))),
-    missions: () => ({ list: () => MISSIONS.map((m) => ({ id: m.id, name: m.name, brief: m.brief, pay: m.pay, done: missions.done.has(m.id), open: missions.unlocked(m) })), active: () => !!missions.active, pick: (id) => { missions.pick(id); }, quit: () => missions.fail("You gave up") }),
+    missions: () => ({ list: () => MISSIONS.map((m) => ({ id: m.id, name: m.name, brief: m.brief, pay: m.pay, done: missions.done.has(m.id), open: missions.unlocked(m) })), active: () => !!missions.active, picked: () => missions.picked, pick: (id) => { missions.pick(id); }, quit: () => missions.fail("You gave up") }),
     tune: new Loop("cavaquinho", 18), heal: () => { player.health = 100; }, stars: () => police.stars, clearStars: () => police.clear(),
     car: () => { const yaw = rig.yaw + Math.PI, x = player.pos.x + Math.sin(yaw) * 7, z = player.pos.z + Math.cos(yaw) * 7; spawnCar({ key: "coupe", x, y: hm.heightAt(x, z) + 0.8, z, yaw: yaw + Math.PI / 2, v: 0 }); },
     jetski: () => { let w = null as { x: number; z: number } | null; const P = player.pos; for (let r = 0; !w && r <= 900; r += 60) for (let a = 0; a < 8 && !w; a++) w = waterSpot(P.x + Math.cos(a * 0.785) * r, P.z + Math.sin(a * 0.785) * r); if (!w) return false; addCraft("jetski", w.x, w.z, rig.yaw); hud.setWaypoint(w.x, w.z); return true; },

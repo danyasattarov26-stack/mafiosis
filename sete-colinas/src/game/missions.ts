@@ -112,13 +112,12 @@ export class Missions {
     d.scene.add(this.beam, this.gem, this.ring, this.ring2);
     const ui = document.getElementById("ui")!, el = (c: string) => { const e = document.createElement("div"); e.className = c; ui.append(e); return e; };
     this.obj = el("ms-obj"); this.clock = el("ms-clock"); this.talk = el("ms-talk"); this.card = el("ms-card");
-    this.offer();
   }
-  /** the next job in the story, or one you picked again on the phone */
-  offer(pick?: string) { this.next = MISSIONS.find((m) => (pick ? m.id === pick : !this.done.has(m.id))) ?? null; if (this.next) this.start = onRoad(this.next.at); }
+  /** the job you took in the phone's Jobs app; with nothing picked there is no marker and nothing can begin */
+  offer(pick?: string) { this.next = MISSIONS.find((m) => m.id === pick) ?? null; if (this.next) this.start = onRoad(this.next.at); }
   unlocked(m: Mission) { const i = MISSIONS.indexOf(m); return this.done.has(m.id) || i === 0 || this.done.has(MISSIONS[i - 1].id); }
-  pick(id: string) { if (this.active) return false; this.offer(id); this.d.waypoint(this.start.x, this.start.z); return true; }
-  get startAt() { return this.next ? this.start : null; }
+  pick(id: string) { if (this.active) return false; if (this.next?.id === id) { this.offer(); this.d.noWaypoint(); return true; } this.offer(id); this.d.waypoint(this.start.x, this.start.z); return true; }
+  get picked() { return this.next?.id ?? ""; }
   blip() { const p = this.active ? (this.showing ? this.at : null) : this.next ? this.start : null; return p ? { x: p.x, z: p.z, color: "#f5b800", label: this.active ? "◆" : this.next!.who[0], size: 1 } : null; }
   private showing = false;
   say(who: string, line: string) { this.talk.innerHTML = `<b>${who}</b>${line}`; this.talk.classList.add("on"); this.talkT = 3 + line.length * 0.055; }
@@ -140,9 +139,9 @@ export class Missions {
   private pass() {
     const m = this.active!, first = !this.done.has(m.id), pay = first ? m.pay : Math.round(m.pay * 0.4); this.done.add(m.id); this.d.earn(pay); this.active = null; this.showing = false; this.d.noWaypoint();
     this.big("Mission passed", `${m.name} · +€${pay.toLocaleString("en")}`, "good"); sfx.mission(1); this.offer(); this.d.saved();
-    if (this.next) this.d.notify(`New job from <b>${this.next.who}</b>. It's on your map`, 7); else this.d.notify("That was the whole story. Every job is still in your phone, under <b>Jobs</b>", 9);
+    const n = MISSIONS.find((x) => !this.done.has(x.id)); if (n) this.d.notify(`<b>${n.who}</b> has a job for you. It's in your phone, under <b>Jobs</b>`, 7); else this.d.notify("That was the whole story. Every job is still in your phone, under <b>Jobs</b>", 9);
   }
-  fail(why: string) { if (!this.active) return; const m = this.active; this.active = null; this.showing = false; this.d.noWaypoint(); this.big("Mission failed", why, "bad"); sfx.mission(2); this.offer(m.id); }
+  fail(why: string) { if (!this.active) return; const m = this.active; this.active = null; this.showing = false; this.d.noWaypoint(); this.big("Mission failed", why, "bad"); sfx.mission(2); this.offer(); this.d.notify(`Want another go at <b>${m.name}</b>? It's in your phone, under <b>Jobs</b>`, 7); }
   update(dt: number) {
     this.t += dt; const P = this.d.pos();
     if ((this.talkT -= dt) < 0) this.talk.classList.remove("on"); if ((this.cardT -= dt) < 0) this.card.classList.remove("on");
