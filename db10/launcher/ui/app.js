@@ -1396,6 +1396,10 @@ async function adminOf(name) {
 }
 // admins are left alone unless they say so, everyone else is fair game to their friends until they say no
 const funOnMe = () => { let v = null; try { v = localStorage.getItem('db10-funme'); } catch { /* fine */ } return v === null ? !(me && me.admin) : v === '1'; };
+function setFunMe(on) { // switching it off also ends whatever is on this screen right now
+  try { localStorage.setItem('db10-funme', on ? '1' : '0'); } catch { /* fine */ }
+  if (!on) { if (spHosts.length && api.ovSend) api.ovSend({ t: 'fx', m: { k: 'stop' } }); if (spView && spView.stage) spView.stage.apply({ k: 'stop' }); } ovState();
+}
 let funSeen = false; // the overlay's button only shows once you've opened it yourself
 const safeFromFun = k => AIMED.includes(k) && !!me && !funOnMe();
 const avUrl = n => { const v = avatars[String(n || '').toLowerCase()]; return v ? `${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}` : ''; };
@@ -1445,13 +1449,13 @@ function toggleFun() {
     if (v.fun) { v.fun.destroy(); v.fun = null; return; }
     if (!v.fx) return toast(`${v.name}'s launcher is too old for the fun stuff. It needs 1.11 or newer.`);
     if (document.pointerLockElement) document.exitPointerLock();
-    v.fun = makeFunBar($('sp-box'), { stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => { dcSend({ t: 'fx', m }); if (AIMED.includes(m.k)) funAsk(v.name); } }); return;
+    v.fun = makeFunBar($('sp-box'), { onMe: { get: funOnMe, set: setFunMe }, stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => { dcSend({ t: 'fx', m }); if (AIMED.includes(m.k)) funAsk(v.name); } }); return;
   }
   if (spHosts.length && api.ovMode) { ovState(); if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
   if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();
   const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then (on a phone, hold your friend's name at the top for 2 seconds, or the sound button on db10.fun/play): drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">It's a secret: nothing in DB10 shows it's here. It only works between friends.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fun-me" ${funOnMe() ? 'checked' : ''}> Let friends use it on me</label><div style="text-align:right"><button class="btn play small" id="fun-ok">Done</button></div>`); m.classList.add('fun-modal');
-  m.querySelector('#fun-me').onchange = e => { try { localStorage.setItem('db10-funme', e.target.checked ? '1' : '0'); } catch { /* fine */ } }; m.querySelector('#fun-ok').onclick = () => m.remove();
+  m.querySelector('#fun-me').onchange = e => setFunMe(e.target.checked); m.querySelector('#fun-ok').onclick = () => m.remove();
 }
 async function keepPhoto(c, bytes) { // the photo booth's picture goes with your screenshots
   if (!api.saveShot) return; bytes = bytes || new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer());
@@ -1464,7 +1468,7 @@ let ovUp = false;
 const ovKey = () => { const g = playing && catalog.games.find(x => x.id === playing.id); return g && g.steam ? 'Shift+F1' : 'Shift+Tab'; };
 function ovState() {
   if (!(ovUp || spHosts.length) || !api.ovSend) return; const now = Date.now(), av = {}; for (const p of me ? spPeople() : []) av[p.n.toLowerCase()] = avUrl(p.n);
-  api.ovSend({ t: 'state', me: me && me.name, fun: !!me && (me.admin || funSeen), tv: spTv, av, playing: playing ? playing.name : '', party: party ? { members: party.members, muted: party.muted } : null,
+  api.ovSend({ t: 'state', me: me && me.name, onMe: funOnMe(), fun: !!me && (me.admin || funSeen), tv: spTv, av, playing: playing ? playing.name : '', party: party ? { members: party.members, muted: party.muted } : null,
     hosts: spHosts.map(h => ({ sid: h.sid, n: hostName(h), ctl: !!h.ctl })), asks: [...asks.values()].map(a => ({ id: a.id, msg: a.msg })),
     friends: [...(spTv ? [{ n: 'Watch party', live: true, game: '' }] : []), ...(me ? me.friends : []).map(n => { const p = presence.get(n.toLowerCase()), live = !!(p && now - p.at < 75000), g = live && p.game && catalog.games.find(x => x.id === p.game); return { n, live, game: g ? g.name : '', unread: (me.unread || {})[n] || 0 }; }).sort((a, b) => b.live - a.live)] });
 }
@@ -1491,6 +1495,7 @@ api.on('ov-msg', async m => {
   else if (m.c === 'msg' && m.a && f(m.a.n)) { const r = await api.account('msg', { name: m.a.n, text: String(m.a.t).slice(0, 1000) }); if (r.error) ovNote(r.error); else { pingFriend(m.a.n); ovChat(m.a.n); } }
   else if (m.c === 'party' && f(m.a)) partyInvite(m.a);
   else if (m.c === 'mute' && party) { party.muted = !party.muted; for (const t of party.mic.getAudioTracks()) t.enabled = !party.muted; partyBar(); }
+  else if (m.c === 'funme') setFunMe(!!m.a);
   else if (m.c === 'leave') partyLeave();
   else if (m.c === 'stop') { const h = hostBySid(m.a); if (h) stopHost(true, h); }
   else if ((m.c === 'yes' || m.c === 'no') && asks.has(m.a)) asks.get(m.a)[m.c]();

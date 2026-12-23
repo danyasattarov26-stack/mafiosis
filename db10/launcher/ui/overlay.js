@@ -23,7 +23,7 @@ api.on('ov-msg', m => {
 });
 function setFun(on) {
   if (!!fun === !!on) return; if (fun) { fun.destroy(); fun = null; } $('panel').classList.toggle('fun', !!on);
-  if (on) fun = makeFunBar(document.body, { stage, rect: () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }), tv: st.tv, send: f => api.ovSend({ t: 'fx', m: f }), target: 'on everyone who is watching you' });
+  if (on) fun = makeFunBar(document.body, { onMe: { get: () => st.onMe !== false, set: on => { st.onMe = on; cmd('funme', on); } }, stage, rect: () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }), tv: st.tv, send: f => api.ovSend({ t: 'fx', m: f }), target: 'on everyone who is watching you' });
 }
 function msgs(l) { const b = $('msgs'); b.replaceChildren(...l.map(m => el('p', m.t, m.mine ? 'me' : ''))); b.scrollTop = b.scrollHeight; }
 function pick(n) { chatWith = n; $('cname').textContent = n.toUpperCase(); $('ci').placeholder = `Message ${n}`; $('msgs').replaceChildren(el('small', 'Loading…')); cmd('chat', n); draw(); $('ci').focus(); }

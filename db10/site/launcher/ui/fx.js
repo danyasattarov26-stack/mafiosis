@@ -18,14 +18,14 @@ export function cleanFx(m) {
   if (k === 'emo') return EMOJIS.includes(m.e) ? { k, by, e: m.e } : null;
   if (k === 'snd') return Object.hasOwn(SOUNDS, m.s) ? { k, by, s: m.s } : null;
   if (k === 'prank') return Object.hasOwn(PRANKS, m.p) ? { k, by, p: m.p, ...(m.p === 'trophy' ? { x: cleanText(m.x, 40) } : {}) } : null;
-  if (k === 'photo') return { k, by };
+  if (k === 'photo' || k === 'stop') return { k, by };
   if (k === 'tv') return { k, by, on: !!m.on };
   if (k === 'say') { const t = cleanText(m.text, 200); return t ? { k, by, text: t } : null; }
   if (k === 'ppl') return { k, by, l: (Array.isArray(m.l) ? m.l : []).slice(0, 8).map(x => ({ n: cleanText(x && x.n, 20), r: ['host', 'play', 'watch'].includes(x && x.r) ? x.r : 'watch' })) };
   return null;
 }
 // at most this many of each kind in a while, whoever sends them: { kind: [how many, in ms] }
-const LIMITS = { draw: [40, 1000], ping: [6, 3000], emo: [12, 3000], snd: [3, 3000], prank: [1, 4000], photo: [1, 9000], tv: [4, 5000], say: [6, 6000] };
+const LIMITS = { draw: [40, 1000], ping: [6, 3000], emo: [12, 3000], snd: [3, 3000], prank: [2, 4000], stop: [4, 4000], photo: [1, 9000], tv: [4, 5000], say: [6, 6000] };
 export function makeLimiter() { const seen = {}; return k => { const [n, ms] = LIMITS[k] || [5, 1000], now = Date.now(), l = (seen[k] = (seen[k] || []).filter(t => now - t < ms)); if (l.length >= n) return false; l.push(now); return true; }; }
 
 /* ----- sounds, made on the spot (no files) ----- */
@@ -111,6 +111,7 @@ export function makeStage(box, o) {
     try { const v = await o.video('photo'); const c = await photoCard(v, people, o); if (v && v.fxStop) v.fxStop(); if (dead) return;
       const f = add('fx-photo', '', 7000); const im = document.createElement('canvas'); im.width = c.width; im.height = c.height; im.getContext('2d').drawImage(c, 0, 0); f.append(im); if (o.onPhoto) o.onPhoto(c); } catch { /* no picture to take */ }
   }
+  const endPrank = () => { if (prank && prank.stop) prank.stop(); prank = null; pk.hidden = true; kick(); };
   return {
     root, note, get people() { return people; }, set people(l) { people = l; }, get pranked() { return !!prank; },
     apply(m, quiet = false) { // quiet: the sound already comes with their game's sound
@@ -120,6 +121,7 @@ export function makeStage(box, o) {
       else if (m.k === 'emo') { const r = rect(), e = add('fx-emo', '', 2600); e.textContent = m.e; e.style.left = r.x + r.w * (0.1 + Math.random() * 0.8) + 'px'; e.style.top = r.y + r.h * 0.82 + 'px'; e.style.setProperty('--dx', Math.round(Math.random() * 120 - 60) + 'px'); }
       else if (m.k === 'snd') { if (!quiet) playSound(m.s, o.vol()); }
       else if (m.k === 'prank') startPrank(m.p, m.by, m.x);
+      else if (m.k === 'stop') endPrank();
       else if (m.k === 'photo') photo();
       else if (m.k === 'ppl') people = m.l;
       else if (m.k === 'say') note(`${m.by}: ${m.text}`, 8000);
@@ -147,7 +149,7 @@ async function photoCard(v, people, o) {
 }
 
 /* ----- the secret fun bar: tools for whoever may use them. send(fx) goes to everyone else, stage shows it here too ----- */
-export function makeFunBar(host, { send, stage, rect, tv, target }) {
+export function makeFunBar(host, { send, stage, rect, tv, target, onMe }) {
   const bar = document.createElement('div'); bar.className = 'fx-bar'; const lim = makeLimiter(); let tool = null, color = COLORS[0], tvOn = !!tv;
   const layer = document.createElement('div'); layer.className = 'fx-aim'; layer.hidden = true; host.append(layer, bar);
   const go = (m, here = true) => { const f = cleanFx(m); if (!f || !lim(f.k)) return false; send(f); if (here) stage.apply(f); return true; };
@@ -159,13 +161,16 @@ export function makeFunBar(host, { send, stage, rect, tv, target }) {
   row('Point', tools.draw, ...cols, tools.ping);
   row('React', ...EMOJIS.map(e => btn(e, 'Send ' + e, () => go({ k: 'emo', e }), 'emo')));
   row('Sounds', ...Object.entries(SOUNDS).map(([s, t]) => btn(t, 'Everyone hears it', () => go({ k: 'snd', s }))));
-  const doPrank = (p, b, x) => { if (!go({ k: 'prank', p, x }, SEEN.includes(p))) return; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), PRANKS[p][1]); };
+  let live = null; const over = () => { if (live) { clearTimeout(live.t); live.b.classList.remove('on'); live = null; } };
+  const halt = () => { if (!go({ k: 'stop' })) return false; over(); return true; };
+  const doPrank = (p, b, x) => { if (live && !halt()) return; if (!go({ k: 'prank', p, x }, SEEN.includes(p))) return; b.classList.add('on'); live = { b, t: setTimeout(over, PRANKS[p][1]) }; };
   let trophyB = null; const ask = document.createElement('form'), say = document.createElement('input'); ask.className = 'fx-row fx-ask'; ask.hidden = true; say.maxLength = 40; say.placeholder = 'Worst driver in Lisbon'; say.autocomplete = 'off'; ask.append(document.createElement('small'), say, btn('Send', 'It pops up on their screen', () => {}));
   for (const n of ['keydown', 'keyup']) say.addEventListener(n, e => { e.stopPropagation(); if (n === 'keydown' && e.key === 'Escape') { ask.hidden = true; say.blur(); } }); // what you type here stays here
   ask.onsubmit = e => { e.preventDefault(); ask.hidden = true; say.blur(); doPrank('trophy', trophyB, say.value.trim() || say.placeholder); };
-  row('Prank', ...Object.entries(PRANKS).map(([p, [t, ms]]) => btn(t, `For ${ms / 1000} seconds, ${target || 'on their screen'}`, b => { if (p !== 'trophy') return doPrank(p, b); trophyB = b; ask.hidden = !ask.hidden; if (!ask.hidden) say.focus(); }, 'prank')));
+  row('Prank', ...Object.entries(PRANKS).map(([p, [t, ms]]) => btn(t, `For ${ms / 1000} seconds, ${target || 'on their screen'}. Press again to stop it early`, b => { if (live && live.b === b) return halt(); if (p !== 'trophy') return doPrank(p, b); trophyB = b; ask.hidden = !ask.hidden; if (!ask.hidden) say.focus(); }, 'prank')));
   bar.append(ask);
   const tvB = btn('🛋 Watch party', 'Turns the picture into a TV with everyone on the sofa and a chat', () => { tvOn = !tvOn; if (go({ k: 'tv', on: tvOn })) tvB.classList.toggle('on', tvOn); else tvOn = !tvOn; }); tvB.classList.toggle('on', tvOn);
+  if (onMe) { const t = () => onMe.get() ? '🎯 Pranks on me: on' : '🛡 Pranks on me: off', b = btn(t(), 'Off: nobody can prank you, and one that is running stops', () => { onMe.set(!onMe.get()); b.textContent = t(); b.classList.toggle('on', !onMe.get()); }); b.classList.toggle('on', !onMe.get()); row('Me', b); }
   row('Together', btn('📸 Photo booth', '3, 2, 1, cheese!', () => go({ k: 'photo' })), tvB);
   let sid = '', pts = [], last = 0; const at = e => { const r = rect(), b = layer.getBoundingClientRect(), x = (e.clientX - b.left - r.x) / r.w, y = (e.clientY - b.top - r.y) / r.h; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [+x.toFixed(4), +y.toFixed(4)] : null; };
   const flush = () => { if (!pts.length) return; const p = pts; pts = [p[p.length - 1]]; go({ k: 'draw', c: color, s: sid, p }); last = Date.now(); };
