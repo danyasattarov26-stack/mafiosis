@@ -47,7 +47,9 @@ function pickUi() {
   uiRoot = m && m.ui === cur && m.ui > b.ui && usable(m) ? dir : BUNDLED_UI;
   try { for (const d of fs.readdirSync(LIVE())) if (d !== 'current.json' && path.join(LIVE(), d) !== uiRoot) fs.rmSync(path.join(LIVE(), d), { recursive: true, force: true }); } catch { /* no live folder */ }
 }
+let uiBusy = false;
 async function checkUi() {
+  if (uiBusy) return; uiBusy = true; // a slow download must not meet the next check
   try {
     const r = await net.fetch(STORE + 'launcher/ui/ui.json', { cache: 'no-store' }); if (!r.ok) return;
     const m = await r.json(), have = uiInfo(uiRoot) || { ui: 0, files: {} };
@@ -69,7 +71,7 @@ async function checkUi() {
     fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(tmp, dir);
     fs.writeFileSync(path.join(LIVE(), 'current.json'), JSON.stringify({ ui: m.ui }));
     uiNew = m.ui; if (!coreReady) push('update', { state: 'ready', version: m.label || 'the newest version', live: true });
-  } catch { /* offline or half-published: try again later */ }
+  } catch { /* offline or half-published: try again later */ } finally { uiBusy = false; }
 }
 // a new set of screens must say it started (uiReady); if it doesn't, it's dropped and the bundled one comes back
 function watchUi() {
@@ -933,13 +935,13 @@ app.on('activate', showMain);
 app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
 app.whenReady().then(async () => {
   loadLib(); if (!lib.device) { lib.device = require('crypto').randomUUID(); saveLib(); } pickUi(); await loadCatalog(); serve(); createMain(); makeTray();
-  setTimeout(checkUi, 8000); setInterval(checkUi, 30 * 60e3);
+  setTimeout(checkUi, 8000); setInterval(checkUi, 2 * 60e3);
   if (autoUpdater && app.isPackaged && process.platform !== 'darwin') {
     autoUpdater.autoDownload = true;
     autoUpdater.on('update-available', i => push('update', { state: 'downloading', version: i.version }));
     autoUpdater.on('update-downloaded', i => { coreReady = true; push('update', { state: 'ready', version: i.version }); silentUpdate(); });
     autoUpdater.checkForUpdates().catch(() => {});
-    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3);
+    setInterval(() => { if (!coreReady) autoUpdater.checkForUpdates().catch(() => {}); }, 30 * 60e3);
   }
 });
 app.on('window-all-closed', () => { if (quitting || lib.tray === false) app.quit(); });

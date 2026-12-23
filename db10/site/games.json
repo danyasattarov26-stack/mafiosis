@@ -2,9 +2,10 @@
   "store": "DB10",
   "updated": "2026-12-22",
   "launcher": {
-    "version": "1.11.1",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.11.1.exe",
+    "version": "1.11.2",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.11.2.exe",
     "notes": [
+      "1.11.2: 🔄 DB10 keeps itself up to date: it looks for updates every 2 minutes and puts them on by itself when nobody is using it. Never during a game, a stream or a call.",
       "1.11.1: 🪟 Auto borderless (Windows): switch it on once and your full-screen games change to borderless by themselves, so DB10 can show on top of them. It's under Manage on a game from Steam or your PC, in the menu of the DB10 icon by the clock, and offered when a friend asks to watch you.",
       "1.11: 🎬 Clips are fixed (they could freeze after a second) and you can now edit them: cut, slow down, mute, add a caption, then copy a link or post to Community. 🖥 Shift+Tab opens DB10 over your game: friends, chat, voice party and clips (Shift+F1 in Steam games). 🏆 Achievements for every game, also Steam ones and games you added, with a level on your profile. ☁️ Cloud saves for any game: show DB10 the save folder once and your progress follows you to other PCs. 🎨 New themes, your own colours, a wallpaper, favourite games and a status on your profile. 👀 Up to 6 people can watch your game (two can play). 🎮 Steam games count as playing on Windows, so clips, play time and friends see them. 🔒 Friends you let play can now also close the game and use other windows: Ctrl+Alt+Shift+P changes that.",
       "1.10: 🎬 Clips like Medal: while you play, F8 saves the last 30 seconds (picture and game sound) to Videos › DB10 Clips. 🎮 Controllers work in remote play (phone, browser or a friend's launcher), with presets for driving, Minecraft and more. 👥 Two people can play your PC at once (player 2 gets the arrow keys + Enter side), 🔊 a volume slider for your PC's sound, 🎙 voice parties with friends (🎙 in FRIENDS), pop-ups when friends start playing (Watch / Play too), 📊 Stats and 🎬 Clips tabs on each game, a proper game library on your phone, and updates now install themselves quietly while DB10 sits in the tray.",
@@ -31,7 +32,7 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.11.1-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.11.2-mac-arm64.tar.xz"
   },
   "games": [
     {
