@@ -1,6 +1,7 @@
 // 3D facade detail on the buildings around you: stone window surrounds (jambs, lintel, sill), a cornice under
 // the roof line and wrought-iron balconies, placed exactly on the windows the building shader paints (same
 // grid, same per-building layout from its seed). Two instanced meshes, rebuilt as you move.
+import { collapsed, gutted, ruin } from "./ruin";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Building, ChunkData } from "./cityGen";
@@ -102,6 +103,7 @@ export class Facades {
 
   setChunks(near: ChunkData[]) { this.chunks = near; this.last.x = 1e9; }
 
+  again() { this.last.x = 1e9; }
   /** rebuild around (x, z) once you've moved far enough */
   update(x: number, z: number) {
     const R = this.budget[2];
@@ -109,6 +111,7 @@ export class Facades {
     this.last.x = x; this.last.z = z;
     const list: [Building, number][] = []; this.around.length = 0;
     for (const c of this.chunks) for (const b of c.buildings) {
+      if (ruin.on && collapsed(b) > 0) continue;
       if (Math.abs(b.x - x) < R + 60 && Math.abs(b.z - z) < R + 60) this.around.push(b);
       if (b.model || !(b.style <= 2 || b.style >= 6) || b.h < 6) continue;
       const d = Math.hypot(b.x - x, b.z - z) - Math.max(b.w, b.d) / 2;
@@ -177,6 +180,7 @@ export class Facades {
 
   /** street level: front doors with deep stone frames, and shop fronts with awnings */
   private groundFloor(b: Building, a: number, D: number, half: number, f: number) {
+    const dead = gutted(b);
     const cw = 3.1, k0 = Math.floor(half / cw - 0.5); this.busy.length = 0;
     for (let k = -k0; k <= k0; k++) {
       const u = k * cw, r = hash(b.seed * 7 + f, k + 11);
@@ -197,18 +201,18 @@ export class Facades {
       if (doors.length && doors.some((q) => Math.abs(q.x - (b.x + u * c + D * s)) < 5 && Math.abs(q.z - (b.z - u * s + D * c)) < 5)) continue; // a real shop is here
       if (r < 0.3) {
         // front door: stone surround, a panelled door set back, a step
-        const dw = 1.15 + hash(b.seed, k) * 0.4, dh = 2.5 + hash(k, b.seed) * 0.5, col = DOOR[Math.floor(hash(b.seed * 3, k) * DOOR.length)];
+        const sd0 = hash(k + 3, b.seed * 5), dw = 1.15 + hash(b.seed, k) * 0.4, dh = 2.5 + hash(k, b.seed) * 0.5, col = DOOR[Math.floor(hash(b.seed * 3, k) * DOOR.length)];
         this.box(b, a, D, u - dw / 2 - 0.12, y + dh / 2, 0.24, dh + 0.1, 0.3);
         this.box(b, a, D, u + dw / 2 + 0.12, y + dh / 2, 0.24, dh + 0.1, 0.3);
         this.box(b, a, D, u, y + dh + 0.16, dw + 0.7, 0.3, 0.36);
-        this.box(b, a, D, u, y + dh / 2, dw, dh, 0.02, 0, PANE); this.frontDoor(b, a, D, u, y + 0.1, dw, dh - 0.1, col);
+        this.box(b, a, D, u, y + dh / 2, dw, dh, 0.02, 0, PANE); if (!dead || sd0 < 0.35) this.frontDoor(b, a, D, u, y + 0.1, dw, dh - 0.1, col);
         this.box(b, a, D, u, y + 0.08, dw + 0.8, 0.16, 0.55);               // step
       } else if (b.style <= 2) {
         // a shop you can look into, with its name board and (often) an awning
         const lx = u * c + D * s, lz = -u * s + D * c, sd = hash(b.seed * 11 + k, f + 9);
         for (const e of [-1, 1]) this.box(b, a, D, u + e * 1.3, y + 1.3, 0.2, 2.7, 0.16);
         this.fronts.push({ x: b.x + lx, y: b.y0 + y, z: b.z + lz, yaw: t, seed: sd });
-        this.shops.add(b.x + lx, b.y0 + y, b.z + lz, t, sd, hash(sd, k) < 0.6 ? AWNING[Math.floor(hash(b.seed, f + 9) * AWNING.length)] : null);
+        this.shops.add(b.x + lx, b.y0 + y, b.z + lz, t, sd, dead ? "gutted" : hash(sd, k) < 0.6 ? AWNING[Math.floor(hash(b.seed, f + 9) * AWNING.length)] : null);
       }
     }
     // bare wall between the doors

@@ -27,10 +27,10 @@ export class ShopFronts {
   constructor(scene: THREE.Scene, private max: number, shadows: boolean) {
     const glass = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.06 });
     glass.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; varying vec3 vE; flat varying float vS;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = position; mat4 tm = modelMatrix * instanceMatrix; vE = transpose(mat3(tm)) * (cameraPosition - tm[3].xyz); vS = instanceColor.r;");
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; varying vec3 vE; flat varying float vS; flat varying float vD;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = position; mat4 tm = modelMatrix * instanceMatrix; vE = transpose(mat3(tm)) * (cameraPosition - tm[3].xyz); vS = instanceColor.r; vD = instanceColor.b;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec3 vL; varying vec3 vE; flat varying float vS;
+        varying vec3 vL; varying vec3 vE; flat varying float vS; flat varying float vD;
         float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1)) + vS * 91.7) * 43758.5); }
         vec3 goods(vec2 p, float wd) { // rows of shelves with things standing on them
           vec2 q = vec2(p.x / 0.17, p.y / 0.42), i = floor(q), f = fract(q); float r = h2(i);
@@ -55,8 +55,12 @@ export class ShopFronts {
         float door = step(0.45, vL.x), fx = door > 0.5 ? min(vL.x - 0.45, 1.2 - vL.x) : min(vL.x + 1.2, 0.45 - vL.x), fy = min(vL.y - (door > 0.5 ? 0.0 : 0.42), 2.5 - vL.y);
         float frame = 1.0 - smoothstep(0.055, 0.06, min(min(fx, fy), abs(vL.y - 2.08) + 0.02)); if (vL.y < 0.42 && door < 0.5) frame = 1.0;
         vec3 wood = mix(mix(vec3(0.05, 0.12, 0.08), vec3(0.16, 0.07, 0.04), step(0.4, vS)), vec3(0.03, 0.035, 0.04), step(0.75, vS));
-        diffuseColor.rgb = mix(vec3(0.01), wood, frame);`)
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.04, 0.5, frame);")
+        diffuseColor.rgb = mix(vec3(0.01), wood, frame);
+        // after a flood: the glass gone but for shards round the edge, silt and broken shelves heaped inside
+        float shard = 0.0; if (vD > 0.5) { float a = atan(vL.y - 1.3, vL.x), r = max(abs(vL.x) / 1.2, abs(vL.y - 1.25) / 1.25), j = 0.86 + 0.13 * h2(vec2(floor(a * 7.0), 3.0)) * abs(fract(a * 7.0) * 2.0 - 1.0);
+          float heap = 0.35 + 0.22 * sin(vL.x * 3.0 + vS * 20.0) + 0.1 * sin(vL.x * 9.0), sl = step(vL.y, heap); shard = step(j, r) * (1.0 - frame);
+          vec3 junk = mix(vec3(0.10, 0.072, 0.045), vec3(0.2, 0.15, 0.1), h2(floor(vec2(vL.x * 9.0 + vL.y * 5.0, vL.y * 14.0)))); inside = mix(inside * 0.05, junk * 0.10, sl); frame *= step(0.22, h2(vec2(floor(vL.y * 3.0), step(0.0, vL.x)))) ; diffuseColor.rgb = mix(mix(vec3(0.012), junk, sl), wood * 0.6, frame); }`)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = vD > 0.5 && shard < 0.5 ? 0.95 : mix(0.04, 0.5, frame);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance = inside * 1.1 * (1.0 - frame);");
     };
     const board = new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.6 });
@@ -81,13 +85,13 @@ export class ShopFronts {
   /** light spilling onto the pavement */
   glow: Glow[] = [];
   begin() { this.n = 0; this.glow = []; }
-  add(x: number, y: number, z: number, yaw: number, seed: number, awning: THREE.Color | null) {
+  add(x: number, y: number, z: number, yaw: number, seed: number, awning: THREE.Color | "gutted" | null) {
     if (this.n >= this.max) return; const i = this.n++;
     Q.setFromAxisAngle(Y, yaw); const s = Math.sin(yaw), c = Math.cos(yaw);
     M.compose(P.set(x + s * 0.06, y + 0.1, z + c * 0.06), Q, O); this.glass.setMatrixAt(i, M);
-    const k = Math.floor(seed * 16); C.setRGB((seed * 7.7) % 1, (k + 0.5) / 16, 0); this.glass.setColorAt(i, C); this.board.setColorAt(i, C);
+    const k = Math.floor(seed * 16); C.setRGB((seed * 7.7) % 1, (k + 0.5) / 16, awning === "gutted" ? 1 : 0); this.glass.setColorAt(i, C); this.board.setColorAt(i, C);
     M.setPosition(x + s * 0.03, y + 2.95, z + c * 0.03); this.board.setMatrixAt(i, M);
-    this.glow.push({ x: x + s * 1.4, y, z: z + c * 1.4, r: 9, c: SPILL, k: 2.2 });
+    if (awning === "gutted") awning = null; else this.glow.push({ x: x + s * 1.4, y, z: z + c * 1.4, r: 9, c: SPILL, k: 2.2 });
     if (awning) { M.setPosition(x + s * 0.1, y + 3.15, z + c * 0.1); this.awning.setColorAt(i, awning); } else M.setPosition(0, -500, 0);
     this.awning.setMatrixAt(i, M);
   }

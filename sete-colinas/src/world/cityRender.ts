@@ -1,5 +1,6 @@
 // Global instanced meshes for buildings, roofs, trees and lamps, refilled from the loaded chunks.
 import { lampField } from "./lampfield";
+import { collapsed, felled, peak, ruin, runs } from "./ruin";
 import { facadeDetail } from "./facades";
 import { preset } from "../core/settings";
 import * as THREE from "three";
@@ -255,6 +256,9 @@ function lanternGeometry() {
 }
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+const BQ = new THREE.Quaternion(), BA = new THREE.Vector3();
+/** a lamp post the flood has bent over: tips `q` and says how far, 0…1 */
+export function bend(l: { x: number; z: number }, q: THREE.Quaternion) { const f = felled(l.x, l.z, 0.35, 1.5); if (f > 0) { const [a, b] = runs(l.x, l.z); q.premultiply(BQ.setFromAxisAngle(BA.set(b, 0, -a), f * (0.9 + 0.55 * Math.abs(Math.sin(l.x * 3.7 + l.z))))); } return f; }
 const COLOR = new THREE.Color(), SODIUM = new THREE.Color(1, 0.62, 0.28);
 
 class Tier {
@@ -329,11 +333,21 @@ export class CityRenderer {
     scene.add(this.glows);
   }
 
+  /** where each building near you is in the near tier and among the roofs, to take one down without rebuilding the lot */
+  private slot = new Map<Building, number>(); private roofSlot = new Map<Building, number>();
+  drop(b: Building) {
+    M4.makeScale(0, 0, 0); const i = this.slot.get(b), r = this.roofSlot.get(b);
+    if (i !== undefined) { this.near.mesh.setMatrixAt(i, M4); this.near.mesh.instanceMatrix.needsUpdate = true; } if (r !== undefined) { this.roofs.mesh.setMatrixAt(r, M4); this.roofs.mesh.instanceMatrix.needsUpdate = true; }
+  }
+  /** the buildings drawn in full round you */
+  around: ChunkData[] = []; private green: ChunkData[] = []; private lit: ChunkData[] = [];
+  /** the light things and the lamps again, after more of them went */
+  refresh() { this.plant(this.green); this.light(this.lit); this.facades.again(); }
   private fillBuildings(t: Tier, list: Building[][], minH = 0, near = false) {
     let n = 0;
     const st = t.style.array as Float32Array;
     for (const bl of list) for (const b of bl) {
-      if (b.h < minH) continue;
+      if (b.h < minH || (ruin.on && t !== this.far && collapsed(b) > 0)) continue;
       if (n >= t.cap) break;
       let h = b.h;
       if (b.model) {
@@ -346,12 +360,14 @@ export class CityRenderer {
       t.mesh.setMatrixAt(n, M4);
       t.mesh.setColorAt(n, COLOR.set(b.model && near ? 0xb8ad98 : b.color));
       st[n * 2] = b.style; st[n * 2 + 1] = b.seed;
+      if (near) this.slot.set(b, n);
       n++;
     }
     t.finish(n);
   }
 
   rebuild(near: ChunkData[], mid: ChunkData[], far: ChunkData[], treeChunks: ChunkData[], lampChunks: ChunkData[]) {
+    this.slot.clear(); this.roofSlot.clear(); this.around = [...near, ...mid]; this.green = treeChunks; this.lit = lampChunks;
     this.fillBuildings(this.near, near.map((c) => c.buildings), 0, true);
     this.facades.setChunks(near);
     this.fillBuildings(this.mid, mid.map((c) => c.buildings));
@@ -361,18 +377,22 @@ export class CityRenderer {
     for (const c of [...near, ...mid]) for (const b of c.buildings) {
       if (!b.roof || n >= this.roofs.cap) continue;
       if (b.model && (b.always || near.includes(c))) continue;
+      if (ruin.on && collapsed(b) > 0) continue;
       Q.setFromAxisAngle(Y, b.rot);
       M4.compose(V.set(b.x, b.y0 + b.h, b.z), Q, S.set(b.w + 0.7, Math.min(b.w, b.d) * 0.32, b.d + 0.7));
       this.roofs.mesh.setMatrixAt(n, M4);
-      this.roofs.mesh.setColorAt(n, COLOR.set(b.roofColor));
+      this.roofs.mesh.setColorAt(n, COLOR.set(b.roofColor)); this.roofSlot.set(b, n);
       n++;
     }
     this.roofs.finish(n);
-    // trees
+    this.plant(treeChunks); this.arvores.set(treeChunks.flatMap((c) => c.trees.filter((t) => t.type < 3))); this.light(lampChunks);
+  }
+
+  private plant(treeChunks: ChunkData[]) {
     const counts = [0, 0, 0, 0, 0, 0, 0];
-    const real: Tree[] = [];
     for (const c of treeChunks) for (const t of c.trees) {
-      if (t.type < 3) { real.push(t); continue; }
+      if (t.type < 3) continue;
+      if (ruin.on && t.y < 11 && peak(t.x, t.z) > (t.type === 3 ? 0.4 : t.type === 6 ? 1 : 1.6 + (t.rot % 1) * 2)) continue; // washed away
       const tier = this.trees[t.type];
       const k = counts[t.type];
       if (k >= tier.cap) continue;
@@ -387,22 +407,24 @@ export class CityRenderer {
       counts[t.type]++;
     }
     this.trees.forEach((t, i) => t.finish(counts[i]));
-    this.arvores.set(real);
-    // lamps
+  }
+
+  private light(lampChunks: ChunkData[]) {
     let l = 0;
     for (const c of lampChunks) for (const lp of c.lamps) {
       if (l >= this.lamps.cap) break;
-      Q.setFromAxisAngle(Y, lp.rot);
+      Q.setFromAxisAngle(Y, lp.rot); if (ruin.on) bend(lp, Q);
       M4.compose(V.set(lp.x, lp.y, lp.z), Q, S.setScalar(1));
       this.lamps.mesh.setMatrixAt(l, M4); this.lamps.mesh.setColorAt(l, COLOR.setRGB(1, 1, 1));
       this.lanterns.mesh.setMatrixAt(l, M4); this.lanterns.mesh.setColorAt(l, COLOR.setRGB(1, 1, 1));
       l++;
     }
     this.lamps.finish(l); this.lanterns.finish(l);
-    this.lampList = lampChunks.flatMap((c) => c.lamps);
+    this.lampList = lampChunks.flatMap((c) => c.lamps); if (ruin.on) this.lampList = this.lampList.filter((l) => l.y > 11 || peak(l.x, l.z) < 0.3); // no power where it flooded
+    this.posts = lampChunks.flatMap((c) => c.lamps);
     lampField.set("street", this.lampList.map((l) => ({ x: l.x + Math.sin(l.rot) * 0.85, y: l.y, z: l.z + Math.cos(l.rot) * 0.85, r: 24, c: SODIUM, k: 5.5 })));
   }
-  lampList: Lamp[] = [];
+  lampList: Lamp[] = []; posts: Lamp[] = [];
 
   /** Billboard glows face the camera; called each frame at night only. */
   updateGlows(cam: THREE.Camera, night: number) {

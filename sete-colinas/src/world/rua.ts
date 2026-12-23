@@ -10,16 +10,17 @@ import { coarseShared, lodReady } from "../core/lod";
 import { G_PED, G_PLAYER, G_STATIC, G_VEHICLE, groups, R, world } from "../core/physics";
 import { edgesNear, nodes, type RoadEdge } from "./roads";
 import { heightAt } from "./heightmap";
+import { felled, ruin, swept } from "./ruin";
 import { happenings, slots } from "./kerb";
 import { liftAt } from "./passeio";
 import { occAt, roadClearance } from "./cityGen";
 import { SHOPS } from "./shopfront";
 import { districtAt } from "./layout";
-import { nearLamps, nightUniform, type CityRenderer } from "./cityRender";
+import { bend, nearLamps, nightUniform, type CityRenderer } from "./cityRender";
 
 /** somewhere for a passer-by to be: at a table, chatting outside a shop, waiting for someone */
 export interface Post { x: number; z: number; yaw: number; act: string; seat: boolean; busy?: boolean; role?: "cop" | "courier" }
-interface Item { k: string; x: number; y: number; z: number; yaw: number; s: number; tint: number; body?: RAPIER.RigidBody | null; m?: THREE.Matrix4; /** what it stands on: the parasol goes where its pole goes */ on?: Item }
+interface Item { bent?: boolean; k: string; x: number; y: number; z: number; yaw: number; s: number; tint: number; body?: RAPIER.RigidBody | null; m?: THREE.Matrix4; /** what it stands on: the parasol goes where its pole goes */ on?: Item }
 interface Kind { parts: { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null }[]; size: THREE.Vector3; mass: number; max: number; list: Item[] }
 
 const BASE = import.meta.env.BASE_URL;
@@ -181,9 +182,13 @@ export class StreetLife {
       else if (room > 2.4 && f.seed * 53 % 1 < 0.3) this.put("bowl", f.x + c * 1.9 + s * 0.8, f.z - s * 1.9 + c * 0.8, 0, 0.75);
     }
     const lampR = Math.min(this.range, 110) - 12;
-    for (const l of this.city.lampList) if (Math.hypot(l.x - x, l.z - z) < lampR) this.put("lamp", l.x, l.z, l.rot, 1.18);
+    for (const l of this.city.posts) if (Math.hypot(l.x - x, l.z - z) < lampR) this.put("lamp", l.x, l.z, l.rot, 1.18);
     nearLamps.value.set(x, z, lampR);
     this.items = this.items.filter(near); this.posts = this.posts.filter(near);
+    if (ruin.on) { // what isn't bolted down is gone, unless it's afloat round you
+      this.items = this.items.filter((i) => { if (i.body || i.y > 11) return true; if (i.k === "lamp") { if (felled(i.x, i.z, 0.35)) { bend(i, Q.setFromAxisAngle(Y, i.yaw)); i.m = new THREE.Matrix4().compose(P.set(i.x, i.y, i.z), Q, S.setScalar(i.s)); i.bent = true; } return true; } return i.k.startsWith("manhole") || !swept(i.x, i.z); });
+      this.posts = this.posts.filter((p) => !swept(p.x, p.z, 0.2)); this.cab = this.cab.filter((w) => !felled(w.x, w.z, 0.2)); this.garl = this.garl.filter((w) => !swept(w.x, w.z));
+    } else for (const i of this.items) if (i.bent) { i.bent = false; i.m = undefined; }
     // walls: posters in rows, paint where there's room
     const cell = this.papers.geometry.attributes.aCell as THREE.InstancedBufferAttribute; let n = 0;
     const stick = (f: { x: number; y: number; z: number; yaw: number }, u: number, y: number, w: number, h: number, cx: number, cy: number, cw: number, ch: number, tilt: number) => {
@@ -202,10 +207,13 @@ export class StreetLife {
     }
   }
 
+  /** loose things near you: a flood carries them off */
+  *loose() { for (const it of this.live) yield it.body!; }
   /** wake-up bodies for what stands within reach, so a car or a stumble sends it flying */
+  private rv = 0;
   private bodies(x: number, z: number) {
     for (const it of this.items) {
-      const k = this.kinds.get(it.k); if (!k?.mass || it.body !== undefined || Math.hypot(it.x - x, it.z - z) > 32 || this.live.size > 160) continue;
+      const k = this.kinds.get(it.k); if (!k?.mass || it.body !== undefined || it.bent || Math.hypot(it.x - x, it.z - z) > 32 || this.live.size > 160) continue;
       const w = k.size.x / 2 * it.s, h = k.size.y / 2 * it.s, d = k.size.z / 2 * it.s;
       it.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(it.x, it.y + 0.005, it.z).setRotation({ x: 0, y: Math.sin(it.yaw / 2), z: 0, w: Math.cos(it.yaw / 2) }).setSleeping(true).setLinearDamping(0.25).setAngularDamping(0.6));
       const G = groups(G_PED, G_STATIC | G_PLAYER | G_VEHICLE), shape = (c: RAPIER.ColliderDesc, m: number) => world.createCollider(c.setMass(m).setFriction(0.8).setRestitution(0.12).setCollisionGroups(G), it.body!);
@@ -237,10 +245,11 @@ export class StreetLife {
   instrument() { const k = this.kinds.get("cavaquinho"); if (!k) return null; const g = new THREE.Group(); for (const p of k.parts) { const m = new THREE.Mesh(p.near.geometry, p.near.material); m.castShadow = true; m.position.y = -k.size.y * 0.3; g.add(m); } return g; }
   private glass: THREE.MeshStandardMaterial | null = null;
   update(x: number, z: number) {
-    if (this.glass) this.glass.emissiveIntensity = nightUniform.value * 5;
+    if (this.glass) this.glass.emissiveIntensity = (ruin.on && swept(x, z, 0.3) ? 0 : nightUniform.value * 5);
     if (!this.kinds.size) return;
     const moved = Math.hypot(x - this.at.x, z - this.at.z) > 9;
-    if (moved || this.seen !== this.city.facades.version) {
+    if (moved || this.seen !== this.city.facades.version || this.rv !== ruin.v) {
+      this.rv = ruin.v;
       this.at = { x, z }; this.seen = this.city.facades.version;
       if (this.memo.size > 6000) for (const [id, it] of this.memo) if (!it.body && Math.hypot(it.x - x, it.z - z) > 250) this.memo.delete(id);
       this.layout(x, z); this.bodies(x, z); this.fill(x, z);

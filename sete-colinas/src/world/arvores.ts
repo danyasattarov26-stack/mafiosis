@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { Tree } from "./cityGen";
 import { preset } from "../core/settings";
+import { felled, ruin, runs } from "./ruin";
 
 const KINDS = ["pine", "street", "palm", "jacaranda", "olive"] as const;
 const SECTORS = 8;
@@ -63,7 +64,9 @@ function material(map: THREE.Texture, alpha: THREE.Texture) {
   return m;
 }
 
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), AX = new THREE.Vector3(), TQ = new THREE.Quaternion();
+/** how well each kind stands up to a flood */
+const HOLD = [0.45, 0.5, 0.72, 0.4, 0.55];
 export class Arvores {
   private near: THREE.InstancedMesh[] = [];
   /** beyond the near ring: kind × (light, lightest) × compass slice, so what's behind you isn't drawn */
@@ -79,12 +82,14 @@ export class Arvores {
   private mk(g: THREE.BufferGeometry, kind: number, cap: number, cast: boolean) {
     const m = new THREE.InstancedMesh(g, this.mats[kind], cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.count = 0; m.frustumCulled = cast ? false : true; m.matrixAutoUpdate = false; m.castShadow = cast; m.receiveShadow = this.shadows; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); this.scene.add(m); return m;
   }
+  private rv = 0; private falling = false; private wait = 0;
   set(list: Tree[]) { this.list = list; this.ax = 1e9; }
   /** moves the detailed ring along with you */
   update(dt: number, x: number, z: number) {
     time.value += dt;
-    if (!lib.length || Math.hypot(x - this.ax, z - this.az) < 10) return;
-    this.ax = x; this.az = z;
+    this.wait -= dt; const more = this.rv !== ruin.v || this.falling;
+    if (!lib.length || (Math.hypot(x - this.ax, z - this.az) < 10 && !(more && this.wait <= 0))) return;
+    this.ax = x; this.az = z; this.rv = ruin.v; this.falling = false; this.wait = 0.06;
     const n = [0, 0, 0, 0, 0], N2 = this.R * this.R, F2 = this.R2 * this.R2; for (const k of this.far) for (const s of k) { s.n = 0; s.box.makeEmpty(); }
     for (const t of this.list) {
       const h = (t.rot * 7.31) % 1;
@@ -97,8 +102,11 @@ export class Arvores {
         const cap = s.m.instanceMatrix.count; if (i >= cap) { const o = s.m, b = this.mk(o.geometry, k, cap * 2, false); (b.instanceMatrix.array as Float32Array).set(o.instanceMatrix.array); (b.instanceColor!.array as Float32Array).set(o.instanceColor!.array); this.scene.remove(o); o.dispose(); s.m = b; }
         m = s.m;
       }
-      Q.setFromAxisAngle(Y, t.rot);
-      M.compose(P.set(t.x, t.y - 0.15, t.z), Q, S.set(t.s, t.s * (0.92 + h * 0.2), t.s));
+      Q.setFromAxisAngle(Y, t.rot); let sunk = 0.15;
+      if (ruin.on && t.y < 11) { // torn half out of the ground and laid down the way the water ran
+        const f = felled(t.x, t.z, HOLD[k], 1.6 + t.s); if (f > 0) { if (f < 1 && d2 < 40000) this.falling = true; const [a, b] = runs(t.x, t.z), o = (h - 0.5) * 0.9, c = Math.cos(o), s = Math.sin(o); Q.premultiply(TQ.setFromAxisAngle(AX.set(b * c + a * s, 0, -a * c + b * s).normalize(), f * (1.34 + h * 0.16))); sunk -= f * 0.35 * t.s; }
+      }
+      M.compose(P.set(t.x, t.y - sunk, t.z), Q, S.set(t.s, t.s * (0.92 + h * 0.2), t.s));
       m.setMatrixAt(i, M);
       const v = 0.86 + ((h * 13.7) % 1) * 0.28;
       if (k === 0) C.setRGB(0.6 * v, 0.72 * v, 0.42 * v); else if (k === 1) C.setRGB(0.86 * v, 0.95 * v, 0.7 * v);

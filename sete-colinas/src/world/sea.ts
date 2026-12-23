@@ -54,11 +54,15 @@ export const TSU_LEN = 1500;
 const EDGES = [-85, -12, 0, 9, 48, 110, 190, 215, 250, 420];
 /** the water level at a place, `a` seconds after the front gets there: first the sea draws back, then it comes, and keeps coming; a second, smaller surge follows */
 export function surge(a: number) { const s = (i: number) => ss(EDGES[i], EDGES[i + 1], a); return -0.42 * s(0) * (1 - ss(-3, 5, a)) + 0.5 * s(2) + 0.5 * s(3) - 0.72 * s(5) + 0.3 * s(7) - 0.58 * s(8); }
+/** the highest it has been, `a` seconds after the front */
+export const peakSurge = (a: number) => (a <= 0 ? 0 : a >= 48 ? 1 : surge(a));
 const fade = (ta: number) => 0.55 + 0.45 * Math.exp(-ta / 420);
 /** how far the tsunami lifts (or drops) the sea at (x,z), metres */
 export function tideAt(x: number, z: number, t = tsunami.t) {
   if (t < 0 || !tsunami.field) return 0; const ta = sample(tsunami.field, 1, 0, x, z); return ta > 4000 ? 0 : tsunami.amp * fade(ta) * surge(t - ta);
 }
+/** when, on the tsunami's clock, the front gets to (x,z); Infinity where it never does */
+export const arriveAt = (x: number, z: number) => { if (!tsunami.field) return Infinity; const ta = sample(tsunami.field, 1, 0, x, z); return ta > 4000 ? Infinity : ta; };
 /** seconds until the front reaches (x,z), or Infinity where it never does */
 export const arrival = (x: number, z: number) => { if (!tsunami.field) return Infinity; const ta = sample(tsunami.field, 1, 0, x, z); return ta > 4000 ? Infinity : ta - tsunami.t; };
 

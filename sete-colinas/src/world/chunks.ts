@@ -4,7 +4,9 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import { SETTINGS } from "../core/settings";
 import { IS_TOUCH, CHUNKS_X, CHUNKS_Z, CHUNK_COUNT, CHUNK_SIZE, HEIGHT_RES, PHYSICS_RADIUS, WORLD_D, WORLD_W, WORLD_X0, WORLD_Z0 } from "../config";
 import { R, world, groups, G_STATIC } from "../core/physics";
-import { chunkAt, ChunkData } from "./cityGen";
+import { chunkAt, ChunkData, type Building, type Lamp } from "./cityGen";
+import { heightAt } from "./heightmap";
+import { collapsed, felled, ruin } from "./ruin";
 import { CityRenderer } from "./cityRender";
 import { CityModels } from "./cityModels";
 import { CELLS, chunkHeightsForPhysics, makeTerrainMesh, buildTerrainGeometry, buildOuterLand, makeTerrainMaterial } from "./terrain";
@@ -152,6 +154,20 @@ export class ChunkManager {
     this.scene.add(c.terrain);
   }
 
+  private walls = new Map<Building | Lamp, RAPIER.Collider>();
+  /** what's left of a building to climb over */
+  private heap(b: Building) {
+    const w = b.w / 2, d = b.d / 2, H = 0.7 + Math.min(1.5, b.h * 0.13), p = new Float32Array([-w, -0.5, -d, w, -0.5, -d, w, -0.5, d, -w, -0.5, d, -w * 0.45, H, -d * 0.45, w * 0.45, H, -d * 0.45, w * 0.45, H, d * 0.45, -w * 0.45, H, d * 0.45]), g = heightAt(b.x, b.z);
+    return world.createCollider(R.ColliderDesc.convexHull(p)!.setTranslation(b.x, g, b.z).setRotation({ x: 0, y: Math.sin(b.rot / 2), z: 0, w: Math.cos(b.rot / 2) }).setCollisionGroups(groups(G_STATIC, 0xffff)));
+  }
+  /** swap a wall or a post that has just gone for what's left of it */
+  drop(b: Building | Lamp) {
+    const col = this.walls.get(b); if (!col) return; const c = this.chunks.find((q) => q.physics?.includes(col)); this.walls.delete(b); if (!c) return;
+    world.removeCollider(col, true); const i = c.physics!.indexOf(col); if ("seed" in b) c.physics![i] = this.heap(b as Building); else { c.physics!.splice(i, 1); this.activeBodies--; }
+  }
+  /** everything drawn and solid again from scratch */
+  renew() { for (const c of this.chunks) if (c.physics) { this.unloadPhysics(c); this.loadPhysics(c); } this.models.restore(); this.dirtyTiers = true; this.lastTierKey = ""; }
+
   private loadPhysics(c: Chunk) {
     const cols: RAPIER.Collider[] = [];
     const n = CELLS;
@@ -160,10 +176,11 @@ export class ChunkManager {
     cols.push(world.createCollider(hf));
     const cd = chunkAt(c.j * CHUNKS_X + c.i);
     for (const b of cd.buildings) {
+      if (ruin.on && collapsed(b) > 0) { cols.push(this.heap(b)); continue; }
       const s = Math.sin(b.rot / 2), co = Math.cos(b.rot / 2);
-      cols.push(world.createCollider(R.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2).setTranslation(b.x, b.y0 + b.h / 2, b.z).setRotation({ x: 0, y: s, z: 0, w: co }).setCollisionGroups(groups(G_STATIC, 0xffff))));
+      cols.push(world.createCollider(R.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2).setTranslation(b.x, b.y0 + b.h / 2, b.z).setRotation({ x: 0, y: s, z: 0, w: co }).setCollisionGroups(groups(G_STATIC, 0xffff)))); this.walls.set(b, cols[cols.length - 1]);
     }
-    for (const lp of cd.lamps) cols.push(world.createCollider(R.ColliderDesc.cuboid(0.12, 2.3, 0.12).setTranslation(lp.x, lp.y + 2.3, lp.z).setCollisionGroups(groups(G_STATIC, 0xffff))));
+    for (const lp of cd.lamps) if (!ruin.on || !felled(lp.x, lp.z, 0.35)) { cols.push(world.createCollider(R.ColliderDesc.cuboid(0.12, 2.3, 0.12).setTranslation(lp.x, lp.y + 2.3, lp.z).setCollisionGroups(groups(G_STATIC, 0xffff)))); this.walls.set(lp, cols[cols.length - 1]); }
     for (const b of chunkBoxes[c.j * CHUNKS_X + c.i]) {
       _q.setFromEuler(_e.set(b.pitch ?? 0, b.rot, 0));
       cols.push(world.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }).setFriction(0.9).setCollisionGroups(groups(G_STATIC, 0xffff))));
@@ -175,6 +192,7 @@ export class ChunkManager {
   private unloadPhysics(c: Chunk) {
     if (!c.physics) return;
     for (const col of c.physics) world.removeCollider(col, false);
+    const cd = chunkAt(c.j * CHUNKS_X + c.i); for (const b of cd.buildings) this.walls.delete(b); for (const l of cd.lamps) this.walls.delete(l);
     this.activeBodies -= c.physics.length;
     c.physics = null;
   }

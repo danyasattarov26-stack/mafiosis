@@ -61,7 +61,7 @@ function prepare(root: THREE.Object3D) {
     if (q === "low") { mat.normalMap = null; mat.roughnessMap = mat.metalnessMap = null; mat.metalness = 0; mat.roughness = 0.8; }
     for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) { t.anisotropy = q === "low" ? 1 : 4; trim(t, q === "low" ? 2 : q === "medium" ? 1 : 0); }
     if (mat.alphaTest > 0) mat.shadowSide = THREE.DoubleSide;
-    mat.envMapIntensity = 0.8;
+    mat.envMapIntensity = 0.8; mat.defines = { ...mat.defines, NOMUD: "" };
     if (m.geometry.index && m.geometry.index.count > 600) m.geometry.userData.lod = coarseShared(m.geometry, 0.2, 0.05);
     box.expandByObject(m);
   });

@@ -26,7 +26,26 @@ function updateFloods(x: number, z: number, night: number) {
   for (let i = 0; i < NF; i++) { const f = floods[i]; if (f) { floodP[i].set(f.x, f.z, f.r, f.y1); floodC[i].set(f.c[0] * night, f.c[1] * night, f.c[2] * night, f.y0); } else floodP[i].z = 0; }
 }
 for (const k of ["physical", "standard", "lambert", "phong"] as const) { const L = THREE.ShaderLib[k]; if (L) { L.uniforms.uLampMap = { value: tex }; L.uniforms.uLampBox = { value: box }; L.uniforms.uFloodP = { value: floodP }; L.uniforms.uFloodC = { value: floodC }; } }
-THREE.ShaderChunk.lights_pars_begin = "uniform sampler2D uLampMap; uniform highp vec4 uLampBox; uniform highp vec4 uFloodP[4]; uniform highp vec4 uFloodC[4];\n" + THREE.ShaderChunk.lights_pars_begin;
+/** after a flood: the height the water stood at (above sea), and how much of the mud is left */
+export const mud = new SharedVec(0, 0, 0, 0);
+for (const k of ["physical", "standard", "lambert", "phong"] as const) { const L = THREE.ShaderLib[k]; if (L) L.uniforms.uMud = { value: mud }; }
+THREE.ShaderChunk.lights_fragment_begin = `
+#if defined( RE_IndirectDiffuse ) && !defined( NOMUD ) && !defined( USE_CLEARCOAT )
+if (uMud.y > 0.01) {
+  vec3 mP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; float mU = (vec4(normal, 0.0) * viewMatrix).y;
+  float mN = sin(mP.x * 1.9 + 2.0 * sin(mP.z * 0.7)) * sin(mP.z * 2.3 + 2.0 * sin(mP.x * 0.9)), mF = sin(mP.x * 7.1 + 3.0 * mN) * sin(mP.z * 6.3 - 2.0 * mN);
+  float mD = uMud.x - 0.15 + 0.1 * mN - mP.y, mK = smoothstep(-0.05, 0.12, mD) * uMud.y;
+  // thick on the ground, a film on the walls with a dark tide line along the top
+  mK *= mU > 0.45 ? clamp(0.66 + 0.24 * mN + 0.14 * mF, 0.25, 0.94) : 0.36 + 0.2 * mF * mN + 0.34 * exp(-mD * 2.6) + 0.12 * exp(-mD * 0.5);
+  vec3 mC = mix(vec3(0.105, 0.075, 0.046), vec3(0.17, 0.128, 0.084), 0.5 + 0.35 * mN + 0.25 * mF);
+  material.diffuseColor = mix(material.diffuseColor, mC, clamp(mK, 0.0, 0.96));
+  #ifdef STANDARD
+  material.roughness = mix(material.roughness, mU > 0.45 ? 0.32 + 0.3 * clamp(mN + mF, 0.0, 1.0) : 0.75, mK * uMud.y);
+  #endif
+}
+#endif
+` + THREE.ShaderChunk.lights_fragment_begin;
+THREE.ShaderChunk.lights_pars_begin = "uniform highp vec4 uMud; uniform sampler2D uLampMap; uniform highp vec4 uLampBox; uniform highp vec4 uFloodP[4]; uniform highp vec4 uFloodC[4];\n" + THREE.ShaderChunk.lights_pars_begin;
 THREE.ShaderChunk.lights_fragment_begin += `
 #if defined( RE_IndirectDiffuse )
 if (uLampBox.w > 0.01) {
