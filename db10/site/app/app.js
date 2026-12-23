@@ -1294,16 +1294,23 @@ function watchFriend(name) {
 }
 function openViewer() {
   const v = spView, el = document.createElement('div'); el.className = 'sp-wrap'; el.id = 'sp';
-  el.innerHTML = `<div class="sp-top"><b>👁 ${esc(v.name)}</b><span class="muted" id="sp-game"></span><span class="spacer"></span><span id="sp-st" class="muted">Asking ${esc(v.name)}…</span>
+  el.innerHTML = `<div class="sp-top"><b id="sp-who">👁 ${esc(v.name)}</b><span class="muted" id="sp-game"></span><span class="spacer"></span><span id="sp-st" class="muted">Asking ${esc(v.name)}…</span>
     <button class="btn dark small" id="sp-ctl" hidden>🎮 Ask to play</button><button class="btn dark small" id="sp-lock" hidden>🔒 Lock mouse</button>
     <select id="sp-map" title="What your controller presses" hidden>${Object.entries(PAD_MAPS).filter(([k]) => k !== 'p2').map(([k, m]) => `<option value="${k}">🎮 ${m.name}</option>`).join('')}</select>
     <label class="sp-vol" title="Their game's sound">🔊<input type="range" id="sp-vol" min="0" max="100" value="80"></label><button class="btn dark small" id="sp-clip" title="Save the last 30 seconds as a video">🎬 Clip</button><button class="btn dark small" id="sp-fs">⛶</button><button class="btn small danger-btn" id="sp-x">✕ Stop</button></div>
     <div class="sp-box" id="sp-box"><video id="sp-v" autoplay playsinline></video></div>`;
   document.body.append(el);
   $('sp-x').onclick = () => closeViewer(true); $('sp-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(() => {}); };
+  if (!el.requestFullscreen) $('sp-fs').hidden = true; // iPhones have no full screen for this
   $('sp-ctl').onclick = () => { if (v.control) { v.control = false; releaseKeys(); dcSend({ t: 'ctlstop' }); ctlUi(); } else { dcSend({ t: 'ctlreq' }); $('sp-st').textContent = `Asked ${v.name} if you can play…`; } };
   $('sp-lock').onclick = () => $('sp-v').requestPointerLock();
   const vid = $('sp-v'), box = $('sp-box');
+  { // a finger held on the name for two seconds does what the shortcut does on a PC (admins only, and nothing shows it)
+    const who = $('sp-who'); let t = 0, x = 0, y = 0; const off = () => { clearTimeout(t); t = 0; };
+    who.onpointerdown = e => { if (e.pointerType !== 'touch') return; off(); x = e.clientX; y = e.clientY; t = setTimeout(() => { t = 0; if (spView === v) toggleFun(); }, 2000); };
+    who.onpointermove = e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 24) off(); };
+    who.onpointerup = who.onpointercancel = off; who.oncontextmenu = e => e.preventDefault();
+  }
   v.stage = makeStage(box, { rect: () => pictureRect(vid, box), video: async () => vid, vol: () => (vid.muted ? 0 : vid.volume), avatar: avUrl, onPhoto: c => keepPhoto(c) });
   const vol = () => { try { return +(localStorage.getItem('db10-sp-vol') ?? 80); } catch { return 80; } };
   $('sp-vol').value = vol(); vid.volume = vol() / 100;
@@ -1429,7 +1436,7 @@ function toggleFun() {
   }
   if (spHosts.length && api.ovMode) { if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
   if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();
-  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then: drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">Only admin accounts can open this. Friends don't see that it exists, and nothing they send can prank you.</p>
+  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then (on a phone, hold your friend's name at the top for 2 seconds): drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">Only admin accounts can open this. Friends don't see that it exists, and nothing they send can prank you.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fun-me" ${funOnMe() ? 'checked' : ''}> Let other admins use it on me</label><div style="text-align:right"><button class="btn play small" id="fun-ok">Done</button></div>`); m.classList.add('fun-modal');
   m.querySelector('#fun-me').onchange = e => { try { localStorage.setItem('db10-funme', e.target.checked ? '1' : '0'); } catch { /* fine */ } }; m.querySelector('#fun-ok').onclick = () => m.remove();
 }

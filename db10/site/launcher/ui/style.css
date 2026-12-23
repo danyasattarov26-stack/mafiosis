@@ -455,9 +455,11 @@ details.danger { margin-top: 14px; } details.danger summary { color: #f87171; cu
 /* spectate / remote play */
 .sp-wrap { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; }
 .sp-top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(10,14,24,.95); border-bottom: 1px solid var(--line); color: #fff; }
+#sp-who { flex: none; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .sp-vol { display: flex; align-items: center; gap: 4px; font-size: 14px; } .sp-vol input { width: 90px; accent-color: var(--accent, #66c0f4); }
 .sp-top select { background: #1b2433; color: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
 .sp-box { flex: 1; min-height: 0; position: relative; display: flex; } .sp-wrap video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; outline: none; }
+@media (max-width: 600px) { .sp-top { flex-wrap: wrap; gap: 6px 8px; } .sp-top .btn { white-space: nowrap; padding-left: 10px; padding-right: 10px; } #sp-st { order: 9; flex-basis: 100%; font-size: 12px; } .sp-vol input { width: 56px; } #sp-game { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .danger-btn { background: #e5484d; color: #fff; }
 
 /* 1.10: game page stats + media, party bar */

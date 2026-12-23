@@ -1,14 +1,14 @@
 {
- "ui": 14,
+ "ui": 15,
  "minCore": "1.6.0",
- "label": "screens #14",
- "built": "2026-12-22T13:36:31.514Z",
+ "label": "screens #15",
+ "built": "2026-12-23T13:52:33.648Z",
  "core": "1.11.1",
  "files": {
-  "app.js": "b269f74eef24bcb0fe684a6528b256b2d85ddb5fcf4fb45565b78b43334b2dc0",
+  "app.js": "8c2bcfe6f3c38964f444b53b0fc52f6b1666e54aad95769e965f619429c8770a",
   "clip.js": "d0491c2b23f0616a908c32a5132e82fb03146e3ca3408c223e7cfbb39cc3ab08",
   "clipedit.js": "0b6fd311790d0472247587fc1b1c86240dac4d17cd8f058f1cb3ece86caf0132",
-  "fx.js": "7d823402db8eabe9ec7786dd0e21dcd689d233bfec07980202a80bd11e33980b",
+  "fx.js": "54a053e56e645330f1c8e4107fd682e27e0839d0574e853518ed67ff5dbda781",
   "icon.png": "86ccb49e5bdcff63a15742a1252aecf68c2314688a759951d9250d55289bc695",
   "img/among-us-cover.jpg": "2891aa2ab416e3b941341babb5bc8cd825cdbac0e4a1ba5a12e1b1b9dd27c5bc",
   "img/among-us-icon.png": "6eb4b3de176b9384236724d56e4b261a659fcf077696dc2ac35c82c16787fff9",
@@ -79,6 +79,6 @@
   "overlay.js": "879f0dfdc5fd84d2cba1e909308a89e5b690dcf6743c0ba3cbfc9257755b0d08",
   "pad.js": "e69d84f593a66c1f737c895f05c20daf3074cd1742b8598bc68c7052df3049ca",
   "sharebar.html": "89a29ace67b75ab00876cbd4ea8caf1e45da512baad302be4c02bd1bfc4dca52",
-  "style.css": "f2afce04bed057d5e184bf0506013bc34999c1dc651e8c117ccf3eb1c93f4304"
+  "style.css": "b256f37fd8204e565b96d6ac5008ba1a06837d60a2c9f2c0ac7355ab6ba7263c"
  }
 }
