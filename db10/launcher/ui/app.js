@@ -1411,7 +1411,7 @@ async function hostFx(raw, h) {
   if (m.k === 'say') { tvChat.push({ t: h ? `${m.by}: ${m.text}` : m.text, mine: !h }); tvChat.splice(0, tvChat.length - 60); if (ovTalk === 'Watch party') ovChat(ovTalk); }
   if (m.k === 'tv') { spTv = m.on; if (m.on) tvChat.length = 0; ovNote(m.on ? `🛋 Watch party! Chat from ${ovKey()}.` : 'The watch party is over.'); peopleChanged(); }
   fxSend(m, m.k === 'say' || m.k === 'tv' ? null : h);
-  if (h && !safeFromFun(m.k) && api.ovSend && m.k !== 'tv') api.ovSend({ t: 'fx', m });
+  if (h && (h.remote || !safeFromFun(m.k)) && api.ovSend && m.k !== 'tv') api.ovSend({ t: 'fx', m });
   ovState();
 }
 function viewFx({ m: raw, q }) { // something fun arrives from the PC you're watching
@@ -1438,7 +1438,7 @@ function toggleFun() {
   }
   if (spHosts.length && api.ovMode) { ovState(); if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
   if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();
-  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then (on a phone, hold your friend's name at the top for 2 seconds): drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">It's a secret: nothing in DB10 shows it's here. It only works between friends.</p>
+  const m = modal(`<h3 style="margin:0">🎉 Secret fun mode</h3><p style="margin:0">It works while a friend is watching you, or while you watch or play on a friend's PC. Press <kbd>Ctrl+Alt+Shift+F</kbd> then (on a phone, hold your friend's name at the top for 2 seconds, or the sound button on db10.fun/play): drawing, pings, reactions, sounds, pranks, the photo booth and the watch party.</p><p class="muted" style="margin:0">It's a secret: nothing in DB10 shows it's here. It only works between friends.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fun-me" ${funOnMe() ? 'checked' : ''}> Let friends use it on me</label><div style="text-align:right"><button class="btn play small" id="fun-ok">Done</button></div>`); m.classList.add('fun-modal');
   m.querySelector('#fun-me').onchange = e => { try { localStorage.setItem('db10-funme', e.target.checked ? '1' : '0'); } catch { /* fine */ } }; m.querySelector('#fun-ok').onclick = () => m.remove();
 }

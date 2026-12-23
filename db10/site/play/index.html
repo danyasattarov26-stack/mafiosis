@@ -122,7 +122,7 @@ body.padon #ctl{display:none}
 import { SimplePool, finalizeEvent, generateSecretKey } from '/app/nostr.js';
 import { PAD_MAPS, makePad, padName } from '/app/pad.js';
 import { makeClipper, downloadClip, clipName } from '/app/clip.js';
-import { makeStage, cleanFx, fxStyle, pictureRect, makeLimiter } from '/app/fx.js';
+import { makeStage, makeFunBar, cleanFx, fxStyle, pictureRect, makeLimiter } from '/app/fx.js';
 const API = '/api/account', KIND = 25418;
 const RELAYS = ['wss://relay.nostr.net', 'wss://relay.primal.net', 'wss://nostr.data.haus', 'wss://relay.ditto.pub', 'wss://yabu.me', 'wss://nostr-pub.wellorder.net'];
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
@@ -280,23 +280,35 @@ async function onOffer(d) {
   await pc.setLocalDescription(await pc.createAnswer());
   send({ ty: 'answer', sdp: pc.localDescription });
 }
-// 🎉 drawings, reactions, sounds, pranks and the photo booth from the PC's side. What shows here comes from an admin account
-// (checked) or, when the PC is your own, from you; phones only receive these, they can't send them
+// 🎉 drawings, reactions, sounds, pranks and the photo booth. The PC checks who sent what comes in; from your own phone
+// (not from an invite link) you can send them too: hold the sound button for 2 seconds
 let stage = null, fxLim = makeLimiter(), avs = null; fxStyle();
+function ready() {
+  const v = $('v'), box = $('fxbox');
+  if (!stage) { stage = makeStage(box, { rect: () => pictureRect(v, box), video: async () => v, vol: () => (v.muted ? 0 : v.volume), avatar: n => (avs && avs[n.toLowerCase()] ? `${API}?op=avatar&name=${encodeURIComponent(n)}&v=${avs[n.toLowerCase()]}` : ''), onPhoto: c => { box.dataset.photo = '1'; onFx.photo = c; say('📸 Hold on, saving your photo…', 1500); c.toBlob(b => downloadClip(b, 'DB10 photo booth.png'), 'image/png'); } }); if (!avs) get({ op: 'avatars' }).then(r => { avs = r.avatars || {}; }).catch(() => {}); }
+}
 function onFx({ m: raw, q }) {
   const m = cleanFx(raw), v = $('v'), box = $('fxbox'); if (!m || !pc) return;
-  if (!stage) { stage = makeStage(box, { rect: () => pictureRect(v, box), video: async () => v, vol: () => (v.muted ? 0 : v.volume), avatar: n => (avs && avs[n.toLowerCase()] ? `${API}?op=avatar&name=${encodeURIComponent(n)}&v=${avs[n.toLowerCase()]}` : ''), onPhoto: c => { box.dataset.photo = '1'; onFx.photo = c; say('📸 Hold on, saving your photo…', 1500); c.toBlob(b => downloadClip(b, 'DB10 photo booth.png'), 'image/png'); } }); if (!avs) get({ op: 'avatars' }).then(r => { avs = r.avatars || {}; }).catch(() => {}); }
+  ready();
   if (m.k !== 'ppl' && !fxLim(m.k)) return;
   if (m.k === 'tv') { $('b-say').hidden = !m.on; say(m.on ? '🛋 Watch party! 💬 opens the chat.' : 'The watch party is over.', 4000); return; }
   stage.apply(m, !!q && !v.muted);
 }
+let fun = null, funT = 0, funAt = 0;
+function toggleFun() {
+  if (guest) return; if (fun) { fun.destroy(); fun = null; return; } if (!dc || dc.readyState !== 'open') return;
+  ready(); fun = makeFunBar($('play'), { stage, rect: () => pictureRect($('v'), $('fxbox')), tv: !$('b-say').hidden, target: "on your PC's screen", send: m => { if (dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'fx', m })); } });
+}
+$('b-snd').addEventListener('pointerdown', () => { clearTimeout(funT); funT = setTimeout(() => { funAt = Date.now(); toggleFun(); }, 2000); });
+for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('b-snd').addEventListener(e, () => clearTimeout(funT));
+$('b-snd').addEventListener('click', e => { if (Date.now() - funAt < 1500) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 $('b-say').onclick = () => { const t = (prompt('Say something to everyone:') || '').trim(); if (t && dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'fx', m: { k: 'say', text: t.slice(0, 200) } })); };
 // if no picture shows up, tap anywhere starts the video (some phones need a tap), and say so
 function watchFrames() {
   clearTimeout(watchFrames.t); watchFrames.t = setTimeout(() => { const v = $('v'); if (pc && !(v.videoWidth > 0)) say(`No picture yet (link: ${pc.connectionState}). Tap the screen once. If it stays black, check the PC is not locked or asleep.`, 7000); }, 6000);
 }
 document.addEventListener('touchend', () => { const v = $('v'); if (v.srcObject && v.paused) v.play().catch(() => {}); }, true);
-function endStream(why) {
+function endStream(why) { if (fun) { fun.destroy(); fun = null; }
   if (stage) { stage.destroy(); stage = null; } $('b-say').hidden = true;
   if (pc) { send({ ty: 'stop' }); pc.close(); } pc = dc = null; releaseAll(); padsRelease(); if (clip) { clip.stop(); clip = null; } slot = 1; $('volbox').classList.remove('on');
   mvc = null; $('v').srcObject = null; $('play').classList.remove('on');
