@@ -1,10 +1,11 @@
 // The phone (L): slides up in the corner while the game goes on. Waves is the big one; the others are Rides, Camera,
-// Contacts, Weather, Bank, Radio, Map and a little game.
+// Contacts, Weather, Bank, Friends, Map and a little game.
 import * as THREE from "three";
 import { forecast, sea, sizeAt, swell, tallest } from "../world/sea";
 import { TERMINAL } from "../world/terminal";
 import type { Input } from "../core/input";
-import type { Loop } from "../game/audio";
+import { SAYINGS, myName, type Friend, type Friends } from "../net/friends";
+import { rainAt, weather, type Sky } from "../world/weather";
 import type { Person } from "../game/folk";
 import { RAMP, rampCss, WaveMap } from "./waveMap";
 import "./phone.css";
@@ -13,7 +14,7 @@ export interface PhoneDeps {
   input: Input; clock(): string; hours(): number; setHours(h: number): void; money(): number; pay(n: number): boolean; earn(n: number): void;
   pos(): { x: number; z: number }; onFoot(): boolean; notify(html: string): void; waypoint(x: number, z: number): void; map(): void; go(x: number, z: number): void; photo(): Promise<string>;
   missions(): { list(): { id: string; name: string; brief: string; pay: number; done: boolean; open: boolean }[]; active(): boolean; picked(): string; pick(id: string): void; quit(): void };
-  tune: Loop; heal(): void; stars(): number; clearStars(): void; car(): void; jetski(): boolean; skydive(): void;
+  friends: Friends; join(f: Friend): void; heal(): void; stars(): number; clearStars(): void; car(): void; jetski(): boolean; skydive(): void;
 }
 /** the biggest it gets on the way in: from the beach out to half a kilometre */
 const peak = (s: { x: number; z: number }) => { let m = 0; for (let d = 0; d < 2400; d += 60) m = Math.max(m, sizeAt(s.x - 0.893 * d, s.z + 0.45 * d)); return m; };
@@ -24,28 +25,28 @@ const SPOTS = [
   { n: "Costa da Caparica", x: -6680, z: 11000 }, { n: "Fonte da Telha", x: -4560, z: 15000 }, { n: "Carcavelos", ...ll(38.6765, -9.336) }, { n: "Guincho", ...ll(38.7325, -9.4785) }, { n: "Praia Grande", ...ll(38.8145, -9.4815) }, { n: "Ericeira", ...ll(38.987, -9.4245) }, { n: "Rio Tejo", x: 1500, z: 4600 },
 ];
 const PLACES = [
-  { n: "Rua do Comércio", x: 2071, z: 2882 }, { n: "Costa da Caparica", x: -6395, z: 11016 }, { n: "Aeroporto", x: TERMINAL.wx(0, 52), z: TERMINAL.wz(0, 52) }, { n: "Belém", ...ll(38.6965, -9.2065) }, { n: "Cascais", ...ll(38.6985, -9.4215) }, { n: "Sintra", ...ll(38.7975, -9.3905) }, { n: "Guincho", ...ll(38.7325, -9.469) }, { n: "Ericeira", ...ll(38.9635, -9.4145) },
+  { n: "Rua do Comércio", x: 2071, z: 2882 }, { n: "Costa da Caparica", x: -6395, z: 11016 }, { n: "Airport", x: TERMINAL.wx(0, 52), z: TERMINAL.wz(0, 52) }, { n: "Belém", ...ll(38.6965, -9.2065) }, { n: "Cascais", ...ll(38.6985, -9.4215) }, { n: "Sintra", ...ll(38.7975, -9.3905) }, { n: "Guincho", ...ll(38.7325, -9.469) }, { n: "Ericeira", ...ll(38.9635, -9.4145) },
 ];
 const I = (d: string, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${extra}</svg>`;
 const APPS: [string, string, string, string][] = [
   ["jobs", "Jobs", "linear-gradient(160deg,#ffd34d,#e08a00)", I("M4 8h16v11H4zM9 8V5.500h6V8M4 13h16M12 12v2.500")],
-  ["waves", "Ondas", "linear-gradient(160deg,#19c2c9,#0b4d9c)", I("M2 15c2.6 0 2.6-2 5.2-2s2.4 2 5 2 2.500-2 5-2 2.400 2 4.800 2M3 19.500c2.400 0 2.400-1.500 4.800-1.500s2.400 1.500 4.800 1.500 2.400-1.500 4.800-1.500 2 1 3.600 1.300M4 11c1-5 5-7.500 9-7 3 .4 4.500 2.500 4 4.300-.4 1.500-2.200 1.800-3 .8")],
-  ["rides", "Boleia", "linear-gradient(160deg,#2b2d33,#0c0d10)", I("M4 16v-3.500l2-5.200A2 2 0 0 1 7.900 6h8.200A2 2 0 0 1 18 7.300l2 5.200V16M4 12.500h16M4 16h16v2.500h-2.500V16M6.500 16v2.500H4V16")],
-  ["camera", "Câmara", "linear-gradient(160deg,#f3f3f5,#b9bcc4)", I("M4 8h3l1.500-2.500h7L17 8h3v11H4z", '<circle cx="12" cy="13.200" r="3.600"/>')],
-  ["people", "Contactos", "linear-gradient(160deg,#4ade80,#118a45)", I("M7 3.500l2.500 5-2 1.800a13 13 0 0 0 6.200 6.200l1.800-2 5 2.500c-.5 2.700-2 4-4 4C9.500 20.500 3.500 14.500 3 7.500c0-2 1.300-3.500 4-4z")],
-  ["weather", "Tempo", "linear-gradient(160deg,#ffb84d,#3b8fe8 75%)", I("M7 18h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 11.200 3.500 3.500 0 0 0 7 18z", '<path d="M15 3v1.500M20 5l-1 1M21.500 9.500H20"/>')],
+  ["waves", "Waves", "linear-gradient(160deg,#19c2c9,#0b4d9c)", I("M2 15c2.6 0 2.6-2 5.2-2s2.4 2 5 2 2.500-2 5-2 2.400 2 4.800 2M3 19.500c2.400 0 2.400-1.500 4.800-1.500s2.400 1.500 4.800 1.500 2.400-1.500 4.800-1.500 2 1 3.600 1.300M4 11c1-5 5-7.500 9-7 3 .4 4.500 2.500 4 4.300-.4 1.500-2.200 1.800-3 .8")],
+  ["rides", "Rides", "linear-gradient(160deg,#2b2d33,#0c0d10)", I("M4 16v-3.500l2-5.200A2 2 0 0 1 7.900 6h8.200A2 2 0 0 1 18 7.300l2 5.200V16M4 12.500h16M4 16h16v2.500h-2.500V16M6.500 16v2.500H4V16")],
+  ["camera", "Camera", "linear-gradient(160deg,#f3f3f5,#b9bcc4)", I("M4 8h3l1.500-2.500h7L17 8h3v11H4z", '<circle cx="12" cy="13.200" r="3.600"/>')],
+  ["people", "Contacts", "linear-gradient(160deg,#4ade80,#118a45)", I("M7 3.500l2.500 5-2 1.800a13 13 0 0 0 6.200 6.200l1.800-2 5 2.500c-.5 2.700-2 4-4 4C9.500 20.500 3.500 14.500 3 7.500c0-2 1.300-3.500 4-4z")],
+  ["weather", "Weather", "linear-gradient(160deg,#ffb84d,#3b8fe8 75%)", I("M7 18h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 11.200 3.500 3.500 0 0 0 7 18z", '<path d="M15 3v1.500M20 5l-1 1M21.500 9.500H20"/>')],
   ["bank", "Banco Sete", "linear-gradient(160deg,#7c5cff,#3a1fa8)", I("M3 9.500L12 4l9 5.500M4 20h16M6 10v7M10 10v7M14 10v7M18 10v7")],
-  ["radio", "Rádio", "linear-gradient(160deg,#ff5f7e,#b3123d)", I("M9 18V6l10-2v12", '<circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>')],
+  ["friends", "Friends", "linear-gradient(160deg,#ff7a59,#c2255c)", I("M3 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M15 14.500c3 0 5.500 1.700 5.500 4.500", '<circle cx="8.500" cy="8" r="3.200"/><circle cx="16" cy="9" r="2.500"/>')],
   ["game", "Sardinha", "linear-gradient(160deg,#5ad1ff,#1b62c4)", I("M3 12c3-5 9-6 13-2l5-3v10l-5-3c-4 4-10 3-13-2z", '<circle cx="7.500" cy="11.200" r=".7" fill="currentColor"/>')],
-  ["map", "Mapa", "linear-gradient(160deg,#9be07a,#2f8f5b)", I("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14")],
+  ["map", "Map", "linear-gradient(160deg,#9be07a,#2f8f5b)", I("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14")],
 ];
-const TUNES: [string, string, number][] = [["Rua FM", "Cavaquinho at street speed", 1], ["Rádio Saudade", "The same strings, slow and low", 0.72], ["Arraial 24h", "June nights, twice as fast", 1.28]];
+const dist = (m: number) => (m > 950 ? `${(m / 1000).toFixed(1)} km away` : `${Math.round(m / 10) * 10} m away`);
 const m1 = (h: number) => `${h.toFixed(1)} m`;
 
 export class Phone {
   open = false; private app = ""; private root: HTMLElement; private view: HTMLElement; private timeEl: HTMLElement;
   private map: WaveMap | null = null; private tick: ((dt: number) => void) | null = null; private slow = 0;
-  private photos: string[] = []; private log: { t: string; w: string; n: number }[] = []; private last = NaN; private why = ""; private tune = -1; private soup = -99; private hand: THREE.Mesh; private best = 0; private busy = false;
+  private photos: string[] = []; private log: { t: string; w: string; n: number }[] = []; private last = NaN; private why = ""; private soup = -99; private hand: THREE.Mesh; private best = 0; private busy = false;
   constructor(private d: PhoneDeps) {
     try { this.best = +(localStorage.getItem("sardinha.best") ?? 0) || 0; } catch { /* private mode */ }
     const r = this.root = document.createElement("div"); r.className = "phone"; r.innerHTML = `<div class="ph-glass"><div class="ph-top"><b></b><i></i><span>5G ▮▮▮</span></div><div class="ph-view"></div><button class="ph-bar" aria-label="Home"></button></div>`;
@@ -55,6 +56,8 @@ export class Phone {
     window.addEventListener("keydown", (e) => { if (this.open && this.app === "game" && e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); this.flap(); } }, true);
     this.hand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.155), new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.25, emissive: 0x16304a, emissiveIntensity: 0.6 })); this.hand.position.set(0, 0.03, 0.05);
   }
+  /** somebody came or went */
+  refresh() { if (this.open && this.app === "friends") this.friends(); }
   toggle(on = !this.open) {
     if (on === this.open) return; this.open = on; this.root.classList.toggle("on", on);
     if (on) { if (document.pointerLockElement) document.exitPointerLock(); this.show(this.app); } else { this.leave(); if (!this.d.input.touch) this.d.input.lock(); }
@@ -74,7 +77,7 @@ export class Phone {
 
   // ---- Ondas
   waves() {
-    const v = this.html(`<div class="ph-waves"><canvas></canvas><div class="pins"></div><div class="wv-head"><b>Ondas</b><span></span></div><div class="wv-key"><i style="background:linear-gradient(90deg,${RAMP.map(([h, c]) => `${c} ${(h / 20) * 100}%`).join(",")})"></i><div>${[0, 5, 10, 15, 20].map((h) => `<span>${h}${h === 20 ? " m" : ""}</span>`).join("")}</div></div>
+    const v = this.html(`<div class="ph-waves"><canvas></canvas><div class="pins"></div><div class="wv-head"><b>Waves</b><span></span></div><div class="wv-key"><i style="background:linear-gradient(90deg,${RAMP.map(([h, c]) => `${c} ${(h / 20) * 100}%`).join(",")})"></i><div>${[0, 5, 10, 15, 20].map((h) => `<span>${h}${h === 20 ? " m" : ""}</span>`).join("")}</div></div>
       <div class="wv-btn"><button data-z=".6">+</button><button data-z="1.67">−</button><button data-r>⟳</button><button data-all>▣</button></div><div class="wv-sheet"><div class="wv-list"></div></div></div>`);
     const c = v.querySelector("canvas")!, pins = v.querySelector<HTMLElement>(".pins")!, head = v.querySelector<HTMLElement>(".wv-head span")!, list = v.querySelector<HTMLElement>(".wv-list")!, M = this.map = new WaveMap(c);
     const pick = (i: number) => { const s = SPOTS[i]; M.fly(s.x, s.z, 1500); sel = i; info(); }; let sel = -1;
@@ -113,7 +116,7 @@ export class Phone {
   }
   rides() {
     const p = this.d.pos(), L = PLACES.map((q) => ({ ...q, km: Math.hypot(q.x - p.x, q.z - p.z) / 1000 })).sort((a, b) => a.km - b.km), fare = (km: number) => Math.round(3 + km * 0.7);
-    this.html(`${this.bar("Boleia")}<p class="ph-dim">Where to? A driver picks you up right here.</p><div class="ph-list">${L.map((q, i) => `<button data-i="${i}"><span>${q.n}<em>${q.km.toFixed(1)} km</em></span><b>€${fare(q.km)}</b></button>`).join("")}</div>`); this.on("[data-i]", (b) => { const q = L[+b.dataset.i!]; this.ride(q.n, q.x, q.z, fare(q.km)); });
+    this.html(`${this.bar("Rides")}<p class="ph-dim">Where to? A driver picks you up right here.</p><div class="ph-list">${L.map((q, i) => `<button data-i="${i}"><span>${q.n}<em>${q.km.toFixed(1)} km</em></span><b>€${fare(q.km)}</b></button>`).join("")}</div>`); this.on("[data-i]", (b) => { const q = L[+b.dataset.i!]; this.ride(q.n, q.x, q.z, fare(q.km)); });
   }
   // ---- Câmara
   camera() {
@@ -129,27 +132,35 @@ export class Phone {
   // ---- Contactos
   people() {
     const C: [string, string, string, () => string][] = [
-      ["Zé da Oficina", "Brings your car · €25", "#d97b2b", () => (!this.d.onFoot() ? "“Get out first, then call me.”" : this.spend(25, "Zé da Oficina") ? (this.d.car(), "“It's in front of you. Don't scratch it.”") : "“No money, no car, my friend.”")],
+      ["Zé da Oficina", "Brings your car, as you tuned it · €25", "#d97b2b", () => (!this.d.onFoot() ? "“Get out first, then call me.”" : this.spend(25, "Zé da Oficina") ? (this.d.car(), "“It's in front of you. Don't scratch it.”") : "“No money, no car, my friend.”")],
       ["Céu Azul", "Skydive from 1,700 m · €60", "#2f9be0", () => (!this.d.onFoot() ? "“Meet us on solid ground.”" : this.spend(60, "Céu Azul skydive") ? (setTimeout(() => { this.toggle(false); this.d.skydive(); }, 900), "“Harness on? Three, two, one…”") : "“Come back when you've got the sixty.”")],
       ["Marisa, Mar Alto", "Jet ski to the nearest water · €30", "#12a59b", () => { if (this.d.money() < 30) return "“Thirty euros, up front.”"; if (!this.d.jetski()) return "“No water near you! Try the beach.”"; this.spend(30, "Jet ski"); return "“It's in the water. I sent you the spot.”"; }],
       ["Dr.ª Lurdes", "Lawyer: makes the police forget · €400", "#6c5ce7", () => (!this.d.stars() ? "“You haven't done anything. Yet.”" : this.spend(400, "Dr.ª Lurdes, lawyer") ? (this.d.clearStars(), "“It never happened. Send my regards.”") : "“My fee is four hundred.”")],
       ["Avó Rosa", "Soup, and a little something", "#e0567a", () => { const h = swell.day * 24 + this.d.hours(); if (h - this.soup < 12) return "“You just ate! Call me tomorrow.”"; this.soup = h; this.d.heal(); this.why = "Avó Rosa"; this.d.earn(20); return "“Eat, you're too thin. And take twenty euros.”"; }],
     ];
-    this.html(`${this.bar("Contactos")}<div class="ph-list who">${C.map(([n, s, c], i) => `<button data-i="${i}"><i style="background:${c}">${n.replace(/^Dr\.ª /, "")[0]}</i><span>${n}<em>${s}</em></span></button>`).join("")}</div><p class="ph-say"></p>`);
+    this.html(`${this.bar("Contacts")}<div class="ph-list who">${C.map(([n, s, c], i) => `<button data-i="${i}"><i style="background:${c}">${n.replace(/^Dr\.ª /, "")[0]}</i><span>${n}<em>${s}</em></span></button>`).join("")}</div><p class="ph-say"></p>`);
     this.on("[data-i]", (b) => { const c = C[+b.dataset.i!]; this.view.querySelector(".ph-say")!.innerHTML = `<b>${c[0]}</b> ${c[3]()}`; });
   }
   // ---- Tempo
   weather() {
     const h0 = swell.day * 24 + this.d.hours(), S: [string, number][] = [["Forecast", 0], ["Small", 1], ["Medium", 2.4], ["Big", 4.4], ["Storm", 8.5], ["20 metres", 17]], T: [string, number][] = [["Dawn", 6.6], ["Noon", 12.5], ["Golden", 17.1], ["Night", 22]];
-    this.html(`${this.bar("Tempo")}<div class="ph-big">${this.d.clock()}<em>Wind from the west · sun sets about 18:00</em></div><h4>Waves, next 48 hours</h4><div class="wt-bars">${Array.from({ length: 17 }, (_, i) => { const h = tallest(forecast(h0 + i * 3)), hh = Math.floor((h0 + i * 3) % 24); return `<div><i style="height:${Math.min(100, (h / 20) * 100)}%;background:${rampCss(h)}"></i><span>${i % 4 ? "" : `${hh}h`}</span></div>`; }).join("")}</div><h4>Swell</h4><div class="ph-chips">${S.map(([n, v]) => `<button data-s="${v}" class="${swell.set === v ? "on" : ""}">${n}</button>`).join("")}</div><h4>Skip to</h4><div class="ph-chips">${T.map(([n, v]) => `<button data-t="${v}">${n}</button>`).join("")}</div>`);
-    this.on("[data-s]", (b) => { swell.set = +b.dataset.s!; this.weather(); }); this.on("[data-t]", (b) => { this.d.setHours(+b.dataset.t!); setTimeout(() => this.app === "weather" && this.weather(), 60); });
+    this.html(`${this.bar("Weather")}<div class="ph-big">${this.d.clock()}<em>Wind from the west · sun sets about 18:00</em></div><h4>Rain, next 24 hours</h4><div class="wt-rain">${Array.from({ length: 12 }, (_, i) => { const r = rainAt(h0 + i * 2), hh = Math.floor((h0 + i * 2) % 24); return `<div>${r > 0.8 ? "⛈️" : r > 0 ? "🌧️" : hh > 18 || hh < 7 ? "🌙" : "☀️"}<span>${i % 3 ? "" : `${hh}h`}</span></div>`; }).join("")}</div><div class="ph-chips">${([["auto", "Forecast"], ["dry", "Dry"], ["rain", "Rain"], ["storm", "Thunderstorm"]] as const).map(([k, n]) => `<button data-k="${k}" class="${weather.set === k ? "on" : ""}">${n}</button>`).join("")}</div><h4>Waves, next 48 hours</h4><div class="wt-bars">${Array.from({ length: 17 }, (_, i) => { const h = tallest(forecast(h0 + i * 3)), hh = Math.floor((h0 + i * 3) % 24); return `<div><i style="height:${Math.min(100, (h / 20) * 100)}%;background:${rampCss(h)}"></i><span>${i % 4 ? "" : `${hh}h`}</span></div>`; }).join("")}</div><h4>Swell</h4><div class="ph-chips">${S.map(([n, v]) => `<button data-s="${v}" class="${swell.set === v ? "on" : ""}">${n}</button>`).join("")}</div><h4>Skip to</h4><div class="ph-chips">${T.map(([n, v]) => `<button data-t="${v}">${n}</button>`).join("")}</div>`);
+    this.on("[data-k]", (b) => { weather.set = b.dataset.k as Sky; this.weather(); }); this.on("[data-s]", (b) => { swell.set = +b.dataset.s!; this.weather(); }); this.on("[data-t]", (b) => { this.d.setHours(+b.dataset.t!); setTimeout(() => this.app === "weather" && this.weather(), 60); });
   }
   // ---- Banco Sete
   bank() { this.html(`${this.bar("Banco Sete")}<div class="ph-card"><span>Balance</span><b>€${Math.floor(this.d.money()).toLocaleString("en")}</b><em>•••• 0007</em></div><h4>Activity</h4><div class="ph-list">${this.log.length ? this.log.map((l) => `<div><span>${l.w}<em>${l.t}</em></span><b class="${l.n > 0 ? "in" : ""}">${l.n > 0 ? "+" : "−"}€${Math.abs(Math.round(l.n))}</b></div>`).join("") : `<p class="ph-dim">Nothing yet today.</p>`}</div>`); }
-  // ---- Rádio
-  radio() {
-    this.html(`${this.bar("Rádio")}<div class="ph-list">${TUNES.map(([n, s], i) => `<button data-i="${i}" class="${this.tune === i ? "on" : ""}"><span>${n}<em>${s}</em></span><b>${this.tune === i ? "Stop" : "Play"}</b></button>`).join("")}</div>`);
-    this.on("[data-i]", (b) => { const i = +b.dataset.i!; this.tune = this.tune === i ? -1 : i; this.radio(); });
+  // ---- Friends: a room for up to four
+  friends() {
+    const F = this.d.friends, L = [...F.list.values()], p = this.d.pos(), name = myName();
+    this.html(`${this.bar("Friends")}${F.code ? `<div class="fr-code"><span>Your room</span><b>${F.code}</b></div><div class="ph-chips fr-two"><button data-inv class="on">Send the link</button><button data-leave>Leave</button></div>
+      <h4>${L.length ? `${L.length + 1} of 4 in Lisbon` : "Waiting for friends…"}</h4><div class="ph-list who">${L.map((f, i) => `<button data-go="${i}"><i style="background:${f.colour}">${f.name[0]}</i><span>${f.name}<em>${dist(Math.hypot(f.to.x - p.x, f.to.z - p.z))} · tap to go there</em></span></button>`).join("") || `<p class="ph-dim">Send the link, or tell them the code. They open GLR7, then Phone, Friends, and type it in.</p>`}</div>${L.length ? `<h4>Say something</h4><div class="ph-chips">${SAYINGS.map((q, i) => `<button data-say="${i}">${q}</button>`).join("")}</div>` : ""}`
+      : `<p class="ph-dim">Up to four of you in the same Lisbon. You see each other walk, drive and fly, and you can ride in each other's cars.</p><label class="fr-in">Your nickname<input data-name maxlength="16" placeholder="Not your real name" value="${name.replace(/"/g, "")}" autocomplete="off" spellcheck="false"></label><button class="fr-big" data-new>Start a room</button><label class="fr-in">Got a code?<input data-code maxlength="8" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters"></label><button class="fr-big two" data-join>Join</button>`}<p class="ph-say"></p>`);
+    const say = (t: string) => { const e = this.view.querySelector(".ph-say"); if (e) e.textContent = t; };
+    this.view.querySelectorAll("input").forEach((i) => { for (const e of ["keydown", "keyup", "keypress"]) i.addEventListener(e, (x) => { x.stopPropagation(); if ((x as KeyboardEvent).key === "Enter" && e === "keydown") (i.dataset.code !== undefined ? go : make)(); }); i.oninput = () => { if (i.dataset.name !== undefined) F.rename(i.value); else i.value = i.value.toUpperCase(); }; });
+    const make = () => { F.create(); void send(); }, go = () => { const c = this.view.querySelector<HTMLInputElement>("[data-code]")!.value; if (!F.join(c)) say("That code doesn't look right: five letters or numbers."); };
+    const send = async () => { const url = F.link(), text = `Come and play GLR7 with me. Code: ${F.code}`; try { if (navigator.share && this.d.input.touch) { await navigator.share({ title: "GLR7", text, url }); return; } } catch { /* closed the sheet: copy instead */ } try { await navigator.clipboard.writeText(url); say("Link copied. Paste it to your friends."); } catch { say(url); } };
+    this.on("[data-new]", make); this.on("[data-join]", go); this.on("[data-inv]", () => void send()); this.on("[data-leave]", () => F.leave());
+    this.on("[data-go]", (b) => { const f = L[+b.dataset.go!]; if (!this.d.onFoot()) { say("Get out on foot first."); return; } this.toggle(false); this.d.join(f); }); this.on("[data-say]", (b) => { F.speak(+b.dataset.say!); say(`You: ${SAYINGS[+b.dataset.say!]}`); });
   }
   // ---- Sardinha: tap to swim up, mind the nets
   private flap = () => {};
@@ -172,7 +183,6 @@ export class Phone {
   update(dt: number, who: Person, foot: boolean) {
     const D = this.d; if (D.input.hit("KeyL")) this.toggle(); else if (this.open && D.input.hit("Escape")) this.toggle(false); else if (this.open && document.pointerLockElement) this.toggle(false);
     const m = D.money(); if (!Number.isNaN(this.last) && Math.abs(m - this.last) >= 1) { this.log.unshift({ t: D.clock(), w: this.why || (m > this.last ? "Money in" : "Payment"), n: m - this.last }); this.log.length = Math.min(30, this.log.length); this.why = ""; if (this.open && this.app === "bank") this.bank(); } this.last = m;
-    if (this.tune >= 0) D.tune.set(0.5, TUNES[this.tune][2]); else D.tune.set(0);
     // he takes it out and looks at it
     const look = this.open && foot && D.onFoot(); if (look && who.pose.hold === "none") { who.pose.device = true; if (!who.held) who.hold(this.hand); } else { who.pose.device = false; if (who.held === this.hand) who.hold(null); }
     if (!this.open) return; if ((this.slow += dt) > 0.5) { this.slow = 0; this.timeEl.textContent = D.clock(); const c = this.view.querySelector(".ph-clock"); if (c) c.textContent = D.clock(); }

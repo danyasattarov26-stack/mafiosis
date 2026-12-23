@@ -171,8 +171,8 @@ export class Game {
       this.sky.updateEnv(this.renderer, this.scene);
       nightUniform.value = this.sky.night;
       const fog = this.scene.fog as THREE.FogExp2;
-      fog.color.copy(this.sky.fogColor); { const up = Math.min(1, Math.max(0, (this.camera.position.y - 50) / 450)); fog.density = Math.min(0.0009, 0.84 / SETTINGS.render) * (1 - 0.4 * up * up * (3 - 2 * up)); } // clearer air up high
-      this.scene.environmentIntensity = this.sky.under ? 0.6 : 0.55 + 0.15 * (1 - this.sky.night); if (this.sky.under) fog.density = 0.011;
+      fog.color.copy(this.sky.fogColor); { const up = Math.min(1, Math.max(0, (this.camera.position.y - 50) / 450)); fog.density = Math.min(0.0009, 0.84 / SETTINGS.render) * (1 - 0.4 * up * up * (3 - 2 * up)); } fog.density *= 1 + 1.6 * this.sky.rain; // clearer air up high; rain closes it in
+      this.scene.environmentIntensity = this.sky.under ? 0.6 : 0.55 + 0.15 * (1 - this.sky.night) + 0.9 * Math.min(1, this.sky.rain * 2) * (1 - this.sky.night); if (this.sky.under) fog.density = 0.011;
       const skyU = (this.sky.sky.material as THREE.ShaderMaterial).uniforms;
       this.water.follow(this.camera.position.x, this.camera.position.z);
       this.water.update(this.time, this.sky.sunDir, skyU.uSunCol.value, skyU.uTop.value, skyU.uHorizon.value, this.sky.night);

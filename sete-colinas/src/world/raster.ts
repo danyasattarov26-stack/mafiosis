@@ -8,7 +8,7 @@ import { TINY } from "../core/settings";
 import { data, G, GROUND_RES } from "./data";
 import { edges, nodes, edgesNear, RoadEdge } from "./roads";
 
-const LAND_HEX = [0xa8a297, 0x6c6650, 0x88a052, 0x5a7238, 0xe9d9a8, 0x5f9a45, 0xd6d0c2, 0x8f8f8c, 0xb5aa6a, 0x8c9a70, 0xa29c92, 0x9aa56a];
+const LAND_HEX = [0xa8a297, 0x6c6650, 0x7d8a55, 0x55653a, 0xe9d9a8, 0x687f4b, 0xd6d0c2, 0x8f8f8c, 0xb5aa6a, 0x8c9a70, 0xa29c92, 0x92986a];
 export const LAND_COLORS = LAND_HEX.map((h) => new THREE.Color(h));
 
 export let landTexture: THREE.DataTexture;

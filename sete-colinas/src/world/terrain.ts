@@ -18,7 +18,7 @@ uniform sampler2D uLand;
 uniform sampler2D uNear; uniform vec2 uNearO; uniform vec4 uPave;
 #endif
 ${MAT_GLSL}
-vec3 gBump = vec3(0.0); float gRough = 0.95; float gWet = 0.0; uniform float uWet; uniform float uNight; float gRoad = 0.0;
+vec3 gBump = vec3(0.0); float gRough = 0.95; float gWet = 0.0; uniform float uWet; uniform vec2 uPour; uniform float uNight; float gRoad = 0.0;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
@@ -141,11 +141,13 @@ const SHADER_COLOR = `#include <color_fragment>
   if (uWet > 0.0 && kr + kg > 0.0) {
     float h = vnoise(vWPos.xz*0.16)*0.62 + vnoise(vWPos.xz*0.63 + 9.0)*0.28 + vnoise(vWPos.xz*2.9)*0.10;
     float gut = kr * (1.0 - smoothstep(0.72, 1.0, m.r)) * 0.22;
-    float pud = smoothstep(0.60 - gut, 0.70 - gut, h + 0.10*uWet) * kr;
+    float pud = smoothstep(0.60 - gut - uPour.x*0.13, 0.70 - gut - uPour.x*0.13, h + 0.10*uWet) * kr;
     float damp = uWet * mix(0.30 * smoothstep(0.35, 0.7, h), 0.55 + 0.45*smoothstep(0.3, 0.6, h), kr);
     base *= 1.0 - 0.38*damp; gRough = mix(gRough, 0.36, damp*0.8);
     base *= 1.0 - 0.25*pud*uWet; gRough = mix(gRough, 0.04, pud*uWet); gBump.z *= (1.0 - pud*uWet) * (1.0 - 0.45*damp);
     gWet = max(pud, damp*0.42) * uWet;
+    // drops ringing on the standing water
+    if (uPour.x > 0.02 && pud > 0.05) { vec2 rb = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = vWPos.xz * (i == 0 ? 3.1 : 4.7) + float(i) * 7.3, c = floor(q); float id = fract(sin(dot(c, vec2(12.9, 78.2))) * 43758.5), t = fract(uPour.y * (1.3 + id) + id * 9.0); vec2 e = fract(q) - 0.3 - 0.4 * vec2(id, fract(id * 57.0)); float r = length(e); rb += e / (r + 0.01) * sin((r - t * 0.5) * 42.0) * smoothstep(0.12, 0.0, abs(r - t * 0.5)) * (1.0 - t); } gBump = vec3(rb * 0.9, uPour.x * pud); }
   }
   // a shadow line and grime where the kerb meets the road
   base *= 1.0 - 0.35*kr*smoothstep(0.02, 0.3, m.g)*(1.0-smoothstep(0.75,1.0,m.r));
@@ -170,7 +172,9 @@ function paveSet(x: number, z: number) {
 }
 
 /** how wet the streets are, 0…1 */
-export const wetness = { value: 0.75 };
+export const wetness = { value: 0.55 };
+/** rain falling now, and a clock for its ripples */
+export const pour = { value: new THREE.Vector2() };
 /** The terrain material: `near` gives a chunk its sharp road/pavement mask. */
 export function makeTerrainMaterial(near?: { tex: THREE.Texture; ox: number; oz: number }) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
@@ -178,7 +182,7 @@ export function makeTerrainMaterial(near?: { tex: THREE.Texture; ox: number; oz:
   // the ground is not drawn where a hole mask marked the stencil (the metro stairwells)
   m.stencilWrite = true; m.stencilFunc = THREE.NotEqualStencilFunc; m.stencilRef = 1; m.stencilWriteMask = 0;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uLand = { value: landTexture }; sh.uniforms.uMat = matTex; sh.uniforms.uWet = wetness; sh.uniforms.uNight = nightUniform;
+    sh.uniforms.uLand = { value: landTexture }; sh.uniforms.uMat = matTex; sh.uniforms.uWet = wetness; sh.uniforms.uPour = pour; sh.uniforms.uNight = nightUniform;
     if (near) { sh.uniforms.uNear = { value: near.tex }; sh.uniforms.uNearO = { value: new THREE.Vector2(near.ox, near.oz) }; sh.uniforms.uPave = { value: paveSet(near.ox + CHUNK_SIZE / 2, near.oz + CHUNK_SIZE / 2) }; }
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")

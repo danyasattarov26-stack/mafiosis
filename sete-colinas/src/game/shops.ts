@@ -15,40 +15,82 @@ import { WEAPONS, WeaponId, ORDER, weaponModel } from "./weapons";
 import type { Combat } from "./weapons";
 import type { Player } from "../player/player";
 import type { CameraRig } from "../player/camera";
-import { OUTFITS, Person, folkLoaded, loadFolk } from "./folk";
+import { gltf } from "../core/gltf";
+import { preset } from "../core/settings";
+import type { Car } from "../vehicles/car";
+import { applyTune, PARTS } from "../vehicles/tuning";
+import { CIVILIANS, OUTFITS, Person, folkLoaded, loadFolk } from "./folk";
 import { sfx } from "./audio";
 import type { Blip } from "../ui/hud";
 
-export type ShopKind = "armaria" | "roupa" | "pastelaria" | "farmacia" | "hospital" | "policia" | "mercado";
+export type ShopKind = "armaria" | "roupa" | "pastelaria" | "farmacia" | "hospital" | "policia" | "mercado" | "garagem" | "casa" | "tasca";
 export interface Shop {
   kind: ShopKind; x: number; z: number;
   /** the doorway on the building front (ground level) and the outward normal */
   door: THREE.Vector3; nx: number; nz: number; yaw: number;
   obj: THREE.Group | null;
 }
+/** a place inside where there is something to do: what it offers when you stand there */
+interface Spot { x: number; z: number; rx: number; rz: number; title?: string; items: () => Item[]; foot?: string }
 
 const INFO: Record<ShopKind, { sign: string; color: string; label: string; shop: boolean; name: string }> = {
-  armaria: { sign: "ARMARIA", color: "#e0452f", label: "🔫", shop: true, name: "Armaria" },
-  roupa: { sign: "MODA", color: "#c45bd6", label: "👕", shop: true, name: "Loja de roupa" },
-  pastelaria: { sign: "PASTELARIA", color: "#e8a33a", label: "☕", shop: true, name: "Pastelaria" },
-  farmacia: { sign: "FARMÁCIA", color: "#2fb35a", label: "✚", shop: true, name: "Farmácia" },
+  armaria: { sign: "ARMARIA", color: "#e0452f", label: "🔫", shop: true, name: "Gun shop" },
+  roupa: { sign: "MODA", color: "#c45bd6", label: "👕", shop: true, name: "Clothes shop" },
+  pastelaria: { sign: "PASTELARIA", color: "#e8a33a", label: "☕", shop: true, name: "Café" },
+  farmacia: { sign: "FARMÁCIA", color: "#2fb35a", label: "✚", shop: true, name: "Pharmacy" },
   hospital: { sign: "HOSPITAL", color: "#e8e8e8", label: "H", shop: false, name: "Hospital" },
   mercado: { sign: "CONTINENTE", color: "#e30613", label: "🛒", shop: true, name: "Continente" },
-  policia: { sign: "PSP", color: "#2f63d6", label: "P", shop: false, name: "Esquadra" },
+  policia: { sign: "PSP", color: "#2f63d6", label: "P", shop: false, name: "Police station" },
+  garagem: { sign: "OFICINA DO ZÉ", color: "#ff8a1f", label: "🔧", shop: true, name: "Zé's workshop" },
+  casa: { sign: "Nº 7", color: "#4fb3a5", label: "🏠", shop: true, name: "Home" },
+  tasca: { sign: "CASA DE FADO", color: "#c23b4e", label: "🎸", shop: true, name: "Fado house" },
 };
 
-interface Item { name: string; price: number; buy: () => string | void; note?: string }
+interface Item { name: string; price: number; buy: () => string | void; note?: string; go?: boolean; swatch?: number }
+
+// furniture (public/models/casa, Poly Haven), fetched when you come near a door that needs it
+type Fur = "sofa" | "bed" | "table" | "chair" | "nightstand" | "commode" | "armchair";
+const furs = new Map<Fur, THREE.Object3D>(), furAsked = new Set<Fur>();
+const furniture = (l: Fur[]) => Promise.all(l.filter((k) => !furAsked.has(k)).map((k) => { furAsked.add(k); return gltf.loadAsync(`models/casa/${k}.glb`).then((g) => { furs.set(k, g.scene); }).catch(() => { furAsked.delete(k); }); }));
 
 const OUTFIT_NAMES: Record<string, string> = {
-  bernardo: "Blusão Sete Colinas", m13: "Camisola aos losangos", m05: "Casual", m02: "Dia a dia", m06: "Fim de semana", m10: "Passeio", bm2: "Fato", entregas: "Estafeta", obras: "Obras",
+  bernardo: "Seven Hills jacket", m13: "Diamond jumper", m05: "Casual", m02: "Everyday", m06: "Weekend", m10: "Sunday walk", bm2: "Suit", entregas: "Courier", obras: "Builder",
 };
 
 // interiors sit far below the street, like the metro halls
 const IY = -150;
-const RW = 15, RD = 11, RH = 4.4;
+/** width, depth and height of each kind of room */
+const DIMS = (k: ShopKind): [number, number, number] => (k === "casa" ? [10.4, 8.4, 2.9] : k === "tasca" ? [13, 10, 3.5] : k === "pastelaria" ? [13, 10, 3.7] : [15, 11, 4.4]);
+/** what the floor is made of: boards, stone tiles, painted concrete */
+const FLOOR: Partial<Record<ShopKind, number>> = { casa: 0, roupa: 0, armaria: 0, garagem: 2, tasca: 1, pastelaria: 1, farmacia: 1, mercado: 1 };
+// the rooms are plain boxes; their surfaces are drawn here, in metres: boards and tiles with joints, plaster that
+// isn't perfectly flat, and corners that go a little dark where walls meet the floor and the ceiling
+const ROOM = { uKind: { value: 0 }, uRoom: { value: new THREE.Vector3(15, 4.4, 11) } };
+function roomShader(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, ROOM);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vR; varying vec3 vRn;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvR = position; vRn = normal;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vR; varying vec3 vRn; uniform float uKind; uniform vec3 uRoom; float gGloss = 0.0;
+float rh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(rh(i), rh(i+vec2(1,0)), f.x), mix(rh(i+vec2(0,1)), rh(i+vec2(1,1)), f.x), f.y); }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+{ vec3 n = abs(vRn); vec2 q = n.y > 0.5 ? vR.xz : n.x > 0.5 ? vR.zy : vR.xy; vec2 fw = fwidth(q); float far = clamp(1.0 - max(fw.x, fw.y) * 30.0, 0.0, 1.0);
+  if (vRn.y > 0.5 && vR.y < 0.005) {
+    if (uKind < 0.5) { float row = floor(q.y / 0.14), off = rh(vec2(row, 3.0)) * 1.7, id = rh(vec2(row, floor((q.x + off) / 1.7))); vec2 e = vec2(fract((q.x + off) / 1.7) * 1.7, fract(q.y / 0.14) * 0.14); float gap = min(min(e.x, 1.7 - e.x), min(e.y, 0.14 - e.y)); float grain = rn(vec2(q.x * 2.2 + id * 40.0, q.y * 60.0)) * 0.6 + rn(vec2(q.x * 9.0, q.y * 170.0 + id * 9.0)) * 0.4;
+      diffuseColor.rgb *= (0.72 + 0.4 * id) * mix(1.0, 0.72 + 0.5 * grain, far) * mix(1.0, smoothstep(0.0, 0.004, gap) * 0.6 + 0.4, far); gGloss = 0.35 + 0.12 * grain; }
+    else if (uKind < 1.5) { vec2 c = q / 0.42, e = fract(c) * 0.42; float gap = min(min(e.x, 0.42 - e.x), min(e.y, 0.42 - e.y)), id = rh(floor(c)); diffuseColor.rgb *= (0.86 + 0.18 * id) * (0.9 + 0.2 * rn(q * 5.0 + id * 9.0)) * mix(1.0, 0.62 + 0.38 * smoothstep(0.002, 0.007, gap), far); gGloss = 0.3; }
+    else { diffuseColor.rgb *= 0.7 + 0.35 * rn(q * 0.9) + 0.18 * rn(q * 6.0); float oil = smoothstep(0.66, 0.8, rn(q * 0.8 + 7.0)); diffuseColor.rgb *= 1.0 - 0.45 * oil; gGloss = 0.5 - 0.3 * oil; }
+  } else diffuseColor.rgb *= 0.93 + 0.1 * rn(q * 3.0) + 0.05 * rn(q * 40.0) * far;
+  float edge = min(uRoom.x * 0.5 - abs(vR.x), uRoom.z * 0.5 - abs(vR.z)), a = n.y > 0.5 ? edge : min(vR.y, uRoom.y - vR.y); diffuseColor.rgb *= 0.66 + 0.34 * smoothstep(-0.05, 0.75, a); }`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (gGloss > 0.0) roughnessFactor = gGloss;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (vRn.y < -0.5) totalEmissiveRadiance += diffuseColor.rgb * 0.42;"); // light bounced up off the floor
+  };
+  return m;
+}
 
 /** an interior: merged boxes, a few glowing panels, its colliders and the shopkeeper */
-interface Interior { shop: Shop; group: THREE.Group; colliders: RAPIER.Collider[]; ox: number; oz: number; keeper: Person | null }
+interface Interior { shop: Shop; group: THREE.Group; colliders: RAPIER.Collider[]; ox: number; oz: number; keeper: Person | null; spots: Spot[]; crowd: { p: Person; act: string; t: number }[]; music?: boolean }
 
 class Kit {
   geos: THREE.BufferGeometry[] = []; glow: THREE.BufferGeometry[] = [];
@@ -83,11 +125,16 @@ export class Shops {
   private msg = "";
   private light = new THREE.PointLight(0xfff0d8, 0, 30, 1.2);
   private lightB = new THREE.PointLight(0xfff0d8, 0, 30, 1.2);
-  private mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+  private mat = roomShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private doorMats: Record<string, THREE.Material> = {};
   /** set by the game: make sure the street's colliders exist before stepping back out */
   ensure: (x: number, z: number) => void = () => {};
+  /** what only the game can do */
+  hooks: { hours(): number; sleep(hour: number): void; car(): Car | null; bringCar(): string | void; hasCar(): boolean; tuned(c: Car): void; repair(c: Car): void; voice(name: string, x: number, z: number): void; instrument(): THREE.Object3D | null; rain(): number } | null = null;
+  /** outfits you own, for the wardrobe at home */
+  wardrobe = new Set<string>(["bernardo"]);
+  private spot: Spot | null = null; private part = -1; private tuning: Car | null = null; private bayT = 0;
 
   constructor(private scene: THREE.Scene, private player: Player, private combat: Combat, private rig: CameraRig) {
     const ui = document.getElementById("ui")!;
@@ -104,12 +151,13 @@ export class Shops {
 
   async load() {
     const raw: { k: ShopKind; x: number; z: number }[] = await fetch(`${import.meta.env.BASE_URL}data/shops.json`).then((r) => r.json()).catch(() => []);
+    for (const [k, x, z] of [["casa", 2060, 2880], ["garagem", 2175, 2860], ["garagem", 1700, 3090], ["garagem", 2240, 2560], ["garagem", CONTINENTE.x + 60, CONTINENTE.z + 60], ["tasca", 2330, 2790], ["tasca", 1560, 2960], ["pastelaria", 2030, 3000], ["pastelaria", 2130, 2880], ["roupa", 2010, 2930]] as const) raw.push({ k, x, z });
     raw.push({ k: "mercado", x: CONTINENTE.x - 10, z: CONTINENTE.z - CONTINENTE.d / 2 - 4 }); // Continente, Alta de Lisboa
+    const find = (x: number, z: number) => { const r = nearestRoad(x, z, 70); return r.e < 0 ? null : facade(x, z, r.x, r.z); };
     for (const s of raw) {
-      const r = nearestRoad(s.x, s.z, 70);
-      if (r.e < 0) continue;
-      const f = facade(s.x, s.z, r.x, r.z);
-      if (!f) continue;
+      let f = find(s.x, s.z);
+      if (!f && /garagem|casa|tasca/.test(s.k)) for (let d = 25; !f && d < 260; d += 25) for (let a = 0; a < 8 && !f; a++) f = find(s.x + Math.cos(a * 0.785) * d, s.z + Math.sin(a * 0.785) * d);
+      if (!f || this.list.some((o) => Math.hypot(o.door.x - f.x, o.door.z - f.z) < 9)) continue;
       const door = new THREE.Vector3(f.x, heightAt(f.x, f.z), f.z);
       this.list.push({ kind: s.k, x: s.x, z: s.z, door, nx: f.nx, nz: f.nz, yaw: Math.atan2(f.nx, f.nz), obj: null });
     }
@@ -155,6 +203,9 @@ export class Shops {
       const a = add(new THREE.BoxGeometry(7.4, 0.08, 1.3), awn, 0, 3.0 - 0.2, 0.62);
       a.rotation.x = 0.28;
     }
+    if (s.kind === "garagem") { // a big roller door, half up, and the bay painted on the ground in front of it
+      add(new THREE.PlaneGeometry(3.4, 0.5), awn, -5.2, 3.0, 0.1); const bay = add(new THREE.RingGeometry(2.7, 2.95, 40), this.dm("bay", () => new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })), 0, 0.08, 0); bay.rotation.x = -Math.PI / 2; const b = this.bay(s); bay.position.copy(g.worldToLocal(new THREE.Vector3(b.x, Math.max(heightAt(b.x, b.z), s.door.y) + 0.07, b.z)));
+    }
     // the sign on the wall
     add(new THREE.BoxGeometry(3.5, 0.95, 0.1), frame, 0, 3.75 - 0.2, 0.05);
     add(new THREE.PlaneGeometry(3.3, 0.82), new THREE.MeshBasicMaterial({ map: this.signTex(s.kind), toneMapped: false }), 0, 3.75 - 0.2, 0.11);
@@ -163,19 +214,25 @@ export class Shops {
     mat.rotation.x = -Math.PI / 2;
     this.scene.add(g);
     s.obj = g;
+    if (s.kind === "casa") void furniture(["sofa", "bed", "table", "chair", "nightstand", "commode", "armchair"]); else if (s.kind === "pastelaria" || s.kind === "tasca") void furniture(["table", "chair"]);
   }
+  /** where a car stands to be worked on: on the road in front of the workshop */
+  private bay(s: Shop) { const n = nearestRoad(s.door.x + s.nx * 4, s.door.z + s.nz * 4, 40); return n.e >= 0 ? { x: n.x, z: n.z } : { x: s.door.x + s.nx * 5, z: s.door.z + s.nz * 5 }; }
 
   // ---------------------------------------------------------------- interiors
   private makeInterior(s: Shop): Interior {
-    const ox = s.door.x, oz = s.door.z;
+    const ox = s.door.x, oz = s.door.z, [RW, RD, RH] = DIMS(s.kind); ROOM.uKind.value = FLOOR[s.kind] ?? 1; ROOM.uRoom.value.set(RW, RH, RD);
     const k = new Kit();
     const hw = RW / 2, hd = RD / 2;
     const P: Record<string, { wall: number; floor: number; trim: number }> = {
       armaria: { wall: 0x4a5246, floor: 0x5a4030, trim: 0x2a2420 },
-      mercado: { wall: 0xf4f4f2, floor: 0xd8d8d4, trim: 0xe30613 },
-      roupa: { wall: 0xe9dfd2, floor: 0xa77b52, trim: 0x3b3430 },
-      pastelaria: { wall: 0xf4efe4, floor: 0xd9d2c4, trim: 0x2f5fa8 },
-      farmacia: { wall: 0xf2f5f3, floor: 0xcfd6d3, trim: 0x2fb35a },
+      mercado: { wall: 0xdededb, floor: 0xacaca6, trim: 0xe30613 },
+      roupa: { wall: 0xd9d2c6, floor: 0x9c7c5c, trim: 0x3b3430 },
+      pastelaria: { wall: 0xddd8cc, floor: 0xa9a294, trim: 0x2f5fa8 },
+      farmacia: { wall: 0xdde1de, floor: 0xa9b0ad, trim: 0x2fb35a },
+      garagem: { wall: 0xa39f95, floor: 0x74746f, trim: 0xd9731a },
+      casa: { wall: 0xdcd5c8, floor: 0x9a7a5a, trim: 0xf7f3ea },
+      tasca: { wall: 0xcdbfa8, floor: 0x8a6a58, trim: 0x5a2a20 },
     };
     const C = P[s.kind] ?? P.farmacia;
     // shell: floor, ceiling, four walls (the front one has the door)
@@ -195,9 +252,14 @@ export class Shops {
     k.box(2.0, 2.6, 0.1, 0, 0, hd - 0.05, 0xdfeef5, true, true);
     k.box(0.7, 0.22, 0.06, 0, 2.75, hd - 0.05, 0x22c25a, false, true);
     // ceiling light panels
-    for (const x of [-4.5, 0, 4.5]) for (const z of [-2.5, 2.5]) k.box(2.2, 0.05, 0.5, x, RH - 0.06, z, 0xfff6e0, false, true);
+    if (s.kind === "casa" || s.kind === "tasca") for (const [x, z] of [[-2.6, -1], [2.6, 1.2]]) { k.box(0.02, 0.55, 0.02, x, RH - 0.55, z, 0x222222); k.box(0.42, 0.22, 0.42, x, RH - 0.78, z, 0xffdca0, false, true); }
+    else for (const x of [-4.5, 0, 4.5]) for (const z of [-2.5, 2.5]) k.box(2.2, 0.05, 0.5, x, RH - 0.06, z, 0xfff6e0, false, true);
     // counter across the back, the keeper behind it
-    const counterZ = -2.4;
+    const counterZ = -2.4, put: { k: Fur; x: number; z: number; yaw: number; s?: number }[] = [], seats: { x: number; z: number; yaw: number }[] = [];
+    const tableFor = (x: number, z: number, n: number, yaw = 0) => { // a table with its chairs, some of them taken
+      put.push({ k: "table", x, z, yaw, s: 0.8 }); k.boxes.push({ x, y: 0.4, z, hx: 0.5, hy: 0.4, hz: 0.4 });
+      for (let i = 0; i < n; i++) { const a = yaw + (i ? Math.PI : 0), cx = x - Math.sin(a) * 0.78, cz = z - Math.cos(a) * 0.78; put.push({ k: "chair", x: cx, z: cz, yaw: a }); seats.push({ x: cx, z: cz, yaw: a }); }
+    };
     if (s.kind === "pastelaria") {
       // glass display full of pastries, coffee machine behind
       k.box(6, 0.9, 0.9, 0, 0, counterZ, 0x2f5fa8, true);
@@ -209,11 +271,39 @@ export class Shops {
       k.box(1.2, 0.25, 0.4, 1.8, 1.0, -hd + 0.35, 0xf0f0f0);
       // azulejo panel on the back wall
       for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) k.box(0.48, 0.48, 0.03, -2.86 + i * 0.52, 1.6 + j * 0.52, -hd + 0.02, (i + j) % 2 ? 0x2f5fa8 : 0xf4f4f4);
-      // little tables with stools
-      for (const [x, z] of [[-5, 1.5], [-5, 3.8], [5, 1.5], [5, 3.8]]) {
-        k.box(0.1, 0.75, 0.1, x, 0, z, 0x333333, true); k.box(0.8, 0.05, 0.8, x, 0.75, z, 0xf2f2f2);
-        for (const dx of [-0.75, 0.75]) { k.box(0.06, 0.45, 0.06, x + dx, 0, z, 0x333333); k.box(0.38, 0.05, 0.38, x + dx, 0.45, z, 0x8a4a2a); }
-      }
+      for (const [x, z] of [[-4.6, 0.9], [-4.6, 3.3], [4.6, 0.9], [4.6, 3.3], [-2.1, 2.2]]) tableFor(x, z, 2, x * 0.2);
+    } else if (s.kind === "tasca") {
+      k.box(5, 1.05, 0.8, 0, 0, counterZ, 0x5a2a20, true); k.box(5.2, 0.06, 0.95, 0, 1.05, counterZ, 0x9a6a42);
+      k.box(7, 0.06, 0.35, 0, 1.5, -hd + 0.2, 0x5a3a22); k.box(7, 0.06, 0.35, 0, 2.1, -hd + 0.2, 0x5a3a22);
+      for (let i = 0; i < 26; i++) for (const y of [1.56, 2.16]) k.box(0.09, 0.26 + (i % 3) * 0.04, 0.09, -3.3 + i * 0.262, y, -hd + 0.2, [0x1d3b22, 0x5a1420, 0x2a1a10, 0x9a7a2a][(i + (y > 2 ? 1 : 0)) % 4]);
+      // azulejos halfway up, a little stage in the corner, candles
+      for (let i = 0; i < 20; i++) for (let q = 0; q < 2; q++) for (const w of [-1, 1]) k.box(0.03, 0.5, 0.5, w * (hw - 0.02), 0.15 + q * 0.52, -hd + 0.4 + i * 0.52, (i + q) % 2 ? 0x2f5fa8 : 0xeef0ea);
+      k.box(3.2, 0.22, 2.6, -hw + 1.7, 0, -0.9, 0x4a2418, true); k.box(0.05, 1.5, 2.2, -hw + 0.06, 1.3, -0.9, 0x7a1626);
+      for (const [x, z] of [[-1.6, 1.8], [2.2, 0.7], [4.9, 0.4], [4.8, 3.2], [2.1, 3.2], [-4.6, 3.3]]) { tableFor(x, z, 2, x * 0.35); k.box(0.05, 0.09, 0.05, x, 0.66, z, 0xf4ead0); k.box(0.03, 0.05, 0.03, x, 0.75, z, 0xffb040, false, true); }
+    } else if (s.kind === "garagem") {
+      // bench and tool wall behind, a lift with a shell on it, tyres, drums
+      k.box(6, 0.95, 0.9, 0, 0, counterZ, 0x3a3f45, true); k.box(6.1, 0.06, 1, 0, 0.95, counterZ, 0x8a5a30);
+      k.box(9, 1.7, 0.06, 0, 1.3, -hd + 0.05, 0x2f3a44); for (let i = 0; i < 22; i++) k.box(0.06 + (i % 3) * 0.03, 0.3 + ((i * 7) % 5) * 0.09, 0.05, -4.1 + i * 0.39, 1.6 + (i % 2) * 0.55, -hd + 0.11, [0xc9ccd0, 0xd03a2a, 0xc9ccd0, 0xe0a020][i % 4]);
+      for (const x of [2.6, 6.4]) { k.box(0.28, 2.9, 0.34, x, 0, 2.4, 0xd9731a, true); k.box(0.7, 0.05, 0.9, x, 0, 2.4, 0x33363a); } for (const z of [1.5, 3.3]) k.box(3.6, 0.1, 0.16, 4.5, 1.55, z, 0x33363a);
+      for (const [x, z] of [[-6.6, 3.9], [-6.6, 3.0], [-5.8, 4.4]]) { k.box(0.55, 0.85, 0.55, x, 0, z, [0x1f5fa8, 0xa82a1f, 0x2f8f4b][Math.round(z) % 3], true); k.box(0.58, 0.03, 0.58, x, 0.42, z, 0xdddddd); }
+      k.box(1.1, 1.0, 0.5, -6.6, 0, 0.6, 0xc42a20, true); for (let q = 0; q < 5; q++) k.box(0.95, 0.02, 0.02, -6.6, 0.12 + q * 0.18, 0.86, 0xe8e8e8);
+      k.box(2.2, 0.01, 1.4, -1.5, 0.001, 1.6, 0x3f3f3f); k.box(4.4, 0.35, 0.05, 0, 3.4, -hd + 0.05, 0xff8a1f, false, true);
+    } else if (s.kind === "casa") {
+      // the flat: bed in one corner, kitchenette in the other, sofa and telly by the river window
+      const kx = 2.9;
+      k.box(3.4, 0.88, 0.62, kx, 0, -hd + 0.33, 0x3d5a58, true); k.box(3.5, 0.05, 0.68, kx, 0.88, -hd + 0.34, 0x9a7650); k.box(3.4, 0.62, 0.34, kx, 1.62, -hd + 0.18, 0x3d5a58);
+      for (let i = 0; i < 5; i++) { k.box(0.012, 0.8, 0.01, kx - 1.36 + i * 0.68, 0.04, -hd + 0.645, 0x24383a); k.box(0.012, 0.58, 0.01, kx - 1.36 + i * 0.68, 1.64, -hd + 0.355, 0x24383a); k.box(0.1, 0.015, 0.03, kx - 1.02 + i * 0.68 - 0.3, 0.76, -hd + 0.66, 0xc9a45a); }
+      for (let i = 0; i < 17; i++) for (let q = 0; q < 3; q++) k.box(0.19, 0.19, 0.015, kx - 1.6 + i * 0.2, 0.99 + q * 0.2, -hd + 0.01, (i + q) % 2 ? 0x2f5fa8 : 0xe4e2d8);
+      k.box(0.55, 0.015, 0.48, kx - 0.8, 0.93, -hd + 0.35, 0x101214); for (const x of [-0.95, -0.65]) k.box(0.17, 0.006, 0.17, kx + x, 0.945, -hd + 0.35, 0x3a2220); k.box(0.46, 0.02, 0.36, kx + 0.6, 0.925, -hd + 0.36, 0xaab2b6); k.box(0.03, 0.26, 0.03, kx + 0.6, 0.93, -hd + 0.12, 0xb8c0c4); k.box(0.03, 0.03, 0.18, kx + 0.6, 1.18, -hd + 0.2, 0xb8c0c4); k.box(0.2, 0.3, 0.24, kx + 1.4, 0.93, -hd + 0.3, 0xa8322a);
+      k.box(0.66, 1.75, 0.62, 0.72, 0, -hd + 0.33, 0xd6dcdc, true); k.box(0.02, 0.5, 0.03, 0.98, 0.95, -hd + 0.66, 0x7a8286);
+      k.box(2.6, 0.02, 2.2, 2.6, 0, 1.7, 0x6e2f2a); k.box(2.3, 0.022, 1.9, 2.6, 0, 1.7, 0xb09a78); k.box(1.6, 0.4, 0.4, 2.6, 0, hd - 0.3, 0x4a3524, true); k.box(1.42, 0.8, 0.05, 2.6, 0.55, hd - 0.22, 0x0b0c0f); k.box(1.34, 0.72, 0.02, 2.6, 0.59, hd - 0.255, 0x2a5a8c, false, true); k.box(1.34, 0.26, 0.022, 2.6, 0.59, hd - 0.256, 0x1d7a4c, false, true);
+      // the window: sky, the river, the bridge, rooftops
+      const w0 = -hw + 0.03; k.box(0.06, 1.5, 2.6, w0, 0.85, 1.2, 0xe8e4da); k.box(0.03, 0.75, 2.4, w0 + 0.03, 1.5, 1.2, 0x9cc7e8, false, true); k.box(0.031, 0.35, 2.4, w0 + 0.03, 1.17, 1.2, 0x4d86ad, false, true); k.box(0.033, 0.03, 2.4, w0 + 0.03, 1.56, 1.2, 0xb5402e, false, true); for (const z of [0.6, 1.7]) k.box(0.034, 0.42, 0.05, w0 + 0.03, 1.3, z, 0xb5402e, false, true);
+      for (let i = 0; i < 8; i++) k.box(0.035, 0.14 + (i * 5 % 4) * 0.045, 0.3, w0 + 0.03, 0.92, 0.15 + i * 0.3, [0xc8703a, 0xb85c30, 0xd68a50][i % 3], false, true); for (const z of [0.02, 1.2, 2.38]) k.box(0.08, 1.36, 0.05, w0 + 0.03, 0.92, z, 0xe8e4da); k.box(0.16, 0.04, 2.7, w0 + 0.06, 0.84, 1.2, 0xe8e4da); for (const z of [-0.32, 2.72]) k.box(0.1, 1.9, 0.4, w0 + 0.07, 0.62, z, 0x8a3b30);
+      for (const [x, w, h, c, d] of [[-3.9, 0.8, 0.55, 0x2a5f80, 0xd8b070], [-1.3, 0.45, 0.62, 0xb8642c, 0x3a2a20]] as const) { k.box(w + 0.08, h + 0.08, 0.03, x, 1.5, -hd + 0.02, 0x2a2018); k.box(w, h, 0.02, x, 1.54, -hd + 0.03, c); k.box(w, h * 0.35, 0.021, x, 1.54, -hd + 0.031, d); k.box(w * 0.2, w * 0.2, 0.022, x + w * 0.2, 1.54 + h * 0.6, -hd + 0.032, 0xf0dca0); }
+      k.box(0.34, 0.36, 0.34, -hw + 0.45, 0, 3.3, 0x9a5a3a, true); for (let i = 0; i < 7; i++) k.box(0.05 + (i % 3) * 0.03, 0.5 + (i * 3 % 5) * 0.12, 0.05, -hw + 0.33 + (i * 5 % 7) * 0.045, 0.34, 3.18 + (i * 3 % 7) * 0.045, i % 2 ? 0x3f6a3a : 0x55803f);
+      const wall = (kk: Fur, x: number, z: number, yaw: number, hx: number, hz: number, h = 0.5) => { put.push({ k: kk, x, z, yaw }); k.boxes.push({ x, y: h / 2, z, hx, hy: h / 2, hz }); };
+      wall("bed", -4.0, -hd + 0.62, 0, 1.05, 0.55); wall("nightstand", -2.6, -hd + 0.32, 0, 0.3, 0.28); wall("commode", -1.3, -hd + 0.34, 0, 0.7, 0.3, 0.95); wall("sofa", 2.6, 0.9, 0, 1.05, 0.45); wall("armchair", 4.4, 2.1, -Math.PI * 0.62, 0.42, 0.42); tableFor(-0.6, 0.2, 2, Math.PI / 2);
     } else if (s.kind === "mercado") {
       // supermarket: aisles of full shelves, a red checkout by the door
       const goods = [0xe30613, 0xf2c14e, 0x2d7dd2, 0x3aa655, 0xf4f4f4, 0xe67e22, 0x8e44ad, 0x7f5539];
@@ -283,10 +373,19 @@ export class Shops {
         }
       });
     }
+    for (const f of put) { const m0 = furs.get(f.k); if (!m0) continue; const o = m0.clone(); o.position.set(f.x, 0, f.z); o.rotation.y = f.yaw; o.scale.setScalar(f.s ?? 1); group.add(o); }
+    // customers: whoever is loaded, sat down and talking
+    const crowd: Interior["crowd"] = [], folk = CIVILIANS.filter(folkLoaded), most = preset().quality === "high" ? 7 : preset().quality === "medium" ? 5 : 2;
+    if (s.kind === "pastelaria" || s.kind === "tasca") seats.forEach((q, i) => { if (crowd.length >= most || !folk.length || (i * 7 + Math.round(ox)) % 5 > 2) return; const p = new Person(folk[(i * 3 + Math.round(ox)) % folk.length], 1); p.root.position.set(q.x, 0, q.z); p.root.rotation.y = q.yaw; p.pose.act = "sit"; group.add(p.root); crowd.push({ p, act: "sit", t: Math.random() * 6 }); });
+    if (s.kind === "tasca") { // the singer and the guitar
+      const gk = folkLoaded("m09") ? "m09" : folk[0], fk = folkLoaded("bf1") ? "bf1" : folk[1] ?? folk[0];
+      if (gk) { const p = new Person(gk, 1); p.root.position.set(-hw + 1.2, 0.22, -0.4); p.root.rotation.y = 1.2; p.pose.hold = "play"; const t = this.hooks?.instrument() ?? null; if (t) { t.position.set(0.03, 1.2, 0.2); t.rotation.set(0, 0, -1.25); p.pivot.add(t); } group.add(p.root); crowd.push({ p, act: "", t: 0 }); }
+      if (fk) { const p = new Person(fk, 1); p.root.position.set(-hw + 2.2, 0.22, -1.4); p.root.rotation.y = 0.9; p.pose.act = "talk"; group.add(p.root); crowd.push({ p, act: "talk", t: 0 }); }
+    }
     // the shopkeeper
     let keeper: Person | null = null;
-    const kk = s.kind === "farmacia" ? "medico" : "bm7";
-    if (folkLoaded(kk)) {
+    const kk = s.kind === "farmacia" ? "medico" : s.kind === "garagem" && folkLoaded("obras") ? "obras" : "bm7";
+    if (s.kind !== "casa" && folkLoaded(kk)) {
       keeper = new Person(kk, 1);
       keeper.root.position.set(s.kind === "roupa" ? 3.5 : 0, 0, counterZ - 1.0);
       if (s.kind === "mercado") { keeper.root.position.set(6.1, 0, 2.6); keeper.root.rotation.y = -Math.PI / 2; }
@@ -295,9 +394,17 @@ export class Shops {
     this.scene.add(group);
     // colliders, in world space
     const colliders = k.boxes.map((b) => world.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(ox + b.x, IY + b.y, oz + b.z).setCollisionGroups(groups(G_STATIC, 0xffff))));
-    this.light.position.set(ox - 3.5, IY + RH - 0.6, oz); this.light.intensity = 30;
-    this.lightB.position.set(ox + 3.5, IY + RH - 0.6, oz + 1); this.lightB.intensity = 30;
-    return { shop: s, group, colliders, ox, oz, keeper };
+    this.light.position.set(ox - RW * 0.24, IY + RH - 0.9, oz); this.light.intensity = 21;
+    this.lightB.position.set(ox + RW * 0.24, IY + RH - 0.9, oz + 1); this.lightB.intensity = 21;
+    if (s.kind === "tasca") { this.light.color.setHex(0xffb060); this.lightB.color.setHex(0xffa050); this.light.intensity = 11; this.lightB.intensity = 11; } else { this.light.color.setHex(0xfff0d8); this.lightB.color.setHex(s.kind === "casa" ? 0xffe2bd : 0xfff0d8); if (s.kind === "casa") this.light.intensity = this.lightB.intensity = 10; }
+    const counter: Spot = s.kind === "mercado" ? { x: 4.1, z: 2.6, rx: 1.3, rz: 1.6, items: () => this.items(s) } : { x: s.kind === "roupa" ? 3.5 : 0, z: -1.2, rx: 3.2, rz: 1, items: () => this.items(s) };
+    const spots: Spot[] = s.kind !== "casa" ? [counter] : [
+      { x: -3.7, z: -2.35, rx: 1.4, rz: 0.75, title: "BED", foot: "Sleeping saves your game", items: () => [{ name: "Sleep until morning", price: 0, note: "health 100", buy: () => { this.sleep(8); } }, { name: "Nap until golden hour", price: 0, note: "health 100", buy: () => { this.sleep(17.2); } }, { name: "Sleep until night", price: 0, note: "health 100", buy: () => { this.sleep(22); } }] },
+      { x: -1.3, z: -2.75, rx: 0.8, rz: 0.75, title: "WARDROBE", foot: "Clothes you buy in the shops end up here", items: () => [...this.wardrobe].map((q) => ({ name: OUTFIT_NAMES[q] ?? q, price: 0, note: this.player.person.key === q ? "wearing" : "", buy: () => { this.dress(q); } })) },
+      { x: 2.6, z: -2.85, rx: 2.2, rz: 0.75, title: "KITCHEN", items: () => [{ name: "Coffee and toast", price: 0, note: "+30 health", buy: this.heal(30) }, { name: "Avó Rosa's soup from the fridge", price: 0, note: "full health", buy: this.heal(100) }] },
+    ];
+    if (s.kind !== "casa") this.hooks?.voice("loja-ola1", ox, oz + counterZ - 1);
+    return { shop: s, group, colliders, ox, oz, keeper, spots, crowd, music: s.kind === "tasca" };
   }
 
   private dropInterior() {
@@ -307,8 +414,11 @@ export class Shops {
     it.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material === this.mat || m.material === this.glowMat)) m.geometry.dispose(); });
     this.light.intensity = 0; this.lightB.intensity = 0;
     this.light.position.set(0, -500, 0); this.lightB.position.set(0, -500, 0);
-    this.inside = null;
+    this.inside = null; this.spot = null; this.atCounter = false;
   }
+  private heal(n: number) { return () => { const p = this.player; if (p.health >= 100) return "You're in great shape already."; p.health = Math.min(100, p.health + n); }; }
+  private dress(k: string) { void loadFolk(k).then(() => { this.player.setOutfit(k); this.combat.select(this.combat.current); this.render(); }); }
+  private sleep(h: number) { this.showMenu(false); this.spot = null; this.atCounter = false; this.busy = 2.2; this.fade.classList.add("on"); setTimeout(() => { this.player.health = 100; this.hooks?.sleep(h); setTimeout(() => this.fade.classList.remove("on"), 900); }, 500); }
 
   /** a quick fade to black, then do it, then fade back */
   private through(then: () => void) {
@@ -321,7 +431,7 @@ export class Shops {
     this.through(() => {
       this.inside = this.makeInterior(s);
       const p = this.player;
-      p.spawn(s.door.x, s.door.z + RD / 2 - 1.3, IY + 0.05);
+      p.spawn(s.door.x, s.door.z + DIMS(s.kind)[1] / 2 - 1.3, IY + 0.05);
       p.underground = true; this.rig.underground = true;
       p.facing = Math.PI; this.rig.yaw = 0; this.rig.pitch = -0.2;
       this.msg = "";
@@ -329,7 +439,7 @@ export class Shops {
   }
   private goOut() {
     const it = this.inside; if (!it) return;
-    const s = it.shop;
+    const s = it.shop; if (s.kind !== "casa") this.hooks?.voice("loja-adeus1", it.ox, it.oz + 2);
     this.through(() => {
       this.showMenu(false);
       this.dropInterior();
@@ -356,6 +466,7 @@ export class Shops {
         if (s.obj) s.obj.visible = near;
       }
     }
+    if (this.busy <= 0 && !this.inside) this.workshop(dt, keyHit);
     if (this.busy > 0 || !onFoot) return;
     const p = this.player, v = p.vel;
     const it = this.inside;
@@ -365,12 +476,14 @@ export class Shops {
       if (it.keeper) { const k = it.keeper.root; k.rotation.y = Math.atan2(p.pos.x - (it.ox + k.position.x), p.pos.z - (it.oz + k.position.z)); }
       const lx = p.pos.x - it.ox, lz = p.pos.z - it.oz;
       // walk back out through the door
-      if (lz > RD / 2 - 0.9 && Math.abs(lx) < 1.1 && v.z > 0.4) { this.goOut(); return; }
-      // at the counter
-      const cx = it.shop.kind === "roupa" ? 3.5 : 0;
-      const near = it.shop.kind === "mercado" ? Math.abs(lx - 4.1) < 1.3 && lz > 1.0 && lz < 4.2 : Math.abs(lx - cx) < 3.2 && lz > -2.2 && lz < -0.2;
-      if (near !== this.atCounter) { this.atCounter = near; this.showMenu(near); if (!near) this.msg = ""; }
-      if (near) this.keys(keyHit);
+      if (lz > DIMS(it.shop.kind)[1] / 2 - 0.9 && Math.abs(lx) < 1.1 && v.z > 0.4) { this.goOut(); return; }
+      for (const c of it.crowd) { // they talk, listen, sip
+        if (c.act === "sit" && (c.t -= dt) < 0) { c.t = 5 + Math.random() * 9; if (Math.random() < 0.6) this.hooks?.voice(`${/^b?f/.test(c.p.key) ? "m1" : ["h1", "h2", "h3"][c.p.key.charCodeAt(c.p.key.length - 1) % 3]}-conv1`, it.ox + c.p.root.position.x, it.oz + c.p.root.position.z); }
+        c.p.animate(dt, 0);
+      }
+      const spot = it.spots.find((q) => Math.abs(lx - q.x) < q.rx && Math.abs(lz - q.z) < q.rz) ?? null;
+      if (spot !== this.spot) { this.spot = spot; this.atCounter = !!spot; this.msg = ""; this.part = -1; this.showMenu(!!spot); }
+      if (spot) this.keys(keyHit);
       // fell out somehow: back in the room
       if (p.pos.y < IY - 4) p.spawn(it.ox, it.oz, IY + 0.05);
       return;
@@ -386,6 +499,21 @@ export class Shops {
     }
   }
 
+  /** pull up in the bay outside the workshop and the menu comes to you */
+  private workshop(dt: number, keyHit: (c: string) => boolean) {
+    const car = this.hooks?.car() ?? null; let at = false;
+    if (car && !car.wrecked && !car.spec.siren && !car.spec.heavy) for (const s of this.list) if (s.kind === "garagem" && s.obj?.visible) { const b = this.bay(s); if (Math.hypot(b.x - car.position.x, b.z - car.position.z) < 4.2) at = true; }
+    if (at && car!.speed < 1) { if ((this.bayT += dt) > 0.35 && this.tuning !== car) { this.tuning = car; this.part = -1; this.msg = ""; this.showMenu(true); if (document.pointerLockElement) document.exitPointerLock(); } } else { this.bayT = 0; if (this.tuning) { this.tuning = null; this.showMenu(false); } }
+    if (this.tuning) this.keys(keyHit);
+  }
+  get tuningCar() { return this.tuning; }
+  private tuneItems(car: Car): Item[] {
+    const t = car.tune ?? {};
+    if (this.part < 0) return [{ name: "Full repair", price: car.health >= 99 ? 0 : Math.round((100 - car.health) * 6) + 20, note: `${Math.round(car.health)}%`, buy: () => { if (car.health >= 99) return "“There's nothing wrong with it.”"; this.hooks?.repair(car); } },
+      ...PARTS.map((p, i) => ({ name: p.title, price: 0, note: (p.opts.find((o) => o[2] === t[p.key])?.[0] ?? "Factory") + " ›", go: true, buy: () => { this.part = i; } }))];
+    const p = PARTS[this.part];
+    return [{ name: "‹ Back", price: 0, go: true, buy: () => { this.part = -1; } }, ...p.opts.map(([n, price, v]) => { const on = (t[p.key] ?? (p.key === "paint" ? -1 : 0)) === v; return { name: n, price: on ? 0 : price, note: on ? "fitted" : "", swatch: p.key === "paint" || (p.key === "glow" && v) || (p.key === "wheels" && v) ? v : undefined, buy: () => { if (on) return "It's already on the car."; applyTune(car, { ...t, [p.key]: v }); this.hooks?.tuned(car); } }; })];
+  }
   blips(): Blip[] {
     return this.list.map((s) => ({ x: s.door.x, z: s.door.z, color: INFO[s.kind].color, label: INFO[s.kind].label, size: 0.7 }));
   }
@@ -401,35 +529,38 @@ export class Shops {
   // ---------------------------------------------------------------- the counter
   private items(s: Shop): Item[] {
     const p = this.player, c = this.combat;
-    const heal = (n: number) => () => { if (p.health >= 100) return "Já estás em plena forma."; p.health = Math.min(100, p.health + n); };
+    const heal = (n: number) => this.heal(n);
     switch (s.kind) {
       case "mercado": return [
-        { name: "Garrafa de água", price: 1, buy: heal(8), note: "+8 saúde" },
-        { name: "Pão e queijo", price: 3, buy: heal(20), note: "+20 saúde" },
-        { name: "Frango assado", price: 8, buy: heal(50), note: "+50 saúde" },
-        { name: "Cabaz completo", price: 20, buy: heal(100), note: "saúde completa" },
+        { name: "Bottle of water", price: 1, buy: heal(8), note: "+8 health" }, { name: "Bread and cheese", price: 3, buy: heal(20), note: "+20 health" },
+        { name: "Roast chicken", price: 8, buy: heal(50), note: "+50 health" }, { name: "Full basket", price: 20, buy: heal(100), note: "full health" },
       ];
       case "pastelaria": return [
-        { name: "Bica (café)", price: 1, buy: heal(5), note: "+5 saúde" },
-        { name: "Pastel de nata", price: 2, buy: heal(15), note: "+15 saúde" },
-        { name: "Bifana", price: 5, buy: heal(35), note: "+35 saúde" },
-        { name: "Prego no pão e imperial", price: 9, buy: heal(60), note: "+60 saúde" },
+        { name: "Bica (espresso)", price: 1, buy: heal(5), note: "+5 health" }, { name: "Pastel de nata", price: 2, buy: heal(15), note: "+15 health" },
+        { name: "Bifana (pork roll)", price: 5, buy: heal(35), note: "+35 health" }, { name: "Prego (steak roll) and a juice", price: 9, buy: heal(60), note: "+60 health" },
+      ];
+      case "tasca": return [
+        { name: "Olives and bread", price: 3, buy: heal(12), note: "+12 health" }, { name: "Caldo verde", price: 6, buy: heal(35), note: "+35 health" }, { name: "Grilled sardines", price: 12, buy: heal(70), note: "+70 health" }, { name: "Bacalhau à Brás", price: 16, buy: heal(100), note: "full health" },
+        { name: "Tip for the musicians", price: 5, buy: () => {}, note: "obrigado!" },
+      ];
+      case "garagem": return [
+        { name: this.hooks?.hasCar() ? "Bring my car round" : "Lend me a car", price: 25, note: "waits outside", buy: () => this.hooks?.bringCar() },
+        { name: "Tune a car", price: 0, note: "how?", buy: () => "“Park it on the orange ring outside and I'll come out to you.”" },
       ];
       case "farmacia": return [
-        { name: "Pensos e desinfetante", price: 25, buy: heal(30), note: "+30 saúde" },
-        { name: "Kit de primeiros socorros", price: 70, buy: heal(100), note: "saúde completa" },
+        { name: "Plasters and antiseptic", price: 25, buy: heal(30), note: "+30 health" }, { name: "First aid kit", price: 70, buy: heal(100), note: "full health" },
       ];
-      case "roupa": return OUTFITS.map((k) => ({ name: OUTFIT_NAMES[k] ?? k, price: 60, buy: () => { void loadFolk(k).then(() => { p.setOutfit(k); c.select(c.current); }); }, note: "conjunto" }));
+      case "roupa": return OUTFITS.map((k) => { const own = this.wardrobe.has(k); return { name: OUTFIT_NAMES[k] ?? k, price: own ? 0 : 60, buy: () => { this.wardrobe.add(k); this.dress(k); }, note: p.person.key === k ? "wearing" : own ? "yours" : "outfit" }; });
       case "armaria": {
         const out: Item[] = [];
         for (const id of ORDER) {
           const d = WEAPONS[id];
           if (id === "fists") continue;
           const owned = c.owned.has(id);
-          if (!owned || d.melee) out.push({ name: d.name, price: d.price, buy: () => { if (c.owned.has(id)) return "Já tens esta."; c.give(id as WeaponId); }, note: owned ? "comprada" : d.melee ? "corpo a corpo" : `${d.startAmmo} munições` });
-          else out.push({ name: `Munições · ${d.name}`, price: d.ammoPrice, buy: () => c.addAmmo(id as WeaponId, d.ammoPack), note: `+${d.ammoPack}` });
+          if (!owned || d.melee) out.push({ name: d.name, price: d.price, buy: () => { if (c.owned.has(id)) return "You already have this one."; c.give(id as WeaponId); }, note: owned ? "yours" : d.melee ? "close range" : `${d.startAmmo} rounds` });
+          else out.push({ name: `Ammo · ${d.name}`, price: d.ammoPrice, buy: () => c.addAmmo(id as WeaponId, d.ammoPack), note: `+${d.ammoPack}` });
         }
-        out.push({ name: "Colete à prova de bala", price: 250, buy: () => { if (p.armour >= 100) return "O colete está como novo."; p.armour = 100; }, note: "colete 100" });
+        out.push({ name: "Body armour", price: 250, buy: () => { if (p.armour >= 100) return "Your vest is as good as new."; p.armour = 100; }, note: "armour 100" });
         return out;
       }
       default: return [];
@@ -440,22 +571,25 @@ export class Shops {
     document.body.classList.toggle("in-shop", on);
     if (on) this.render();
   }
+  private now(): { title: string; color: string; items: Item[]; foot: string } | null {
+    if (this.tuning) return { title: this.part < 0 ? "OFICINA DO ZÉ" : PARTS[this.part].title.toUpperCase(), color: INFO.garagem.color, items: this.tuneItems(this.tuning), foot: "drive off when you're done" };
+    const s = this.inside?.shop, q = this.spot; if (!s || !q) return null;
+    return { title: q.title ?? INFO[s.kind].sign, color: INFO[s.kind].color, items: q.items(), foot: q.foot ?? "step back to close" };
+  }
   private render() {
-    const s = this.inside?.shop; if (!s) return;
-    const I = INFO[s.kind];
-    const items = this.items(s);
-    this.menu.innerHTML = `<div class="sh-head" style="border-color:${I.color}"><b style="color:${I.color}">${I.sign}</b><span>€${Math.floor(this.player.money).toLocaleString("pt-PT")}</span></div>
-      <div class="sh-list">${items.map((it, i) => `<button data-i="${i}" ${this.player.money < it.price ? 'class="poor"' : ""}><kbd>${i + 1}</kbd><span class="n">${it.name}</span><span class="d">${it.note ?? ""}</span><span class="p">€${it.price}</span></button>`).join("")}</div>
-      <div class="sh-msg">${this.msg}</div><div class="sh-foot"><kbd>1–9</kbd> comprar · afasta-te do balcão para sair</div>`;
+    const N = this.now(); if (!N) return;
+    this.menu.innerHTML = `<div class="sh-head" style="border-color:${N.color}"><b style="color:${N.color}">${N.title}</b><span>€${Math.floor(this.player.money).toLocaleString("en")}</span></div>
+      <div class="sh-list">${N.items.map((it, i) => `<button data-i="${i}" ${this.player.money < it.price ? 'class="poor"' : ""}><kbd>${i < 9 ? i + 1 : ""}</kbd><span class="n">${it.swatch !== undefined ? `<i style="background:#${it.swatch.toString(16).padStart(6, "0")}"></i>` : ""}${it.name}</span><span class="d">${it.note ?? ""}</span><span class="p">${it.price ? `€${it.price}` : it.go || this.inside?.shop.kind === "casa" ? "" : "free"}</span></button>`).join("")}</div>
+      <div class="sh-msg">${this.msg}</div><div class="sh-foot"><kbd>1–9</kbd> choose · ${N.foot}</div>`;
     this.menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this.buy(Number(b.dataset.i))));
   }
   buy(i: number) {
-    const s = this.inside?.shop; if (!s) return;
-    const it = this.items(s)[i]; if (!it) return;
-    if (this.player.money < it.price) { this.msg = "Não tens dinheiro que chegue."; sfx.deny(); this.render(); return; }
+    const it = this.now()?.items[i]; if (!it) return;
+    if (this.player.money < it.price) { this.msg = "Not enough money."; sfx.deny(); this.render(); return; }
     const err = it.buy();
-    if (typeof err === "string") { this.msg = err; sfx.deny(); }
-    else { this.player.money -= it.price; this.msg = `Compraste: ${it.name}`; sfx.buy(); }
+    if (it.go) { this.msg = ""; sfx.click(); }
+    else if (typeof err === "string") { this.msg = err; if (!err.startsWith("“")) sfx.deny(); }
+    else { this.player.money -= it.price; this.msg = it.price ? `Bought: ${it.name}` : it.name; sfx.buy(); }
     this.render();
   }
   private keys(hit: (c: string) => boolean) {

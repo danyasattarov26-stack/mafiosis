@@ -6,6 +6,7 @@ import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { R, world, groups, G_VEHICLE, G_STATIC, G_PLAYER, G_PED, impactHandlers, retire } from "../core/physics";
 import { instance, fitObject, ModelKey } from "../core/assets";
+import type { Tune } from "./tuning";
 import type { Input } from "../core/input";
 import { heightAt } from "../world/heightmap";
 import { clamp, damp } from "../core/math";
@@ -23,6 +24,8 @@ export interface CarSpec {
   /** a lorry or bus body (vehicles/pesados.ts) */
   heavy?: string;
   /** models without wheel nodes: turn by yaw, scale to this length (m); wheels at ±track/2, front z, rear z, radius */
+  /** from the workshop: braking, and how much of a knock gets through */
+  brakes?: number; tough?: number;
   fit?: { len: number; yaw: number; track: number; front: number; rear: number; r: number };
 }
 export const CAR_SPECS: Record<string, CarSpec> = {
@@ -60,6 +63,8 @@ export const CAR_SPECS: Record<string, CarSpec> = {
   miner: { name: "Miner", carro: "miner", colour: 0xe0d9c4, model: "sedan", mass: 1000, power: 5600, maxV: 36, grip: 2.0, steer: 0.6, stiffness: 24, damping: 3, rearDrive: 1 },
   jipe: { name: "Polícia 4x4", carro: "copsuv", livery: "police", model: "police", mass: 2000, power: 14000, maxV: 55, grip: 2.6, steer: 0.55, stiffness: 28, damping: 3.4, rearDrive: 0.5, siren: true },
 };
+/** 1 on a dry road, less when it rains */
+export const road = { grip: 1 };
 /** traffic model key → spec */
 export const SPEC_FOR_TRAFFIC: Record<string, string> = { car_sedan: "compact", "car_hatchback-sports": "sports", car_taxi: "taxi", car_police: "police", car_van: "van", car_suv: "suv", car_truck: "truck", car_delivery: "delivery", "car_garbage-truck": "garbage", car_ambulance: "ambulance", rd_super: "apex", rd_wedge: "wedge", rd_muscle: "brute", rd_hatch: "kestrel", rd_volt: "volt", rd_pickup: "ranger", coupe: "coupe", car_race: "race", "car_race-future": "raceFuture", sedan70: "sedan70", boxvan: "boxvan", race: "race", raceFuture: "raceFuture", bus: "bus" };
 
@@ -115,7 +120,7 @@ export class Car {
   body!: RAPIER.RigidBody;
   ctrl!: RAPIER.DynamicRayCastVehicleController;
   collider!: RAPIER.Collider;
-  spec: CarSpec;
+  spec: CarSpec; key = "compact"; tune: Tune | null = null; private sunk = 0;
   wheels: (THREE.Object3D | null)[] = [];
   wheelBase: THREE.Vector3[] = [];
   radius = 0.36;
@@ -140,7 +145,7 @@ export class Car {
   onCrash: ((force: number) => void) | null = null;
 
   constructor(private scene: THREE.Scene, specKey: string, x: number, y: number, z: number, yaw: number, colour?: number) {
-    this.spec = CAR_SPECS[specKey] ?? CAR_SPECS.compact;
+    this.key = CAR_SPECS[specKey] ? specKey : "compact"; this.spec = CAR_SPECS[this.key];
     const made: { carro: CarroModel | null } = { carro: null };
     const m = buildCarModel(this.spec, colour, made);
     this.carro = made.carro;
@@ -223,7 +228,7 @@ export class Car {
   }
   /** worn down by crashes a car stalls and smokes; it only burns if it's shot or blown up */
   private hurt(dmg: number, burns = false) {
-    this.health = Math.max(0, this.health - dmg);
+    this.health = Math.max(0, this.health - dmg * (this.spec.tough ?? 1));
     if (this.health > 0) return;
     if (burns && !this.wrecked) this.wreck(); else this.stalled = true;
   }
@@ -311,6 +316,8 @@ export class Car {
   get roll() { const r = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.quat); return Math.asin(clamp(r.y, -1, 1)); }
   get upsideDown() { return new THREE.Vector3(0, 1, 0).applyQuaternion(this.quat).y < 0.2; }
   /** where the driver gets out (left side) */
+  /** sit the body this much closer to its wheels */
+  lower(d: number) { this.sunk = d; this.wheelBase.forEach((p, i) => { this.ctrl.setWheelChassisConnectionPointCs(i, { x: p.x, y: p.y + REST * 0.6 + d, z: p.z }); this.ctrl.setWheelSuspensionStiffness(i, this.spec.stiffness); }); this.body.wakeUp(); }
   exitPoint() { return new THREE.Vector3(this.size.x / 2 + 0.9, 0, 0.3).applyQuaternion(this.quat).add(this.position); }
 
   update(dt: number, input: Input | null) {
@@ -335,10 +342,10 @@ export class Car {
       const front = i < 2;
       this.ctrl.setWheelSteering(i, front ? this.steerAng + this.pull : 0);
       this.ctrl.setWheelEngineForce(i, (force * (front ? 1 - rd : rd)) / 2);
-      const b = brake * this.spec.mass * 9 + (hb && !front ? this.spec.mass * 7 : 0) + ((!c && this.speed < 3) || (!throttle && !reverse && this.speed < 0.9) ? this.spec.mass * 3 : 0); // stopped with your feet off: it holds itself on a hill
+      const b = brake * this.spec.mass * 9 * (this.spec.brakes ?? 1) + (hb && !front ? this.spec.mass * 7 : 0) + ((!c && this.speed < 3) || (!throttle && !reverse && this.speed < 0.9) ? this.spec.mass * 3 : 0); // stopped with your feet off: it holds itself on a hill
       this.ctrl.setWheelBrake(i, b / 400);
       // handbrake: the rear lets go and the car slides
-      this.ctrl.setWheelFrictionSlip(i, !front && hb && c ? this.spec.grip * 0.5 : this.spec.grip);
+      this.ctrl.setWheelFrictionSlip(i, (!front && hb && c ? 0.5 : 1) * this.spec.grip * road.grip);
     }
     this.ctrl.updateVehicle(dt, undefined, groups(0x8000, G_STATIC), (col) => col.handle !== this.collider.handle);
     // keep it from flipping too easily (arcade): a little roll stabiliser
@@ -361,7 +368,7 @@ export class Car {
       const u = w.userData as { y0?: number; q0?: THREE.Quaternion; sy?: number };
       if (u.q0 === undefined) { u.y0 = w.position.y; u.q0 = w.quaternion.clone(); u.sy = w.parent!.getWorldScale(new THREE.Vector3()).y; }
       const susp = this.ctrl.wheelSuspensionLength(i) ?? REST * 0.6;
-      w.position.y = u.y0! + (REST * 0.6 - susp) / Math.max(1e-3, u.sy!);
+      w.position.y = u.y0! + (REST * 0.6 - susp + this.sunk) / Math.max(1e-3, u.sy!);
       _qs.setFromAxisAngle(_ax.set(0, 1, 0), i < 2 ? this.steerAng : 0);
       _qr.setFromAxisAngle(_ax.set(1, 0, 0), this.ctrl.wheelRotation(i) ?? 0);
       w.quaternion.copy(_qs); if (this.camber[i]) w.quaternion.multiply(_qc.setFromAxisAngle(_ax.set(0, 0, 1), this.camber[i])); w.quaternion.multiply(_qr).multiply(u.q0!);

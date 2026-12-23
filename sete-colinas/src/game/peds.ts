@@ -35,6 +35,8 @@ export interface Ped {
   post?: Post | null;
   /** the police and the courier only turn up where they're needed */
   role?: Post["role"]; tune?: THREE.Object3D | null;
+  /** their umbrella (undefined: hasn't thought about it; null: forgot it at home) */
+  brolly?: THREE.Object3D | null;
 }
 
 const ACTS = ["phone", "phone", "text", "talk", "listen", "photo", "look", "idle", "wave"];
@@ -48,6 +50,10 @@ export class Peds {
   onDeath: ((p: Ped, byPlayer: boolean) => void) | null = null;
   /** people exist within this distance of the focus */
   range = 160;
+  /** somebody has something to say (voices.ts) */
+  onVoice: (p: Ped, kind: "ola" | "ei" | "medo" | "raiva" | "tel" | "conv" | "chuva") => void = () => {};
+  /** 0…1 how hard it's raining: umbrellas up */
+  rain = 0; brolly: (() => THREE.Object3D) | null = null;
   /** places to be, handed over by the street (rua.ts) */
   posts: Post[] = [];
   private last = { x: 1e9, z: 1e9 }; private stale = true; private fillT = 0;
@@ -169,6 +175,7 @@ export class Peds {
     const wasFleeing = p.flee > 0;
     p.flee = Math.max(p.flee, t); p.cower = 0;
     if (wasFleeing) return;
+    if (Math.random() < 0.5) this.onVoice(p, "medo");
     if (p.wander) { const d = Math.hypot(p.x - x, p.z - z) || 1; p.tx = p.x + (p.x - x) / d * 25; p.tz = p.z + (p.z - z) / d * 25; return; }
     const a = nodes[p.from], b = nodes[p.to];
     const ahead = (b.x - a.x) * (x - p.x) + (b.z - a.z) * (z - p.z) > 0;
@@ -201,7 +208,7 @@ export class Peds {
           const k = 1.2 + Math.random();
           r.push(0, 0, 0, ox * k * 2, 0.3, oz * k * 2);
         }
-        p.down = 3 + Math.random() * 2;
+        p.down = 3 + Math.random() * 2; if (!dmg) this.onVoice(p, "ei");
         this.scare(p, at.x, at.z, 12);
         if (dmg) this.damage(p, dmg, byPlayer);
       } else if (d < 25) this.scare(p, at.x, at.z, 10);
@@ -216,7 +223,7 @@ export class Peds {
     p.alive = true; p.root.visible = true; p.health = 100; p.deadT = 0; p.down = 0; p.cower = 0; p.person.pose.limp = 0; p.pivot.rotation.set(0, 0, 0); p.pivot.position.set(0, 0, 0); p.person.rig?.endRag();
     p.x = x; p.z = z; p.y = heightAt(x, z); p.yaw = yaw; p.speed = 1.4; p.flee = 0; p.pause = 0; p.wander = true; p.angry = null; p.person.pose.act = null;
     this.free(p); this.joinRoad(p); // afterwards they make for the nearest pavement and walk off like anybody else
-    if (how === "angry") { p.angry = { ...at, t: 9 + Math.random() * 8 }; }
+    if (how === "angry") { p.angry = { ...at, t: 9 + Math.random() * 8 }; this.onVoice(p, "raiva"); }
     else if (how === "run") { p.flee = 14; }
     else { p.down = 1.5; p.flee = 12; const r = this.limp(p), d = Math.hypot(x - at.x, z - at.z) || 1; r?.push((x - at.x) / d * 1.2, 0.2, (z - at.z) / d * 1.2, (x - at.x) / d * 2.4, 0.3, (z - at.z) / d * 2.4); }
     return p;
@@ -224,6 +231,7 @@ export class Peds {
 
   /** go limp: start a ragdoll from the pose they're in now */
   limp(p: Ped) {
+    if (p.brolly) p.brolly.visible = false; p.person.pose.brolly = false;
     if (p.post) this.leave(p);
     if (!p.person.rig) return null;
     if (!p.rag) {
@@ -275,10 +283,19 @@ export class Peds {
       if (aimed) {
         // in the line of fire, close: hands up
         const vx = p.x - aimed.x, vz = p.z - aimed.z, along = vx * aimed.dx + vz * aimed.dz;
-        if (along > 0 && along < 18 && Math.abs(vx * aimed.dz - vz * aimed.dx) < 2.2 && p.flee <= 0) { p.cower = 2.5; continue; }
+        if (along > 0 && along < 18 && Math.abs(vx * aimed.dz - vz * aimed.dx) < 2.2 && p.flee <= 0) { if (p.cower <= 0) this.onVoice(p, "medo"); p.cower = 2.5; continue; }
       }
       if (d < r) this.scare(p, x, z, 10 + Math.random() * 6);
     }
+  }
+
+  /** up when it rains, away when it stops or when both hands are needed */
+  private umbrella(p: Ped, P: Ped["person"]["pose"]) {
+    const up = this.rain > 0.3 && !p.post && !p.role && p.flee <= 0 && p.cower <= 0 && !p.angry && !p.dead && P.hold === "none" && this.brolly;
+    if (up && p.brolly === undefined) { p.brolly = Math.random() < 0.7 ? this.brolly!() : null; if (p.brolly) p.pivot.add(p.brolly); }
+    P.brolly = !!up && !!p.brolly; if (p.brolly) p.brolly.visible = P.brolly;
+    if (P.brolly) P.act = null;
+    if (this.rain < 0.05 && p.brolly === null) p.brolly = undefined;
   }
 
   update(dt: number, focus: THREE.Vector3, player: THREE.Vector3) {
@@ -315,7 +332,7 @@ export class Peds {
         else if (p.angry) { p.angry.t -= dt; speed = 0; if (Math.hypot(player.x - p.x, player.z - p.z) < 30) { p.angry.x = player.x; p.angry.z = player.z; } if (p.angry.t <= 0) p.angry = null; }
         else if (p.pause > 0) { p.pause -= dt; speed = 0; }
         // step around the player
-        if (Math.hypot(player.x - p.x, player.z - p.z) < 1.1 && p.flee <= 0) speed = 0;
+        if (Math.hypot(player.x - p.x, player.z - p.z) < 1.1 && p.flee <= 0) { speed = 0; if (p.speed > 0 && !p.post && Math.hypot(player.x - p.x, player.z - p.z) < 0.75) this.onVoice(p, "ei"); }
       }
       if (p.post) speed = 0;
       if (!p.wander) p.t += speed * dt;
@@ -347,6 +364,7 @@ export class Peds {
       P.handsUp = damp(P.handsUp, p.cower > 0 || (p.flee > 6 && p.flee < 9 && !p.dead) ? 1 : 0, 10, dt);
       // standing about: on the phone, texting, taking photos, waving, chatting
       P.act = p.post ? (p.post.act.startsWith("argue") ? ((this.t * 0.31 + (p.post.act === "argue1" ? 0.5 : 0)) % 1 < 0.55 ? "talk" : (this.t * 0.31) % 2 < 1 ? "wave" : "listen") : p.post.act) : speed > 0 || p.cower > 0 ? null : p.angry ? (p.angry.t % 6 < 3.6 ? "talk" : "wave") : (P.act ?? ACTS[Math.floor(Math.random() * ACTS.length)]);
+      this.umbrella(p, P);
       // the further away, the fewer poses a second (nobody can tell, and old computers notice)
       const d = Math.hypot(p.x - focus.x, p.z - focus.z); p.lag = (p.lag ?? 0) + dt;
       p.person.detail(d < this.near, d < this.near * 1.6);

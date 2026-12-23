@@ -207,7 +207,10 @@ export class Combat {
     if (h && !hit) { this.hooks.vehicle(h.collider.handle, d.damage * 0.1, _p.set(p.pos.x + fx, p.pos.y + 1.1, p.pos.z + fz), new THREE.Vector3(fx, 0, fz)); sfx.punch(p.pos.x, p.pos.z); }
   }
 
+  /** shots so far (friends hear them) */
+  fired = 0;
   private shoot(cam: THREE.Camera) {
+    this.fired++;
     const p = this.player, d = this.def;
     p.recoil = 1;
     cam.getWorldPosition(_o); cam.getWorldDirection(_f);

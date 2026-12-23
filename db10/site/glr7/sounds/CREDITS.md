@@ -19,3 +19,5 @@
 - chain.mp3: "Rollercoaster ratchet.wav" by esperar (https://freesound.org/people/esperar/sounds/171510/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
 - reload.mp3: "SIG Sauer P226 slide release" by areniporgen (https://freesound.org/people/areniporgen/sounds/711555/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
 - cash.mp3: "cash register chching" by disman (https://freesound.org/people/disman/sounds/728224/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
+- voz/*.mp3: people on the street, shopkeepers, the police and the phone calls. Spoken by ElevenLabs voices (https://elevenlabs.io), made for this game from our own lines.
+- chuva.mp3, trovao.mp3, ladrar.mp3, miar.mp3, gaivota.mp3, asas.mp3: rain, thunder, dog, cat, gull and wings, made for this game with ElevenLabs sound effects (https://elevenlabs.io).

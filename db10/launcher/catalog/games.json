@@ -55,6 +55,7 @@
         "Graphics settings from potato to max"
       ],
       "news": [
+        {"date": "2026-12-23", "text": "0.10.0: play with friends! Up to four of you in the same Lisbon: open the phone, tap Friends, send the link. Also new: rain and thunderstorms with umbrellas and slippery roads, people who talk (quieter the further away they are), pigeons, gulls, dogs you can pet and cats, your own flat, cafés and a fado house to walk into, and workshops where you paint, lower and tune your car."},
         {
           "date": "2026-12-23",
           "text": "Jobs wait for you now. Nothing starts by itself: open your phone, go to Jobs and pick one when you feel like it. Tap it again to drop it."
@@ -76,7 +77,7 @@
           "text": "Grand Lisbon Recreation 7 is here: all of Lisbon to drive, fly, sail, surf and explore, in your browser."
         }
       ],
-      "version": "0.9.2",
+      "version": "0.10.0",
       "icon": "img/glr7-icon.png",
       "image": "img/glr7.jpg",
       "price": "Free",

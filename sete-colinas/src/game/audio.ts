@@ -20,13 +20,13 @@ function ac() {
 export function unlockAudio() { ac(); }
 
 /** listener position for distance falloff */
-const L = { x: 0, z: 0 };
-export function setListener(x: number, z: number) { L.x = x; L.z = z; }
+const L = { x: 0, z: 0, yaw: 0 };
+export function setListener(x: number, z: number, yaw = 0) { L.x = x; L.z = z; L.yaw = yaw; hear(); }
 const falloff = (x?: number, z?: number) => (x === undefined || z === undefined ? 1 : 1 / (1 + Math.hypot(x - L.x, z - L.z) / 18));
 
 // ---------- samples ----------
 const FILES = ["engine", "city", "birds", "pistol", "shotgun", "rifle", "punch", "explosion", "crash", "horn", "siren",
-  "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash"] as const;
+  "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash", "chuva", "trovao", "ladrar", "miar", "gaivota", "asas"] as const;
 export type SoundKey = typeof FILES[number] | "cavaquinho" | "metro";
 const BUF: Partial<Record<SoundKey, AudioBuffer>> = {};
 /** the busker's tune: our own little fado-ish waltz, plucked string by string (Karplus–Strong) */
@@ -63,6 +63,39 @@ export function play(k: SoundKey, vol: number, x?: number, z?: number, rate = 1,
   else src.start(t);
   return true;
 }
+// ---------- voices: heard from close by, a murmur down the street, nothing beyond that ----------
+interface Talk { x: number; z: number; g: GainNode; lp: BiquadFilterNode; pan: StereoPannerNode | null; end: number }
+const talks: Talk[] = [], lines = new Map<string, Promise<AudioBuffer | null>>();
+let phoneLine: { src: AudioBufferSourceNode; end: number } | null = null;
+/** how loud somebody d metres away is: normal up to 2.5 m, then falling away fast */
+export const earshot = (d: number) => (d > 34 ? 0 : (d < 2.5 ? 1 : (2.5 / d) ** 1.45) * Math.min(1, (34 - d) / 8));
+function place(t: Talk, first = false) {
+  const dx = t.x - L.x, dz = t.z - L.z, d = Math.hypot(dx, dz), now = ctx!.currentTime, k = first ? 0.001 : 0.09;
+  t.g.gain.setTargetAtTime(earshot(d) * 0.95, now, k);
+  t.lp.frequency.setTargetAtTime(Math.max(750, 15000 * Math.exp(-d / 9)), now, k); // the further off, the duller
+  t.pan?.pan.setTargetAtTime(d < 0.5 ? 0 : (dx * Math.cos(L.yaw) - dz * Math.sin(L.yaw)) / d * Math.min(0.75, d / 5), now, k);
+}
+function hear() { if (!ctx) return; for (let i = talks.length - 1; i >= 0; i--) { if (talks[i].end < ctx.currentTime) talks.splice(i, 1); else place(talks[i]); } }
+const line = (name: string) => { let p = lines.get(name); if (!p) lines.set(name, (p = fetch(`${import.meta.env.BASE_URL}sounds/voz/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((a) => ctx!.decodeAudioData(a)).catch(() => null))); return p; };
+/** say a recorded line at (x,z); false if too far to hear or too many people are talking already */
+export function voice(name: string, x: number, z: number, rate = 1): boolean {
+  const c = ctx; if (!c || !master || c.state !== "running") return false;
+  hear(); if (talks.length >= 4 || earshot(Math.hypot(x - L.x, z - L.z)) < 0.015) return false;
+  const t: Talk = { x, z, g: c.createGain(), lp: c.createBiquadFilter(), pan: c.createStereoPanner ? c.createStereoPanner() : null, end: c.currentTime + 4 };
+  t.g.gain.value = 0; t.lp.type = "lowpass"; talks.push(t); place(t, true);
+  void line(name).then((b) => { if (!b || !master) { t.end = 0; return; } const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; s.connect(t.lp).connect(t.g); if (t.pan) t.g.connect(t.pan).connect(master); else t.g.connect(master); s.start(); t.end = c.currentTime + b.duration / rate; });
+  return true;
+}
+/** somebody on the phone: right in your ear wherever you are, one at a time */
+export function phoneVoice(name: string) {
+  const c = ctx; if (!c || !master) return;
+  void line(name).then((b) => {
+    if (!b || !master) return; try { phoneLine?.src.stop(); } catch { /* already over */ }
+    const s = c.createBufferSource(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; hp.type = "highpass"; hp.frequency.value = 260; lp.type = "lowpass"; lp.frequency.value = 4600; g.gain.value = 1.25;
+    s.connect(hp).connect(lp).connect(g).connect(master); s.start(); phoneLine = { src: s, end: c.currentTime + b.duration };
+  });
+}
+
 /** a looping sample whose volume and pitch you set every frame (0 volume = silent, keeps the voice) */
 export class Loop {
   private src: AudioBufferSourceNode | null = null; private g: GainNode | null = null;
@@ -133,6 +166,12 @@ export const sfx = {
   /** a driver's horn: how long they lean on it and its pitch */
   honk(x: number, z: number, dur: number, pitch = 1) { play("horn", 0.6, x, z, pitch, dur); },
   bell(x?: number, z?: number) { play("tram", 0.6, x, z); },
+  bark(x: number, z: number, pitch = 1) { if (!play("ladrar", 0.8 * earshot(Math.hypot(x - L.x, z - L.z) * 0.5), undefined, undefined, pitch)) for (const t of [0, 230]) setTimeout(() => { tone(520 * pitch, 210 * pitch, 0.13, 0.3, "sawtooth", x, z); burst(0.1, 900, 1, 0.3, x, z); }, t); },
+  meow(x: number, z: number, pitch = 1) { play("miar", 0.6 * earshot(Math.hypot(x - L.x, z - L.z) * 0.7), undefined, undefined, pitch) || tone(720, 430, 0.5, 0.1, "triangle", x, z); },
+  gull(x: number, z: number) { play("gaivota", 0.35, x, z) || [0, 260, 520].forEach((t) => setTimeout(() => tone(1500, 1050, 0.2, 0.05, "triangle", x, z), t)); },
+  wings(x: number, z: number) { play("asas", 0.55, x, z) || [0, 70, 140, 210, 290, 380].forEach((t) => setTimeout(() => burst(0.06, 1500, 0.8, 0.22, x, z), t)); },
+  /** far off, thunder is late and low */
+  thunder(far: number) { play("trovao", 1.1 - far * 0.6, undefined, undefined, 1 - far * 0.25) || burst(3, 160, 0.4, 0.9 - far * 0.4); },
   scream(x?: number, z?: number) { play("scream", 0.6, x, z, 1, 3); },
   star() { tone(520, 780, 0.2, 0.22, "sawtooth"); },
 };

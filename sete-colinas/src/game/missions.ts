@@ -1,5 +1,6 @@
 // The story: ten jobs across the city, told by the people in Bernardo's phone. Each job is a list of steps
 // (go there, take that, race, shake off the police, land on the square…), so a new one is only a few lines.
+import { storyLine } from "./voices";
 import * as THREE from "three";
 import { edgesNear, nodes, DRIVABLE } from "../world/roads";
 import { heightAt } from "../world/heightmap";
@@ -120,7 +121,7 @@ export class Missions {
   get picked() { return this.next?.id ?? ""; }
   blip() { const p = this.active ? (this.showing ? this.at : null) : this.next ? this.start : null; return p ? { x: p.x, z: p.z, color: "#f5b800", label: this.active ? "◆" : this.next!.who[0], size: 1 } : null; }
   private showing = false;
-  say(who: string, line: string) { this.talk.innerHTML = `<b>${who}</b>${line}`; this.talk.classList.add("on"); this.talkT = 3 + line.length * 0.055; }
+  say(who: string, line: string) { storyLine(line); this.talk.innerHTML = `<b>${who}</b>${line}`; this.talk.classList.add("on"); this.talkT = 3 + line.length * 0.055; }
   private big(title: string, sub: string, cls: string) { this.card.className = `ms-card on ${cls}`; this.card.innerHTML = `${title}<small>${sub}</small>`; this.cardT = 5; }
   /** leaves a car for you a few steps away */
   park(key: string) { const s = onRoad([this.start.x + 9, this.start.z + 9]), k = Math.max(0, s.side - 1.3), x = s.x + Math.cos(s.yaw) * k, z = s.z - Math.sin(s.yaw) * k; this.mine = this.d.spawn(key, x, z, s.yaw); this.at = { x, z, yaw: s.yaw, side: 0 }; }

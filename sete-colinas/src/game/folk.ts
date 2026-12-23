@@ -116,6 +116,8 @@ export interface PoseIn {
   steer?: number; drive?: number;
   /** looking at a phone in the right hand */
   device?: boolean;
+  /** holding an umbrella up in the right hand */
+  brolly?: boolean;
 }
 export type Stunt = "ski" | "moto" | "prone" | "surf" | "canopy" | "fall";
 export const poseIn = (): PoseIn => ({ phase: 0, gait: 0, moveYaw: 0, hold: "none", aiming: false, aimPitch: 0, strike: -1, lefty: false, sit: 0, handsUp: 0, recoil: 0 });
@@ -159,7 +161,7 @@ export class Rig {
   private inv = 1;
   private act = ""; private actT = 0; private prevAct = ""; private prevT = 0; private fade = 1;
   private idleSwap = 4 + Math.random() * 10;
-  private w = { dev: 0, ski: 0, moto: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
+  private w = { dev: 0, brl: 0, ski: 0, moto: 0, prone: 0, surf: 0, canopy: 0, fall: 0, arm: 0, sit: 0, up: 0, air: 0, swim: 0, limp: 0, legs: 0, strike: 0 };
   private yawS = 0;
   constructor(public model: THREE.Object3D, public key = "") {
     const byName = new Map<string, THREE.Object3D>();
@@ -348,6 +350,8 @@ export class Rig {
       this.rotate("Head", X, 0.34 * dv); this.rotate("Spine2", X, 0.05 * dv);
       this.reach("RightArm", "RightForeArm", "RightHand", v3(-0.1, H + 0.27, 0.3), v3(-0.7, -1, -0.3), dv); this.handTo("Right", v3(0.35, 0.8, 0.5).normalize(), v3(0.75, -0.1, -0.5).normalize(), dv); this.grip("R", dv * 0.75);
     }
+    const br = ease("brl", p.brolly ? 1 : 0, 1 - Math.exp(-dt * 8));
+    if (br > 0.01) { this.reach("RightArm", "RightForeArm", "RightHand", v3(-0.17, H + 0.3, 0.27), v3(-0.6, -1, -0.4), br); this.handTo("Right", v3(0.5, 0.1, 0.85).normalize(), v3(0, 1, 0), br); this.grip("R", br); }
     // ---- arms: weapons, fists, handlebars, surrender
     const aimW = ease("arm", p.aiming || p.recoil > 0.3 ? 1 : 0, 1 - Math.exp(-dt * 16)), ap = p.aimPitch * aimW;
     const gun = p.hold === "pistol" || p.hold === "rifle";

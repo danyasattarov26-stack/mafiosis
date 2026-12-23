@@ -5,7 +5,7 @@ import { clamp, smoothstep } from "../core/math";
 
 const skyVert = `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`;
 const skyFrag = `
-uniform vec3 uSun; uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunCol; uniform float uNight; uniform float uEnv; uniform float uTime;
+uniform vec3 uSun; uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunCol; uniform float uNight; uniform float uEnv; uniform float uTime; uniform float uRain; uniform float uFlash;
 varying vec3 vDir;
 float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float h21(vec2 p){ p = fract(p*vec2(123.34, 345.45)); p += dot(p, p+34.345); return fract(p.x*p.y); }
@@ -32,6 +32,8 @@ void main(){
     vec3 cc = mix(mix(uTop, uHorizon, 0.6) * 0.62, uSunCol * 0.95 + uHorizon * 0.22, lit) * mix(1.0, 0.09, uNight);
     col = mix(col, cc + uSunCol * pow(sd, 24.0) * 0.5 * (1.0 - c), c * 0.88);
   }
+  // rain: a low grey lid with darker bellies rolling under it
+  if (uRain > 0.001) { float lid = CLOUD_OCT > 0 ? fbm(d.xz / (max(d.y, 0.0) + 0.22) * 1.1 + uTime * vec2(0.012, 0.004)) : 0.5; vec3 g = vec3(dot(mix(uTop, uHorizon, 0.55), vec3(0.3, 0.55, 0.15))) * vec3(0.93, 0.99, 1.06) * mix(1.05, 1.55, 1.0 - uRain * 0.5) * (0.62 + 0.75 * lid); g += vec3(0.75, 0.82, 1.0) * uFlash * (0.4 + lid); col = mix(col, g, smoothstep(0.0, 0.45, uRain)); }
   // below horizon: haze into the sea colour
   if (uEnv > 0.5) col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.98), 0.6); // eyes adapt: shade isn't navy blue
   // (seen by reflections only: sunlit paving throws warm light back up into the shade)
@@ -61,6 +63,8 @@ export class DayNight {
   readonly sky: THREE.Mesh;
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
+  /** rain 0…1 and lightning 0…1 (weather.ts) */
+  rain = 0; flash = 0;
   /** 0…1 inside a big lit hall */
   inside = 0;
   /** down in the metro: lit by its own lamps, whatever the sun is doing */
@@ -72,7 +76,7 @@ export class DayNight {
   constructor(scene: THREE.Scene) {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: skyVert, fragmentShader: skyFrag, side: THREE.BackSide, depthWrite: false,
-      uniforms: { uSun: { value: new THREE.Vector3() }, uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uEnv: { value: 0 }, uTime: { value: 0 } },
+      uniforms: { uSun: { value: new THREE.Vector3() }, uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uEnv: { value: 0 }, uTime: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 } },
       defines: { CLOUD_OCT: { low: 0, medium: 4, high: 5 }[preset().quality] },
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.mat);
@@ -117,7 +121,13 @@ export class DayNight {
     this.sun.position.copy(focus).addScaledVector(dir, 400);
     this.sun.target.position.copy(focus);
     mix(a.ambSky, b.ambSky, this.hemi.color); mix(a.ambGround, b.ambGround, this.hemi.groundColor);
-    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * (0.62 - 0.02 * this.night) * (1 + 1.7 * this.inside) + 0.5 * this.inside;
+    this.hemi.intensity = (a.amb + (b.amb - a.amb) * f) * (0.6 + 0.42 * (1 - this.night) * (1 - this.rain)) * (1 + 1.7 * this.inside) + 0.5 * this.inside;
+    { // under the rain clouds: no sun to speak of, soft light from all over, and a flash now and then
+      const r = smoothstep(0, 0.5, this.rain); u.uRain.value = this.rain; u.uFlash.value = this.flash;
+      this.sun.intensity *= 1 - 0.86 * r; this.hemi.intensity *= 1 + 3.2 * r * (1 - this.night); this.hemi.intensity += this.flash * 2.2;
+      const grey = this.tmpA.setScalar(this.fogColor.r * 0.3 + this.fogColor.g * 0.55 + this.fogColor.b * 0.15).multiplyScalar(0.9); this.fogColor.lerp(grey, r * 0.9);
+      if (r > 0) { const h = this.hemi.color, l = h.r * 0.3 + h.g * 0.55 + h.b * 0.15; h.lerp(this.tmpB.setRGB(l * 0.94, l, l * 1.05), r * 0.8); }
+    }
     if (this.under) { this.sun.color.set(0xfff3df); this.sun.intensity = 2.3; this.sun.position.set(focus.x + 26, focus.y + 400, focus.z + 18); this.hemi.color.set(0xfff6e8); this.hemi.groundColor.set(0xa39c90); this.hemi.intensity = 2.9; this.fogColor.set(0x1b1a18); }
     u.uTime.value += dt;
     this.sky.position.copy(focus);
@@ -126,7 +136,7 @@ export class DayNight {
   /** what the world reflects and is lit by: the sky itself, re-made as the sun moves */
   private pm: THREE.PMREMGenerator | null = null; private env: THREE.WebGLRenderTarget | null = null; private envAt = -9; private envScene = new THREE.Scene();
   updateEnv(r: THREE.WebGLRenderer, scene: THREE.Scene) {
-    const at = this.sunDir.y + this.night * 2; if (Math.abs(at - this.envAt) < 0.03) return; this.envAt = at;
+    const at = this.sunDir.y + this.night * 2 + Math.round(this.rain * 5) * 0.31; if (Math.abs(at - this.envAt) < 0.03) return; this.envAt = at;
     this.pm ??= new THREE.PMREMGenerator(r);
     if (!this.envScene.children.length) { const m = new THREE.Mesh(this.sky.geometry, this.mat); m.frustumCulled = false; m.scale.setScalar(50); this.envScene.add(m); }
     const old = this.env; this.mat.uniforms.uEnv.value = 1; this.env = this.pm.fromScene(this.envScene, 0.015, 1, 100); this.mat.uniforms.uEnv.value = 0;

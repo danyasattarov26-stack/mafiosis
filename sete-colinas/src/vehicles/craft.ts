@@ -20,13 +20,13 @@ import { jetski } from "./shapes";
 export type CraftKind = "bike" | "boat" | "heli";
 export interface CraftSpec { name: string; model: ModelKey; kind: CraftKind; length: number; maxV: number; accel: number; turn: number; box: [number, number, number]; ski?: boolean }
 export const CRAFTS: Record<string, CraftSpec> = {
-  motorbike: { name: "Mota", model: "jet", kind: "bike", length: 2.3, maxV: 55, accel: 13, turn: 2.0, box: [0.4, 0.6, 1.05] },
-  speedboat: { name: "Lancha", model: "speedboat", kind: "boat", length: 6.5, maxV: 32, accel: 7, turn: 0.95, box: [1.5, 0.8, 3.1] },
-  speedboat2: { name: "Semirrígido", model: "speedboat2", kind: "boat", length: 5.5, maxV: 26, accel: 8, turn: 1.1, box: [1.6, 0.7, 2.6] },
-  jetski: { name: "Mota de água", model: "speedboat", kind: "boat", length: 3.3, maxV: 31, accel: 13, turn: 1.7, box: [0.6, 0.45, 1.6], ski: true },
-  tug: { name: "Rebocador", model: "tug", kind: "boat", length: 13, maxV: 13, accel: 2.5, turn: 0.45, box: [3.2, 1.5, 6.3] },
-  heli: { name: "Helicóptero", model: "heli", kind: "heli", length: 12, maxV: 62, accel: 1.6, turn: 1.3, box: [1.3, 1.4, 4.5] },
-  heliPolice: { name: "Helicóptero da PSP", model: "heliPolice", kind: "heli", length: 13, maxV: 66, accel: 1.7, turn: 1.3, box: [1.3, 1.4, 4.8] },
+  motorbike: { name: "motorbike", model: "jet", kind: "bike", length: 2.3, maxV: 55, accel: 13, turn: 2.0, box: [0.4, 0.6, 1.05] },
+  speedboat: { name: "speedboat", model: "speedboat", kind: "boat", length: 6.5, maxV: 32, accel: 7, turn: 0.95, box: [1.5, 0.8, 3.1] },
+  speedboat2: { name: "RIB", model: "speedboat2", kind: "boat", length: 5.5, maxV: 26, accel: 8, turn: 1.1, box: [1.6, 0.7, 2.6] },
+  jetski: { name: "jet ski", model: "speedboat", kind: "boat", length: 3.3, maxV: 31, accel: 13, turn: 1.7, box: [0.6, 0.45, 1.6], ski: true },
+  tug: { name: "tug", model: "tug", kind: "boat", length: 13, maxV: 13, accel: 2.5, turn: 0.45, box: [3.2, 1.5, 6.3] },
+  heli: { name: "helicopter", model: "heli", kind: "heli", length: 12, maxV: 62, accel: 1.6, turn: 1.3, box: [1.3, 1.4, 4.5] },
+  heliPolice: { name: "police helicopter", model: "heliPolice", kind: "heli", length: 13, maxV: 66, accel: 1.7, turn: 1.3, box: [1.3, 1.4, 4.8] },
 };
 
 let skis = 0;
