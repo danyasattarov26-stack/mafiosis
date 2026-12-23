@@ -1239,6 +1239,7 @@ function hostMsg(m, h) {
   else if (m.t === 'clip') saveHostClip(h);
   else if (m.t === 'q' && QUAL[m.v] && !['watch', 'party'].includes(m.v) && h.slot < 3) setQuality(h, m.v);
   else if (m.t === 'fx') hostFx(m.m, h);
+  else if (m.t === 'fxr') { clearTimeout(h.funT); if (m.s === 'off') ovNote(`${hostName(h)} has pranks switched off.`); }
   else if (m.t === 'ctlreq') {
     if (h.slot > 2) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'full' }));
     if (h.guest) { if (!h.guest.control) return h.dc.send(JSON.stringify({ t: 'ctlno', why: 'watch' })); hostCtl(h, true).then(ok => h.dc.send(JSON.stringify({ t: ok ? 'ctlok' : 'ctlno', why: 'os' }))); return; }
@@ -1305,12 +1306,13 @@ function openViewer() {
   el.innerHTML = `<div class="sp-top"><b id="sp-who">👁 ${esc(v.name)}</b><span class="muted" id="sp-game"></span><span class="spacer"></span><span id="sp-st" class="muted">Asking ${esc(v.name)}…</span>
     <button class="btn dark small" id="sp-ctl" hidden>🎮 Ask to play</button><button class="btn dark small" id="sp-lock" hidden>🔒 Lock mouse</button>
     <select id="sp-map" title="What your controller presses" hidden>${Object.entries(PAD_MAPS).filter(([k]) => k !== 'p2').map(([k, m]) => `<option value="${k}">🎮 ${m.name}</option>`).join('')}</select>
-    <label class="sp-vol" title="Their game's sound">🔊<input type="range" id="sp-vol" min="0" max="100" value="80"></label><button class="btn dark small" id="sp-clip" title="Save the last 30 seconds as a video">🎬 Clip</button><button class="btn dark small" id="sp-fs">⛶</button><button class="btn small danger-btn" id="sp-x">✕ Stop</button></div>
+    <label class="sp-vol" title="Their game's sound">🔊<input type="range" id="sp-vol" min="0" max="100" value="80"></label><button class="btn dark small" id="sp-draw" title="Draw on the game: it fades after 3 seconds" hidden>✏️</button><button class="btn dark small" id="sp-clip" title="Save the last 30 seconds as a video">🎬 Clip</button><button class="btn dark small" id="sp-fs">⛶</button><button class="btn small danger-btn" id="sp-x">✕ Stop</button></div>
     <div class="sp-box" id="sp-box"><video id="sp-v" autoplay playsinline></video></div>`;
   document.body.append(el);
   $('sp-x').onclick = () => closeViewer(true); $('sp-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(() => {}); };
   if (!el.requestFullscreen) $('sp-fs').hidden = true; // iPhones have no full screen for this
   $('sp-ctl').onclick = () => { if (v.control) { v.control = false; releaseKeys(); dcSend({ t: 'ctlstop' }); ctlUi(); } else { dcSend({ t: 'ctlreq' }); $('sp-st').textContent = `Asked ${v.name} if you can play…`; } };
+  $('sp-draw').onclick = () => togglePen();
   $('sp-lock').onclick = () => $('sp-v').requestPointerLock();
   const vid = $('sp-v'), box = $('sp-box');
   { // a finger held on the name for two seconds does what the shortcut does on a PC (admins only, and nothing shows it)
@@ -1359,7 +1361,7 @@ function releaseKeys() { const v = spView; if (!v || !v.held.size) return; v.buf
 function dcSend(m) { try { if (spView && spView.dc && spView.dc.readyState === 'open') spView.dc.send(JSON.stringify(m)); } catch { /* closed */ } }
 function ctlUi() {
   const v = spView; if (!v || !$('sp-ctl')) return;
-  $('sp-ctl').hidden = !v.dc || v.win === false || v.slot > 2; $('sp-ctl').textContent = v.control ? '✋ Stop playing' : '🎮 Ask to play'; $('sp-lock').hidden = !v.control;
+  $('sp-draw').hidden = !v.dc || !v.fx; $('sp-ctl').hidden = !v.dc || v.win === false || v.slot > 2; $('sp-ctl').textContent = v.control ? '✋ Stop playing' : '🎮 Ask to play'; $('sp-lock').hidden = !v.control;
   const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(Boolean); $('sp-map').hidden = !v.control || !pad || v.slot === 2;
   $('sp-st').textContent = (v.of > 1 && v.slot < 3 ? `P${v.slot} · ` : '') + (v.control ? (v.slot === 2 ? 'You are player 2: your controller (or the arrow keys + Enter) is yours.' : 'You are playing. Lock the mouse to aim or look around; Esc unlocks it.') : `Watching ${v.name}`);
 }
@@ -1373,7 +1375,7 @@ async function viewOffer(d) {
     else if (m.t === 'ctlno') { v.control = false; toast(m.why === 'full' ? 'Two people are playing already, so you can only watch for now.' : m.why === 'os' ? 'Playing someone else\'s game works when they are on Windows.' : `${v.name} said no to playing.`); }
     else if (m.t === 'ctloff') { v.control = false; releaseKeys(); toast(`${v.name} took back control.`); }
     else if (m.t === 'bye') { closeViewer(false); toast(`${v.name} stopped sharing.`); return; }
-    else if (m.t === 'slot') { const was = v.slot; v.slot = m.n || 1; v.of = m.of || 1; if (m.fx) v.fx = true; if (m.other) toast(m.on > 2 ? `👁 ${m.other} is watching too.` : `🎮 ${m.other} joined ${v.name}'s game as player 2.`); if (was !== v.slot) for (const p of v.pads) if (p) p.release(); }
+    else if (m.t === 'slot') { const was = v.slot; v.slot = m.n || 1; v.of = m.of || 1; if (m.fx) { v.fx = true; ctlUi(); } if (m.other) toast(m.on > 2 ? `👁 ${m.other} is watching too.` : `🎮 ${m.other} joined ${v.name}'s game as player 2.`); if (was !== v.slot) for (const p of v.pads) if (p) p.release(); }
     else if (m.t === 'fx') { viewFx(m); return; }
     else if (m.t === 'fxr') { funAnswer(v.name, m.s); return; }
     ctlUi(); }; };
@@ -1409,7 +1411,7 @@ function setFunMe(on) { // switching it off also ends whatever is on this screen
   if (!on) { if (spHosts.length && api.ovSend) api.ovSend({ t: 'fx', m: { k: 'stop' } }); if (spView && spView.stage) spView.stage.apply({ k: 'stop' }); } ovState();
 }
 let funSeen = false; // the overlay's button only shows once you've opened it yourself
-const safeFromFun = k => AIMED.includes(k) && !!me && !funOnMe();
+const safeFromFun = k => k !== 'draw' && AIMED.includes(k) && !!me && !funOnMe();
 const avUrl = n => { const v = avatars[String(n || '').toLowerCase()]; return v ? `${STORE}api/account?op=avatar&name=${encodeURIComponent(n)}&v=${v}` : ''; };
 const hostName = h => (h.remote && !h.guest ? `${me.name} 📱`.slice(0, 20) : h.label);
 const spPeople = () => [{ n: me.name, r: 'host' }, ...spHosts.map(h => ({ n: hostName(h), r: h.ctl ? 'play' : 'watch' }))];
@@ -1421,7 +1423,8 @@ async function hostFx(raw, h) {
   const lim = h ? h.lim || (h.lim = makeLimiter()) : hostFx.lim || (hostFx.lim = makeLimiter()); if (!lim(m.k)) return;
   const tell = s => { if (h && AIMED.includes(m.k)) try { h.dc.send(JSON.stringify({ t: 'fxr', s })); } catch { /* closed */ } }; // so they know why nothing happens
   if (m.k === 'say') { if (!spTv) return; } else if (h && (h.guest || !(h.remote || isFriend(h.viewer) || await adminOf(h.viewer)))) return tell('friend');
-  tell(!h || h.remote || !safeFromFun(m.k) ? (api.ovSend ? 'ok' : 'old') : 'off');
+  tell(!h || h.remote || !safeFromFun(m.k) ? (!api.ovSend ? 'old' : blState && blState !== 'done' ? 'full' : 'ok') : 'off');
+  if (!h && m.k === 'prank') for (const o of spHosts) if (!o.remote) { clearTimeout(o.funT); o.funT = setTimeout(() => ovNote(`${hostName(o)}'s DB10 is out of date, so they didn't see that. It updates by itself when nobody is using it.`, 7000), 4000); }
   m.by = h ? hostName(h) : me.name;
   if (m.k === 'say') { tvChat.push({ t: h ? `${m.by}: ${m.text}` : m.text, mine: !h }); tvChat.splice(0, tvChat.length - 60); if (ovTalk === 'Watch party') ovChat(ovTalk); }
   if (m.k === 'tv') { spTv = m.on; if (m.on) tvChat.length = 0; ovNote(m.on ? `🛋 Watch party! Chat from ${ovKey()}.` : 'The watch party is over.'); peopleChanged(); }
@@ -1431,6 +1434,7 @@ async function hostFx(raw, h) {
 }
 function viewFx({ m: raw, q }) { // something fun arrives from the PC you're watching
   const v = spView, m = cleanFx(raw); if (!v || !m || !v.stage) return; v.lim = v.lim || makeLimiter(); if (m.k !== 'ppl' && !v.lim(m.k)) return;
+  if (m.k === 'prank') dcSend({ t: 'fxr', s: safeFromFun(m.k) ? 'off' : 'ok' });
   if (safeFromFun(m.k)) return; // (who sent it was checked by the PC you're watching)
   if (m.k === 'ppl') { v.stage.apply(m); if (v.room) v.room.people(m.l); return; }
   if (m.k === 'tv') return setRoom(m.on);
@@ -1447,17 +1451,24 @@ let funWait = 0, funTold = 0;
 const funWhy = t => { if (Date.now() - funTold > 6000) { funTold = Date.now(); toast(t); } };
 function funAsk(n) { if (!funWait) funWait = setTimeout(() => { funWait = 0; funWhy(`${n}'s DB10 is out of date, so it ignored that. It updates by itself when nobody is using it, or right away with "New update ready" at the top of DB10 on that PC.`); }, 4000); }
 function funAnswer(n, s) {
-  clearTimeout(funWait); funWait = 0; if (s === 'ok') return;
+  clearTimeout(funWait); funWait = 0; const bar = spView && spView.fun;
+  if (s === 'ok') { if (bar && bar.arrived()) toast(`✅ It's on ${n}'s screen`); return; }
+  if (s === 'full') return funWhy(`🪟 ${n} can't see it: their game is in full screen. It has to be borderless or in a window (they can switch on "auto borderless" by right-clicking DB10 next to the clock).`);
   funWhy(s === 'off' ? `${n} has this switched off (on that PC: Ctrl+Alt+Shift+F, then "Let friends use it on me").` : s === 'friend' ? `That only works between friends, and not from an invite link. Add ${n} as a friend first.` : `${n}'s launcher is too old for that. It needs 1.11 or newer.`);
+}
+function togglePen() { // the ✏️ button while you watch: just the pen, for everyone
+  const v = spView; if (!me || !v || !v.dc || !v.fx) return; const off = () => { if (v.fun) { v.fun.destroy(); v.fun = null; } }; if (v.fun) return off();
+  if (document.pointerLockElement) document.exitPointerLock();
+  v.fun = makeFunBar($('sp-box'), { pen: off, stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), send: m => { dcSend({ t: 'fx', m }); funAsk(v.name); } });
 }
 function toggleFun() {
   if (!me) return; funSeen = true;
   const v = spView;
   if (v && v.dc) {
-    if (v.fun) { v.fun.destroy(); v.fun = null; return; }
+    if (v.fun) { const pen = v.fun.pen; v.fun.destroy(); v.fun = null; if (!pen) return; }
     if (!v.fx) return toast(`${v.name}'s launcher is too old for the fun stuff. It needs 1.11 or newer.`);
     if (document.pointerLockElement) document.exitPointerLock();
-    v.fun = makeFunBar($('sp-box'), { onMe: { get: funOnMe, set: setFunMe }, stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => { dcSend({ t: 'fx', m }); if (AIMED.includes(m.k)) funAsk(v.name); } }); return;
+    v.fun = makeFunBar($('sp-box'), { wait: true, onMe: { get: funOnMe, set: setFunMe }, stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => { dcSend({ t: 'fx', m }); if (AIMED.includes(m.k)) funAsk(v.name); } }); return;
   }
   if (spHosts.length && api.ovMode) { ovState(); if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
   if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();

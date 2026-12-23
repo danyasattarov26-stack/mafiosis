@@ -149,7 +149,7 @@ async function photoCard(v, people, o) {
 }
 
 /* ----- the secret fun bar: tools for whoever may use them. send(fx) goes to everyone else, stage shows it here too ----- */
-export function makeFunBar(host, { send, stage, rect, tv, target, onMe }) {
+export function makeFunBar(host, { send, stage, rect, tv, target, onMe, wait, pen }) { // pen: only the pen, with this called when it's put away. // wait: show a prank here only once the other PC says it's on (arrived)
   const bar = document.createElement('div'); bar.className = 'fx-bar'; const lim = makeLimiter(); let tool = null, color = COLORS[0], tvOn = !!tv;
   const layer = document.createElement('div'); layer.className = 'fx-aim'; layer.hidden = true; host.append(layer, bar);
   const go = (m, here = true) => { const f = cleanFx(m); if (!f || !lim(f.k)) return false; send(f); if (here) stage.apply(f); return true; };
@@ -158,27 +158,30 @@ export function makeFunBar(host, { send, stage, rect, tv, target, onMe }) {
   const tools = {}; const pick = t => { tool = tool === t ? null : t; for (const [k, b] of Object.entries(tools)) b.classList.toggle('on', k === tool); layer.hidden = !tool; bar.classList.toggle('aiming', !!tool); };
   tools.draw = btn('✏️ Draw', 'Draw on the game: it fades after 3 seconds', () => pick('draw')); tools.ping = btn('📍 Ping', 'Click the picture to show where to look', () => pick('ping'));
   const cols = COLORS.map(c => { const b = btn('', 'Pen colour', () => { color = c; cols.forEach(x => x.classList.toggle('on', x === b)); if (tool !== 'draw') pick('draw'); }, 'dot'); b.style.background = c; return b; }); cols[0].classList.add('on');
-  row('Point', tools.draw, ...cols, tools.ping);
-  row('React', ...EMOJIS.map(e => btn(e, 'Send ' + e, () => go({ k: 'emo', e }), 'emo')));
-  row('Sounds', ...Object.entries(SOUNDS).map(([s, t]) => btn(t, 'Everyone hears it', () => go({ k: 'snd', s }))));
-  let live = null; const over = () => { if (live) { clearTimeout(live.t); live.b.classList.remove('on'); live = null; } };
-  const halt = () => { if (!go({ k: 'stop' })) return false; over(); return true; };
-  const doPrank = (p, b, x) => { if (live && !halt()) return; if (!go({ k: 'prank', p, x }, SEEN.includes(p))) return; b.classList.add('on'); live = { b, t: setTimeout(over, PRANKS[p][1]) }; };
+  if (pen) { bar.classList.add('pen'); tools.draw.textContent = '✏️'; row('', tools.draw, ...cols, btn('✕ Done', 'Put the pen away', () => pen())); pick('draw'); }
+  else row('Point', tools.draw, ...cols, tools.ping);
+  if (!pen) {
+    row('React', ...EMOJIS.map(e => btn(e, 'Send ' + e, () => go({ k: 'emo', e }), 'emo')));
+    row('Sounds', ...Object.entries(SOUNDS).map(([s, t]) => btn(t, 'Everyone hears it', () => go({ k: 'snd', s }))));
+  }
+  let live = null, held = null; const over = () => { if (live) { clearTimeout(live.t); live.b.classList.remove('on'); live = null; } };
+  const halt = () => { held = null; if (!go({ k: 'stop' })) return false; over(); return true; };
+  const doPrank = (p, b, x) => { if (live && !halt()) return; if (!go({ k: 'prank', p, x }, !wait && SEEN.includes(p))) return; held = wait ? { p, x } : null; b.classList.add('on'); live = { b, t: setTimeout(over, PRANKS[p][1]) }; };
   let trophyB = null; const ask = document.createElement('form'), say = document.createElement('input'); ask.className = 'fx-row fx-ask'; ask.hidden = true; say.maxLength = 40; say.placeholder = 'Worst driver in Lisbon'; say.autocomplete = 'off'; ask.append(document.createElement('small'), say, btn('Send', 'It pops up on their screen', () => {}));
   for (const n of ['keydown', 'keyup']) say.addEventListener(n, e => { e.stopPropagation(); if (n === 'keydown' && e.key === 'Escape') { ask.hidden = true; say.blur(); } }); // what you type here stays here
   ask.onsubmit = e => { e.preventDefault(); ask.hidden = true; say.blur(); doPrank('trophy', trophyB, say.value.trim() || say.placeholder); };
-  row('Prank', ...Object.entries(PRANKS).map(([p, [t, ms]]) => btn(t, `For ${ms / 1000} seconds, ${target || 'on their screen'}. Press again to stop it early`, b => { if (live && live.b === b) return halt(); if (p !== 'trophy') return doPrank(p, b); trophyB = b; ask.hidden = !ask.hidden; if (!ask.hidden) say.focus(); }, 'prank')));
+  if (!pen) row('Prank', ...Object.entries(PRANKS).map(([p, [t, ms]]) => btn(t, `For ${ms / 1000} seconds, ${target || 'on their screen'}. Press again to stop it early`, b => { if (live && live.b === b) return halt(); if (p !== 'trophy') return doPrank(p, b); trophyB = b; ask.hidden = !ask.hidden; if (!ask.hidden) say.focus(); }, 'prank')));
   bar.append(ask);
   const tvB = btn('🛋 Watch party', 'Turns the picture into a TV with everyone on the sofa and a chat', () => { tvOn = !tvOn; if (go({ k: 'tv', on: tvOn })) tvB.classList.toggle('on', tvOn); else tvOn = !tvOn; }); tvB.classList.toggle('on', tvOn);
-  if (onMe) { const t = () => onMe.get() ? '🎯 Pranks on me: on' : '🛡 Pranks on me: off', b = btn(t(), 'Off: nobody can prank you, and one that is running stops', () => { onMe.set(!onMe.get()); b.textContent = t(); b.classList.toggle('on', !onMe.get()); }); b.classList.toggle('on', !onMe.get()); row('Me', b); }
-  row('Together', btn('📸 Photo booth', '3, 2, 1, cheese!', () => go({ k: 'photo' })), tvB);
+  if (onMe && !pen) { const t = () => onMe.get() ? '🎯 Pranks on me: on' : '🛡 Pranks on me: off', b = btn(t(), 'Off: nobody can prank you, and one that is running stops', () => { onMe.set(!onMe.get()); b.textContent = t(); b.classList.toggle('on', !onMe.get()); }); b.classList.toggle('on', !onMe.get()); row('Me', b); }
+  if (!pen) row('Together', btn('📸 Photo booth', '3, 2, 1, cheese!', () => go({ k: 'photo' })), tvB);
   let sid = '', pts = [], last = 0; const at = e => { const r = rect(), b = layer.getBoundingClientRect(), x = (e.clientX - b.left - r.x) / r.w, y = (e.clientY - b.top - r.y) / r.h; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [+x.toFixed(4), +y.toFixed(4)] : null; };
   const flush = () => { if (!pts.length) return; const p = pts; pts = [p[p.length - 1]]; go({ k: 'draw', c: color, s: sid, p }); last = Date.now(); };
   layer.onpointerdown = e => { e.preventDefault(); const p = at(e); if (!p) return; if (tool === 'ping') { go({ k: 'ping', x: p[0], y: p[1] }); return; } layer.setPointerCapture(e.pointerId); sid = Math.random().toString(36).slice(2, 9); pts = [p]; flush(); };
   layer.onpointermove = e => { if (!sid || tool !== 'draw') return; const p = at(e); if (p) { pts.push(p); if (Date.now() - last > 45 || pts.length > 40) flush(); } };
   layer.onpointerup = layer.onpointercancel = () => { if (sid && pts.length > 1) flush(); sid = ''; pts = []; };
-  layer.oncontextmenu = e => { e.preventDefault(); pick(tool); };
-  return { bar, layer, setTv(on) { tvOn = on; tvB.classList.toggle('on', on); }, destroy() { bar.remove(); layer.remove(); } };
+  layer.oncontextmenu = e => { e.preventDefault(); if (pen) pen(); else pick(tool); };
+  return { bar, layer, pen: !!pen, arrived() { const q = held; held = null; if (q && SEEN.includes(q.p)) stage.apply(cleanFx({ k: 'prank', ...q })); return !!q; }, setTv(on) { tvOn = on; tvB.classList.toggle('on', on); }, destroy() { bar.remove(); layer.remove(); } };
 }
 
 /* ----- the watch-party room: your screen becomes a TV, everyone sits in front of it, and there's a chat ----- */
@@ -211,6 +214,7 @@ export const FX_CSS = `
 .fx-notes{position:absolute;left:18px;bottom:18px;display:flex;flex-direction:column;gap:6px;max-width:min(420px,70%)}.fx-notes div{background:rgba(12,16,26,.88);color:#fff;border-radius:12px;padding:8px 14px;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.4);overflow-wrap:anywhere}
 .fx-aim{position:absolute;inset:0;z-index:6;cursor:crosshair;touch-action:none}
 .fx-bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;background:rgba(14,18,30,.94);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;width:max-content;max-width:min(860px,96%);box-shadow:0 16px 50px rgba(0,0,0,.6);font:13px system-ui,"Segoe UI",sans-serif}
+.fx-bar.pen{padding:7px 10px}.fx-bar.pen small{display:none}
 .fx-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.fx-row small{width:62px;opacity:.6}.fx-bar button{border:0;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font:inherit;padding:6px 10px;cursor:pointer}.fx-ask[hidden]{display:none!important}.fx-ask input{flex:1;min-width:0;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:16px;padding:6px 10px}.fx-bar button:hover{background:rgba(255,255,255,.2)}.fx-bar button.on{background:#7c5cff}.fx-bar button.emo{font-size:20px;padding:2px 6px}.fx-bar button.prank{background:rgba(255,77,109,.28)}.fx-bar button.prank.on{background:#ff4d6d}.fx-bar button.dot{width:20px;height:20px;padding:0;border-radius:50%}.fx-bar button.dot.on{outline:2px solid #fff;outline-offset:2px}
 .fx-tv{background:radial-gradient(900px 420px at 40% 20%,#3a2a5c,#140f22 75%)!important}.fx-tv>video{border:14px solid #15151b!important;border-radius:16px;box-shadow:0 0 0 2px #2c2c38,0 0 90px rgba(140,110,255,.4);box-sizing:border-box;margin:18px 330px 96px 24px!important;width:auto!important;height:auto!important;min-width:0}
 .fx-seats{position:absolute;left:24px;right:330px;bottom:0;display:flex;justify-content:center;align-items:flex-end;gap:14px;height:104px;z-index:4;background:linear-gradient(transparent 38%,#5a3560 38%,#3c2342);border-radius:40px 40px 0 0;pointer-events:none}

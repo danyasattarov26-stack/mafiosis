@@ -105,6 +105,7 @@ body.padon #ctl{display:none}
     <select id="qual" title="Picture quality: lower = less lag"><option value="smooth">⚡ Smooth</option><option value="balanced">⚖ Balanced</option><option value="sharp">✨ Sharp</option></select>
     <button id="b-keys">⌨ Keys</button>
     <button id="b-snd">🔇</button>
+    <button id="b-draw" title="Draw on the game: it fades after 3 seconds">✏️</button>
     <button id="b-clip" title="Save the last 30 seconds">🎬</button>
     <button id="b-say" hidden title="Watch party chat">💬</button>
     <button id="b-fs">⛶</button>
@@ -170,7 +171,7 @@ async function loadKeys(force) {
 }
 // ---- invite link: join someone else's PC as a guest ----
 function startGuest() {
-  guest = { name: '' }; host = JOIN; show('s-guest');
+  guest = { name: '' }; host = JOIN; $('b-draw').hidden = true; show('s-guest');
   $('g-title').textContent = `🔗 Join ${JOIN}'s game`; $('g-name').value = store.get('db10-guest-name') || '';
   $('g-join').onclick = async () => {
     const n = $('g-name').value.trim().slice(0, 16); if (!n) return ($('g-err').textContent = 'Type your name first.');
@@ -295,15 +296,16 @@ function onFx({ m: raw, q }) {
   stage.apply(m, !!q && !v.muted);
 }
 let fun = null, funT = 0, funAt = 0;
-function toggleFun() {
-  if (guest) return; if (fun) { fun.destroy(); fun = null; return; } if (!dc || dc.readyState !== 'open') return;
-  ready(); fun = makeFunBar($('play'), { stage, rect: () => pictureRect($('v'), $('fxbox')), tv: !$('b-say').hidden, target: "on your PC's screen", send: m => { if (!dc || dc.readyState !== 'open') return; dc.send(JSON.stringify({ t: 'fx', m })); if (!funW && ['draw', 'ping', 'emo', 'snd', 'prank'].includes(m.k)) funW = setTimeout(() => { funW = 0; say('Your PC runs an older DB10, so it ignored that. It updates by itself when nobody is using it, or right away with "New update ready" at the top of DB10 on the PC.', 9000); }, 4000); } });
+function toggleFun(only) { // only: just the pen
+  if (guest) return; if (fun) { const pen = fun.pen; fun.destroy(); fun = null; if (!pen || only) return; } if (!dc || dc.readyState !== 'open') return;
+  ready(); fun = makeFunBar($('play'), { wait: true, pen: only ? () => { if (fun) { fun.destroy(); fun = null; } } : null, stage, rect: () => pictureRect($('v'), $('fxbox')), tv: !$('b-say').hidden, target: "on your PC's screen", send: m => { if (!dc || dc.readyState !== 'open') return; dc.send(JSON.stringify({ t: 'fx', m })); if (!funW && ['draw', 'ping', 'emo', 'snd', 'prank'].includes(m.k)) funW = setTimeout(() => { funW = 0; say('Your PC runs an older DB10, so it ignored that. It updates by itself when nobody is using it, or right away with "New update ready" at the top of DB10 on the PC.', 9000); }, 4000); } });
 }
 let funW = 0;
-function funAnswer(s) { clearTimeout(funW); funW = 0; if (s !== 'ok') say(s === 'old' ? "The launcher on your PC is too old for that. It needs 1.11 or newer." : "Your PC didn't accept that.", 5000); }
+function funAnswer(s) { clearTimeout(funW); funW = 0; if (s === 'ok') { if (fun && fun.arrived()) say("✅ It's on your PC's screen", 1800); } else say(s === 'full' ? "🪟 The game on your PC is in full screen, so it can't show over it. Make it borderless or windowed." : s === 'old' ? "The launcher on your PC is too old for that. It needs 1.11 or newer." : "Your PC didn't accept that.", 5000); }
 $('b-snd').addEventListener('pointerdown', () => { clearTimeout(funT); funT = setTimeout(() => { funAt = Date.now(); toggleFun(); }, 2000); });
 for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('b-snd').addEventListener(e, () => clearTimeout(funT));
 $('b-snd').addEventListener('click', e => { if (Date.now() - funAt < 1500) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+$('b-draw').onclick = () => toggleFun(true);
 $('b-say').onclick = () => { const t = (prompt('Say something to everyone:') || '').trim(); if (t && dc && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'fx', m: { k: 'say', text: t.slice(0, 200) } })); };
 // if no picture shows up, tap anywhere starts the video (some phones need a tap), and say so
 function watchFrames() {
