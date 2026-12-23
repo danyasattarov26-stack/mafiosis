@@ -14,7 +14,7 @@ export interface PhoneDeps {
   input: Input; clock(): string; hours(): number; setHours(h: number): void; money(): number; pay(n: number): boolean; earn(n: number): void;
   pos(): { x: number; z: number }; onFoot(): boolean; notify(html: string): void; waypoint(x: number, z: number): void; map(): void; go(x: number, z: number): void; photo(): Promise<string>;
   missions(): { list(): { id: string; name: string; brief: string; pay: number; done: boolean; open: boolean }[]; active(): boolean; picked(): string; pick(id: string): void; quit(): void };
-  friends: Friends; join(f: Friend): void; heal(): void; stars(): number; clearStars(): void; car(): void; jetski(): boolean; skydive(): void; tsunami(): boolean;
+  friends: Friends; join(f: Friend): void; heal(): void; stars(): number; clearStars(): void; car(): void; jetski(): boolean; skydive(): void; tsunami(): boolean; fun(): { n: string; at: string; on: boolean; x: number; z: number }[];
 }
 /** the biggest it gets on the way in: from the beach out to half a kilometre */
 const peak = (s: { x: number; z: number }) => { let m = 0; for (let d = 0; d < 2400; d += 60) m = Math.max(m, sizeAt(s.x - 0.893 * d, s.z + 0.45 * d)); return m; };
@@ -30,14 +30,15 @@ const PLACES = [
 const I = (d: string, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${extra}</svg>`;
 const APPS: [string, string, string, string][] = [
   ["jobs", "Jobs", "linear-gradient(160deg,#ffd34d,#e08a00)", I("M4 8h16v11H4zM9 8V5.500h6V8M4 13h16M12 12v2.500")],
+  ["fun", "Going out", "linear-gradient(160deg,#ff7ab6,#7a2fd0)", I("M12 3l2 5.500 5.800.300-4.500 3.700 1.500 5.700L12 15l-4.800 3.200 1.500-5.700L4.200 8.800 10 8.500z")],
   ["waves", "Waves", "linear-gradient(160deg,#19c2c9,#0b4d9c)", I("M2 15c2.6 0 2.6-2 5.2-2s2.4 2 5 2 2.500-2 5-2 2.400 2 4.800 2M3 19.500c2.400 0 2.400-1.500 4.800-1.500s2.400 1.500 4.800 1.500 2.400-1.500 4.800-1.500 2 1 3.600 1.300M4 11c1-5 5-7.500 9-7 3 .4 4.500 2.500 4 4.300-.4 1.500-2.200 1.800-3 .8")],
   ["rides", "Rides", "linear-gradient(160deg,#2b2d33,#0c0d10)", I("M4 16v-3.500l2-5.200A2 2 0 0 1 7.900 6h8.200A2 2 0 0 1 18 7.300l2 5.200V16M4 12.500h16M4 16h16v2.500h-2.500V16M6.500 16v2.500H4V16")],
   ["camera", "Camera", "linear-gradient(160deg,#f3f3f5,#b9bcc4)", I("M4 8h3l1.500-2.500h7L17 8h3v11H4z", '<circle cx="12" cy="13.200" r="3.600"/>')],
   ["people", "Contacts", "linear-gradient(160deg,#4ade80,#118a45)", I("M7 3.500l2.500 5-2 1.800a13 13 0 0 0 6.200 6.200l1.800-2 5 2.500c-.5 2.700-2 4-4 4C9.500 20.500 3.500 14.500 3 7.500c0-2 1.300-3.500 4-4z")],
   ["weather", "Weather", "linear-gradient(160deg,#ffb84d,#3b8fe8 75%)", I("M7 18h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 11.200 3.500 3.500 0 0 0 7 18z", '<path d="M15 3v1.500M20 5l-1 1M21.500 9.500H20"/>')],
-  ["bank", "Banco Sete", "linear-gradient(160deg,#7c5cff,#3a1fa8)", I("M3 9.500L12 4l9 5.500M4 20h16M6 10v7M10 10v7M14 10v7M18 10v7")],
+  ["bank", "Bank", "linear-gradient(160deg,#7c5cff,#3a1fa8)", I("M3 9.500L12 4l9 5.500M4 20h16M6 10v7M10 10v7M14 10v7M18 10v7")],
   ["friends", "Friends", "linear-gradient(160deg,#ff7a59,#c2255c)", I("M3 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M15 14.500c3 0 5.500 1.700 5.500 4.500", '<circle cx="8.500" cy="8" r="3.200"/><circle cx="16" cy="9" r="2.500"/>')],
-  ["game", "Sardinha", "linear-gradient(160deg,#5ad1ff,#1b62c4)", I("M3 12c3-5 9-6 13-2l5-3v10l-5-3c-4 4-10 3-13-2z", '<circle cx="7.500" cy="11.200" r=".7" fill="currentColor"/>')],
+  ["game", "Sardine Run", "linear-gradient(160deg,#5ad1ff,#1b62c4)", I("M3 12c3-5 9-6 13-2l5-3v10l-5-3c-4 4-10 3-13-2z", '<circle cx="7.500" cy="11.200" r=".7" fill="currentColor"/>')],
   ["map", "Map", "linear-gradient(160deg,#9be07a,#2f8f5b)", I("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14")],
 ];
 const dist = (m: number) => (m > 950 ? `${(m / 1000).toFixed(1)} km away` : `${Math.round(m / 10) * 10} m away`);
@@ -117,6 +118,11 @@ export class Phone {
   rides() {
     const p = this.d.pos(), L = PLACES.map((q) => ({ ...q, km: Math.hypot(q.x - p.x, q.z - p.z) / 1000 })).sort((a, b) => a.km - b.km), fare = (km: number) => Math.round(3 + km * 0.7);
     this.html(`${this.bar("Rides")}<p class="ph-dim">Where to? A driver picks you up right here.</p><div class="ph-list">${L.map((q, i) => `<button data-i="${i}"><span>${q.n}<em>${q.km.toFixed(1)} km</em></span><b>€${fare(q.km)}</b></button>`).join("")}</div>`); this.on("[data-i]", (b) => { const q = L[+b.dataset.i!]; this.ride(q.n, q.x, q.z, fare(q.km)); });
+  }
+  // ---- what's on tonight, and where
+  fun() {
+    const p = this.d.pos(), L = this.d.fun(); this.html(`${this.bar("Going out")}<p class="ph-dim">Tap one for the way there. There's karaoke in every fado house too.</p><div class="ph-list who">${L.map((q, i) => `<button data-i="${i}"><span>${q.n}<em>${q.at}</em></span><b style="${q.on ? "color:#2aa65a" : "opacity:.5"}">${q.on ? "On now" : "Later"}</b></button><button data-t="${i}" class="ph-taxi">Ride there · €${Math.round(3 + Math.hypot(q.x - p.x, q.z - p.z) / 1430)}</button>`).join("")}</div>`);
+    this.on("[data-i]", (b) => { const q = L[+b.dataset.i!]; this.d.waypoint(q.x, q.z); this.toggle(false); }); this.on("[data-t]", (b) => { const q = L[+b.dataset.t!]; this.ride(q.n, q.x, q.z, Math.round(3 + Math.hypot(q.x - p.x, q.z - p.z) / 1430)); });
   }
   // ---- Câmara
   camera() {

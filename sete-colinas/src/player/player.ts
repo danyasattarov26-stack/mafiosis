@@ -68,7 +68,7 @@ export class Player {
     if (this.body) world.removeRigidBody(this.body);
     this.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, gy + RADIUS + HALF, z));
     this.collider = world.createCollider(
-      R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(groups(G_PLAYER, G_STATIC | G_VEHICLE | G_PED)),
+      R.ColliderDesc.capsule(HALF, RADIUS).setCollisionGroups(groups(G_PLAYER, G_STATIC | G_PED)) /* cars go through this capsule: what they do to a body is worked out in main.ts, or they'd stop dead against it */,
       this.body,
     );
     if (!this.ctrl) {
@@ -134,6 +134,10 @@ export class Player {
   slow = 0;
   /** a current that carries you: flood water */
   current = { x: 0, z: 0 };
+  /** a slow car nudging you along, for this frame */
+  shove = { x: 0, z: 0 };
+  /** getting out of a car's box: seconds left in which cars don't hold you */
+  freed = 0;
   /** seconds of the red hurt flash left */
   hurtT = 0;
 
@@ -221,8 +225,8 @@ export class Player {
     }
 
     this.wasY = this.vel.y;
-    const desired = { x: (this.vel.x + this.current.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.current.z) * dt };
-    this.ctrl.computeColliderMovement(this.collider, desired, undefined, groups(G_PLAYER, G_STATIC | G_VEHICLE));
+    const desired = { x: (this.vel.x + this.current.x + this.shove.x) * dt, y: this.vel.y * dt, z: (this.vel.z + this.current.z + this.shove.z) * dt }; this.shove.x = this.shove.z = 0;
+    this.ctrl.computeColliderMovement(this.collider, desired, undefined, groups(G_PLAYER, (this.freed = Math.max(0, this.freed - dt)) > 0 ? G_STATIC : G_STATIC | G_VEHICLE));
     const mv = this.ctrl.computedMovement();
     this.grounded = this.ctrl.computedGrounded();
     let nx = t.x + mv.x, ny = t.y + mv.y, nz = t.z + mv.z;

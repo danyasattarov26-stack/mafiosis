@@ -20,13 +20,13 @@ export interface WeaponDef {
   model?: string; scale?: number; sound?: "pistol" | "smg" | "shotgun" | "rifle"; len: number;
 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  fists: { id: "fists", name: "Punhos", hold: "none", melee: true, damage: 14, range: 1.4, rate: 2.4, auto: false, spread: 0, pellets: 1, clip: 0, startAmmo: 0, price: 0, ammoPrice: 0, ammoPack: 0, len: 0 },
-  knife: { id: "knife", name: "Faca", hold: "melee", melee: true, damage: 40, range: 1.6, rate: 2.0, auto: false, spread: 0, pellets: 1, clip: 0, startAmmo: 0, price: 120, ammoPrice: 0, ammoPack: 0, model: "knife", len: 0.3 },
-  bat: { id: "bat", name: "Taco", hold: "melee", melee: true, damage: 30, range: 2.1, rate: 1.4, auto: false, spread: 0, pellets: 1, clip: 0, startAmmo: 0, price: 90, ammoPrice: 0, ammoPack: 0, model: "bat", len: 0.85 },
-  pistol: { id: "pistol", name: "Pistola", hold: "pistol", melee: false, damage: 26, range: 140, rate: 4, auto: false, spread: 0.012, pellets: 1, clip: 12, startAmmo: 60, price: 450, ammoPrice: 60, ammoPack: 36, model: "pistol", sound: "pistol", len: 0.2 },
-  smg: { id: "smg", name: "Pistola-metralhadora", hold: "pistol", melee: false, damage: 15, range: 110, rate: 12, auto: true, spread: 0.035, pellets: 1, clip: 32, startAmmo: 160, price: 1400, ammoPrice: 90, ammoPack: 96, model: "pistol", scale: 1.25, sound: "smg", len: 0.26 },
-  shotgun: { id: "shotgun", name: "Caçadeira", hold: "rifle", melee: false, damage: 13, range: 45, rate: 1.1, auto: false, spread: 0.075, pellets: 9, clip: 6, startAmmo: 30, price: 1800, ammoPrice: 80, ammoPack: 18, model: "hunting", sound: "shotgun", len: 0.6 },
-  rifle: { id: "rifle", name: "Espingarda automática", hold: "rifle", melee: false, damage: 32, range: 220, rate: 8.5, auto: true, spread: 0.014, pellets: 1, clip: 30, startAmmo: 120, price: 3800, ammoPrice: 140, ammoPack: 90, model: "rifle", sound: "rifle", len: 0.6 },
+  fists: { id: "fists", name: "Fists", hold: "none", melee: true, damage: 14, range: 1.4, rate: 2.4, auto: false, spread: 0, pellets: 1, clip: 0, startAmmo: 0, price: 0, ammoPrice: 0, ammoPack: 0, len: 0 },
+  knife: { id: "knife", name: "Knife", hold: "melee", melee: true, damage: 40, range: 1.6, rate: 2.0, auto: false, spread: 0, pellets: 1, clip: 0, startAmmo: 0, price: 120, ammoPrice: 0, ammoPack: 0, model: "knife", len: 0.3 },
+  bat: { id: "bat", name: "Bat", hold: "melee", melee: true, damage: 30, range: 2.1, rate: 1.4, auto: false, spread: 0, pellets: 1, clip: 0, startAmmo: 0, price: 90, ammoPrice: 0, ammoPack: 0, model: "bat", len: 0.85 },
+  pistol: { id: "pistol", name: "Pistol", hold: "pistol", melee: false, damage: 26, range: 140, rate: 4, auto: false, spread: 0.012, pellets: 1, clip: 12, startAmmo: 60, price: 450, ammoPrice: 60, ammoPack: 36, model: "pistol", sound: "pistol", len: 0.2 },
+  smg: { id: "smg", name: "Submachine gun", hold: "pistol", melee: false, damage: 15, range: 110, rate: 12, auto: true, spread: 0.035, pellets: 1, clip: 32, startAmmo: 160, price: 1400, ammoPrice: 90, ammoPack: 96, model: "pistol", scale: 1.25, sound: "smg", len: 0.26 },
+  shotgun: { id: "shotgun", name: "Shotgun", hold: "rifle", melee: false, damage: 13, range: 45, rate: 1.1, auto: false, spread: 0.075, pellets: 9, clip: 6, startAmmo: 30, price: 1800, ammoPrice: 80, ammoPack: 18, model: "hunting", sound: "shotgun", len: 0.6 },
+  rifle: { id: "rifle", name: "Assault rifle", hold: "rifle", melee: false, damage: 32, range: 220, rate: 8.5, auto: true, spread: 0.014, pellets: 1, clip: 30, startAmmo: 120, price: 3800, ammoPrice: 140, ammoPack: 90, model: "rifle", sound: "rifle", len: 0.6 },
 };
 export const ORDER: WeaponId[] = ["fists", "knife", "bat", "pistol", "smg", "shotgun", "rifle"];
 
@@ -131,7 +131,7 @@ export class Combat {
 
   refresh() {
     const d = this.def, s = this.slot;
-    this.panel.innerHTML = `<div class="wn">${d.name}</div>${d.melee ? "" : `<div class="wa"><b>${s.clip}</b> / ${s.reserve}</div>`}${this.reloadT > 0 ? '<div class="wr">a recarregar…</div>' : ""}`;
+    this.panel.innerHTML = `<div class="wn">${d.name}</div>${d.melee ? "" : `<div class="wa"><b>${s.clip}</b> / ${s.reserve}</div>`}${this.reloadT > 0 ? '<div class="wr">reloading…</div>' : ""}`;
   }
   /** show or hide the on-foot weapon HUD */
   visible(on: boolean) { this.panel.style.display = on ? "" : "none"; if (!on) this.cross.style.display = "none"; }

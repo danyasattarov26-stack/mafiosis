@@ -76,6 +76,8 @@ export const facadeDetail = { value: 0 };
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 
+/** the doors you can really walk through: no painted-on shop fronts next to them */
+export const doors: { x: number; z: number }[] = [];
 export class Facades {
   trim: THREE.InstancedMesh; rail: THREE.InstancedMesh; sash: THREE.InstancedMesh; door: THREE.InstancedMesh; private nd = 0; private busy: [number, number, number][] = [];
   shops: ShopFronts;
@@ -192,6 +194,7 @@ export class Facades {
         continue;
       }
       this.busy.push([u - 1.45, u + 1.45, y + 3.7]);
+      if (doors.length && doors.some((q) => Math.abs(q.x - (b.x + u * c + D * s)) < 5 && Math.abs(q.z - (b.z - u * s + D * c)) < 5)) continue; // a real shop is here
       if (r < 0.3) {
         // front door: stone surround, a panelled door set back, a step
         const dw = 1.15 + hash(b.seed, k) * 0.4, dh = 2.5 + hash(k, b.seed) * 0.5, col = DOOR[Math.floor(hash(b.seed * 3, k) * DOOR.length)];

@@ -27,7 +27,7 @@ export class Flood {
   start(at = 0) {
     buildTsunami(); this.t = at; this.said = 0; tsunami.t = Math.max(0, at - 5); this.end = TSU_LEN;
   }
-  stop() { this.t = -1; tsunami.t = -1; this.siren.set(0); this.roar.set(0); }
+  stop() { this.t = -1; tsunami.t = -1; this.d.player.current.x = this.d.player.current.z = 0; this.siren.set(0); this.roar.set(0); }
   /** how deep the flood stands over the ground */
   depth(x: number, z: number) { const g = heightAt(x, z); return tideAt(x, z) - Math.max(g, 0); }
   /** which way the water runs here, metres a second: in with the front, out as it drains */

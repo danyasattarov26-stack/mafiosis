@@ -27,6 +27,9 @@ import { buildPraca, planPraca } from "./world/praca";
 import { makeKing } from "./world/king";
 import { buildMonuments, KING } from "./world/monuments";
 import { buildTerminal, TERMINAL } from "./world/terminal";
+import { levelStadium, STADIUM, Stadium } from "./world/stadium";
+import { Football } from "./game/football";
+import { Festas } from "./game/festas";
 import { Airfield, airside, indoors, levelApron } from "./world/airfield";
 import { Islands } from "./world/islands";
 import { Flights } from "./world/flights";
@@ -114,7 +117,7 @@ async function boot() {
   await loadWorldData((n) => { parts++; bar.style.width = `${Math.round((0.08 + (parts / 6) * 0.17) * 100)}%`; hint.textContent = `Downloading the map of Lisbon… ${n}`; });
   progress(0.25, "Raising the seven hills…"); await nextFrame();
   buildHeightGrid();
-  levelApron();
+  levelApron(); levelStadium();
   layout.smoothBeaches();
   layout.smoothQuays();
   layout.buildShore();
@@ -125,7 +128,7 @@ async function boot() {
   progress(0.5, `Building ${Math.round(worldData.bCount / 1000)},000 buildings…`); await nextFrame();
   generateCity();
   const monuments = buildMonuments();
-  const terminal = buildTerminal(), airfield = new Airfield();
+  const terminal = buildTerminal(), airfield = new Airfield(), stadium = new Stadium(); Festas.plan();
   placeLandmarks();
   placeAlta();
   const wonder = buildWonderland();
@@ -144,7 +147,7 @@ async function boot() {
   if (KING.y) void makeKing().then((k) => { k.position.copy(KING); k.updateMatrixWorld(true); k.traverse((o) => { o.matrixAutoUpdate = false; }); game.scene.add(k); }).catch((e) => console.warn("king", e));
   buildAltaSigns(game.scene);
   (window as any).game = game;
-  game.scene.add(terminal.group, airfield.group, wonder.group);
+  game.scene.add(terminal.group, airfield.group, wonder.group, stadium.group);
   (window as any).__term = TERMINAL;
   (window as any).__data = worldData;
   (window as any).__dbg = { allBuildings, chunkData, layout, raster, footprintFree, blockedZone, occAt, phys, hm, kits, roads };
@@ -555,7 +558,9 @@ async function boot() {
   (window as any).hud = hud;
   const blips: Blip[] = [];
   const stationBlips: Blip[] = [];
-  const shopBlips = shops.blips();
+  const festas = new Festas(game.scene, { notify: (h, n) => hud.notify(h, n), player, fx, voice: (n, x, z) => { voice(n, x, z); }, instrument: () => life.instrument(), rain: () => weather.rain }), football = new Football(game.scene, stadium, { notify: (h, n) => hud.notify(h, n), player, earn: (n) => { player.money += n; } });
+  Object.assign(window as any, { festas, football, stadium });
+  const shopBlips = shops.blips(), stadiumBlip: Blip = { x: STADIUM.x, z: STADIUM.z, color: "#3f9a45", label: "⚽", size: 0.85 }, funBlips: Blip[] = festas.blips(); let funTick = false;
   const wonderBlip: Blip = { x: wonder.blip.x, z: wonder.blip.z, color: "#2bb06a", label: "🎄", size: 0.9 };
   const terminalBlip: Blip = { x: terminal.spawn.x, z: terminal.spawn.z, color: "#1f6fb5", shape: "plane", size: 0.9 };
   const seen = new Set<string>();
@@ -662,7 +667,7 @@ async function boot() {
   const myCar = () => { const yaw = rig.yaw + Math.PI, inn = shops.inside?.shop, b = inn ? roads.nearestRoad(inn.door.x + inn.nx * 4, inn.door.z + inn.nz * 4, 40) : null, x = b ? b.x : player.pos.x + Math.sin(yaw) * 7, z = b ? b.z : player.pos.z + Math.cos(yaw) * 7, k = tuned?.key ?? "coupe"; const c = spawnCar({ key: k, x, y: hm.heightAt(x, z) + 0.8, z, yaw: yaw + Math.PI / 2, v: 0 }); if (tuned) applyTune(c, tuned.tune); };
   shops.hooks = {
     hours: () => game.sky.hours, sleep: (h) => { hourWas = game.sky.hours; if (h <= game.sky.hours) swell.day++; hourWas = game.sky.hours = h; saveNow(); hud.notify("Saved"); }, car: () => (mode === "car" ? car : null), hasCar: () => !!tuned, bringCar: () => { myCar(); },
-    tuned: (c) => { tuned = { key: c.key, tune: c.tune ?? {} }; }, voice: (n, x, z) => { voice(n, x, z); }, instrument: () => life.instrument(), rain: () => weather.rain,
+    tuned: (c) => { tuned = { key: c.key, tune: c.tune ?? {} }; }, voice: (n, x, z) => { voice(n, x, z); }, instrument: () => life.instrument(), rain: () => weather.rain, songs: () => festas.songs(), sing: (i, end) => festas.sing(i, end),
     repair: (c) => { const p = c.position.clone(), yaw = c.heading, col = c.carro?.paint?.color.getHex(), t = c.tune; c.dispose(); cars.splice(cars.indexOf(c), 1); const n = spawnCar({ key: c.key, x: p.x, y: p.y, z: p.z, yaw, v: 0, colour: col }); if (t) applyTune(n, t); n.driven = true; car = n; },
   };
   // ---- friends online
@@ -685,6 +690,7 @@ async function boot() {
     heal: () => { player.health = 100; }, stars: () => police.stars, clearStars: () => police.clear(),
     car: () => myCar(),
     jetski: () => { let w = null as { x: number; z: number } | null; const P = player.pos; for (let r = 0; !w && r <= 900; r += 60) for (let a = 0; a < 8 && !w; a++) w = waterSpot(P.x + Math.cos(a * 0.785) * r, P.z + Math.sin(a * 0.785) * r); if (!w) return false; addCraft("jetski", w.x, w.z, rig.yaw); hud.setWaypoint(w.x, w.z); return true; },
+    fun: () => [{ n: "Football at the stadium", at: "Alfama v Marvila · 15:00 and 20:30", on: Football.minute(game.sky.hours) >= 0, x: STADIUM.x, z: STADIUM.z + 78 }, ...festas.list(game.sky.hours)],
     tsunami: () => { if (flood.on) flood.stop(); else flood.start(); return flood.on; },
     skydive: () => startDive(player.pos.x, player.pos.z),
   });
@@ -701,7 +707,7 @@ async function boot() {
     phone.update(dt, player.person, mode === "foot");
   });
   sea.h = forecast(game.sky.hours).h;
-  Object.assign(window as any, { timeCtl, wheel, phone, sea, swell, flood, tsunami }); console.info('[boot] +', Math.round(performance.now() - t0), 'timeCtl');
+  Object.assign(window as any, { timeCtl, wheel, phone, sea, swell, flood, tsunami, __storm: storm }); console.info('[boot] +', Math.round(performance.now() - t0), 'timeCtl');
   game.preFrame.push(() => {
     if (!hud.mapOpen) timeCtl.update();
     const w = wheel.update(!game.paused && mode === "foot" && !metro.riding && !metro.walking && !failKind && player.state !== "down" && !shops.inside);
@@ -712,7 +718,7 @@ async function boot() {
     if (input.hit("F1")) hud.toggleHelp();
     blips.length = 0;
     blips.push(...stationBlips);
-    blips.push(terminalBlip, wonderBlip);
+    blips.push(terminalBlip, wonderBlip, stadiumBlip, ...funBlips);
     for (const b of trains.blips()) blips.push({ x: b.x, z: b.z, color: "#1f8a4c", label: "🚆", size: 0.75 });
     for (const c of crafts) if (c !== craft && c.crashed <= 0) blips.push(c.kind === "bike" ? { x: c.pos.x, z: c.pos.z, color: "#f0a030", shape: "square", size: 0.45 } : { x: c.pos.x, z: c.pos.z, color: c.kind === "boat" ? "#2fa3c8" : "#7a5cff", label: c.kind === "boat" ? "⛵" : "🚁", size: 0.7 });
     for (const j of jets) if (j !== jet && j.crashed <= 0) blips.push({ x: j.pos.x, z: j.pos.z, color: "#f08a24", shape: "plane", size: 0.8, yaw: j.heading });
@@ -798,7 +804,12 @@ async function boot() {
       solids.length = 0; const F = game.focus, near = (x: number, z: number) => Math.abs(x - F.x) < 75 && Math.abs(z - F.z) < 75, low = (y: number) => Math.abs(y - F.y) < 40;
       const mePed = mode === "foot" && !player.underground && !shops.inside && player.state !== "climb" && player.health > 0;
       const strike = (x: number, y: number, z: number, yaw: number, hw: number, hl: number, vx: number, vz: number, mine: boolean) => { // a moving car against anybody standing
-        const v = Math.hypot(vx, vz); if (v < 2.6) return; const s = Math.sin(yaw), k = Math.cos(yaw), touch = (px: number, pz: number) => { const dx = px - x, dz = pz - z; return Math.abs(dx * s + dz * k) < hl + 0.28 && Math.abs(dx * k - dz * s) < hw + 0.2; };
+        const v = Math.hypot(vx, vz); const s = Math.sin(yaw), k = Math.cos(yaw), touch = (px: number, pz: number) => { const dx = px - x, dz = pz - z; return Math.abs(dx * s + dz * k) < hl + 0.28 && Math.abs(dx * k - dz * s) < hw + 0.2; };
+        if (v < 2.6 && mePed && !player.rag && player.pos.y < y + 0.7 && player.pos.y > y - 1.2) { // landed or got up inside its box: out by the nearest side, not leaning through the metal
+          const dx = player.pos.x - x, dz = player.pos.z - z, f = dx * s + dz * k, q = dx * k - dz * s, of = hl - 0.12 - Math.abs(f), oq = hw - 0.12 - Math.abs(q);
+          if (of > 0 && oq > 0) { const e = oq < of + 0.6 ? [k * (q < 0 ? -1 : 1), -s * (q < 0 ? -1 : 1)] : [s * (f < 0 ? -1 : 1), k * (f < 0 ? -1 : 1)]; player.shove.x = vx + e[0] * 4; player.shove.z = vz + e[1] * 4; player.freed = 0.25; return; }
+        }
+        if (v < 0.15) return; if (v < 2.6) { if (mePed && !player.rag && Math.abs(player.pos.y - y) < 1.6 && touch(player.pos.x, player.pos.z)) { player.shove.x = vx * 1.25; player.shove.z = vz * 1.25; } return; }
         if (!mine && peds.points.some((p) => touch(p.x, p.z))) peds.hit(new THREE.Vector3(x, y, z), 8, 0, false, { x: vx, y: 0, z: vz }, touch);
         if (mePed && !player.rag && Math.abs(player.pos.y - y) < 2 && touch(player.pos.x, player.pos.z)) { player.knockDown(new THREE.Vector3(vx * 0.3, 0.4, vz * 0.3), 1.6 + v * 0.06); player.hurt(Math.min(120, Math.max(3, (v - 3) * 5.5))); sfx.thud(x, z); rig.shake = Math.max(rig.shake, Math.min(1, v * 0.05)); }
       };
@@ -965,11 +976,13 @@ async function boot() {
       if (cabin && !cabinWas) flights.openMenu("lisbon", player.money); // step aboard: where to?
       cabinWas = cabin;
       const anything = !!nearJet || !!nearCar || trafficNear || tramNear || !!nearCraft || !!platform || cabin || !!desk;
-      const riding = metro.update(dt, input, player, rig, ensure, !anything);
+      const riding = metro.update(dt, input, player, rig, ensure, !anything && !festas.busy);
+      const fun = festas.busy || (!player.underground && !metro.riding && !metro.walking) ? festas.update(dt, game.sky.hours, game.focus, game.sky.night, input, !failKind && !anything && !shops.inside, canEnter) : null; funTick = true; if (failKind && festas.busy) festas.quit();
       const gateMsg = failKind || player.underground || metro.riding || metro.walking ? null : airfield.update(dt, pp, canEnter, game.focus); airTick = true;
       const board = !failKind && !nearJet && !nearCraft && !nearCar && !player.underground ? surf.near(pp.x, pp.z) : null;
       const lift = !failKind && !player.underground && !metro.riding && !metro.walking ? friends.lift(pp.x, pp.z) : null, pet = !anything && !board && !failKind && !player.underground ? animals.near(pp.x, pp.z) : null;
       if (gateMsg !== null) metro.setPrompt(gateMsg);
+      else if (fun !== null) metro.setPrompt(fun);
       else if (lift) {
         metro.setPrompt(`<kbd>F</kbd> Ride with <b>${lift.name}</b>`); if (canEnter) { guest = lift; player.setInVehicle(true); rig.setProfile(lift.veh!.t === "car" ? CAM.car : CAM.heli); mode = "guest"; camView = 0; }
       }
@@ -1054,7 +1067,7 @@ async function boot() {
           game.focus.copy(metro.ridePos);
           metro.camera(dt, input, rig);
         } else {
-          player.update(dt, failKind ? null : input, rig.yaw);
+          if (festas.busy !== "fish") player.update(dt, failKind || festas.busy ? null : input, rig.yaw);
           game.focus.copy(player.pos);
           rig.update(dt, input, player.pos, null, player.speed);
         }
@@ -1075,6 +1088,8 @@ async function boot() {
     game.sky.inside += (indoors(game.camera.position) - game.sky.inside) * Math.min(1, dt * 3);
     terminal.crowd.update(dt, game.focus.x, game.focus.z);
     wonder.update(dt, game.focus.x, game.focus.z);
+    if (!funTick) { if (festas.busy) festas.quit(); festas.update(dt, game.sky.hours, game.focus, game.sky.night, input, false, false); } funTick = false;
+    { const V = mode === "car" && car ? car : null, v = V?.body.linvel(); football.update(dt, game.sky.hours, game.focus, game.sky.night, mode === "foot" && !player.underground && !shops.inside, V && v ? { x: V.position.x, z: V.position.z, vx: v.x, vz: v.z, r: Math.hypot(v.x, v.z) > 2 ? 1.9 : 0 } : null); }
     setListener(game.focus.x, game.focus.z, rig.yaw + Math.PI);
     { // the weather and everything that feels it
       const below = !!shops.inside || (player.underground && mode === "foot") || !!metro.riding, W = weather; rainfall.update(dt, swell.day * 24 + game.sky.hours, game.camera, game.focus, below || game.sky.inside > 0.5, game.sky.night, game.focus.y);

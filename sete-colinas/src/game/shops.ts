@@ -3,6 +3,7 @@
 // Each shop has a lit doorway, awning and sign on a real building front. Walk through the door and you
 // are inside (a short fade, like the classic games): a room with a counter and a shopkeeper. Step up to
 // the counter to see what's for sale, walk back out of the door to the street. No buttons to enter.
+import { doors } from "../world/facades";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type RAPIER from "@dimforge/rapier3d-compat";
@@ -134,7 +135,8 @@ export class Shops {
   /** set by the game: make sure the street's colliders exist before stepping back out */
   ensure: (x: number, z: number) => void = () => {};
   /** what only the game can do */
-  hooks: { hours(): number; sleep(hour: number): void; car(): Car | null; bringCar(): string | void; hasCar(): boolean; tuned(c: Car): void; repair(c: Car): void; voice(name: string, x: number, z: number): void; instrument(): THREE.Object3D | null; rain(): number } | null = null;
+  private singing = false;
+  hooks: { hours(): number; sleep(hour: number): void; car(): Car | null; bringCar(): string | void; hasCar(): boolean; tuned(c: Car): void; repair(c: Car): void; voice(name: string, x: number, z: number): void; songs(): { name: string; pay: number }[]; sing(i: number, end: () => void): void; instrument(): THREE.Object3D | null; rain(): number } | null = null;
   /** outfits you own, for the wardrobe at home */
   wardrobe = new Set<string>(["bernardo"]);
   private spot: Spot | null = null; private part = -1; private tuning: Car | null = null; private bayT = 0;
@@ -162,7 +164,7 @@ export class Shops {
       if (!f && /garagem|casa|tasca|joias|museu|banco/.test(s.k)) for (let d = 25; !f && d < 260; d += 25) for (let a = 0; a < 8 && !f; a++) f = find(s.x + Math.cos(a * 0.785) * d, s.z + Math.sin(a * 0.785) * d);
       if (!f || this.list.some((o) => Math.hypot(o.door.x - f.x, o.door.z - f.z) < 9)) continue;
       const door = new THREE.Vector3(f.x, heightAt(f.x, f.z), f.z);
-      this.list.push({ kind: s.k, x: s.x, z: s.z, door, nx: f.nx, nz: f.nz, yaw: Math.atan2(f.nx, f.nz), obj: null });
+      doors.push({ x: door.x, z: door.z }); this.list.push({ kind: s.k, x: s.x, z: s.z, door, nx: f.nx, nz: f.nz, yaw: Math.atan2(f.nx, f.nz), obj: null });
     }
   }
 
@@ -401,7 +403,8 @@ export class Shops {
     this.lightB.position.set(ox + RW * 0.24, IY + RH - 0.9, oz + 1); this.lightB.intensity = 21;
     if (s.kind === "tasca") { this.light.color.setHex(0xffb060); this.lightB.color.setHex(0xffa050); this.light.intensity = 11; this.lightB.intensity = 11; } else { this.light.color.setHex(0xfff0d8); this.lightB.color.setHex(s.kind === "casa" ? 0xffe2bd : 0xfff0d8); if (s.kind === "casa") this.light.intensity = this.lightB.intensity = 10; }
     const counter: Spot = s.kind === "mercado" ? { x: 4.1, z: 2.6, rx: 1.3, rz: 1.6, items: () => this.items(s) } : { x: s.kind === "roupa" ? 3.5 : 0, z: -1.2, rx: 3.2, rz: 1, items: () => this.items(s) };
-    const spots: Spot[] = s.kind !== "casa" ? [counter] : [
+    const stage: Spot = { x: -hw + 2.9, z: -0.9, rx: 1.1, rz: 1.5, title: "KARAOKE", foot: "Hold Space on every bar. Sing it well and they tip well", items: () => (this.hooks?.songs() ?? []).map((q, i) => ({ name: q.name, price: 0, note: `up to €${q.pay}`, buy: () => { const p = this.player, it = this.inside; if (!it) return; this.spot = null; this.atCounter = false; this.showMenu(false); p.spawn(it.ox - hw + 2.55, it.oz - 0.5, IY + 0.24); p.facing = 1.25; for (const c of it.crowd) if (c.act === "talk") c.act = c.p.pose.act = "listen"; this.singing = true; this.hooks!.sing(i, () => { this.singing = false; }); } })) };
+    const spots: Spot[] = s.kind === "tasca" ? [counter, stage] : s.kind !== "casa" ? [counter] : [
       { x: -3.7, z: -2.35, rx: 1.4, rz: 0.75, title: "BED", foot: "Sleeping saves your game", items: () => [{ name: "Sleep until morning", price: 0, note: "health 100", buy: () => { this.sleep(8); } }, { name: "Nap until golden hour", price: 0, note: "health 100", buy: () => { this.sleep(17.2); } }, { name: "Sleep until night", price: 0, note: "health 100", buy: () => { this.sleep(22); } }] },
       { x: -1.3, z: -2.75, rx: 0.8, rz: 0.75, title: "WARDROBE", foot: "Clothes you buy in the shops end up here", items: () => [...this.wardrobe].map((q) => ({ name: OUTFIT_NAMES[q] ?? q, price: 0, note: this.player.person.key === q ? "wearing" : "", buy: () => { this.dress(q); } })) },
       { x: 2.6, z: -2.85, rx: 2.2, rz: 0.75, title: "KITCHEN", items: () => [{ name: "Coffee and toast", price: 0, note: "+30 health", buy: this.heal(30) }, { name: "Avó Rosa's soup from the fridge", price: 0, note: "full health", buy: this.heal(100) }] },
@@ -499,7 +502,7 @@ export class Shops {
         if (c.act === "sit" && (c.t -= dt) < 0) { c.t = 5 + Math.random() * 9; if (Math.random() < 0.6) this.hooks?.voice(`${/^b?f/.test(c.p.key) ? "m1" : ["h1", "h2", "h3"][c.p.key.charCodeAt(c.p.key.length - 1) % 3]}-conv1`, it.ox + c.p.root.position.x, it.oz + c.p.root.position.z); }
         c.p.animate(dt, 0);
       }
-      const spot = it.spots.find((q) => Math.abs(lx - q.x) < q.rx && Math.abs(lz - q.z) < q.rz) ?? null;
+      const spot = this.singing ? null : it.spots.find((q) => Math.abs(lx - q.x) < q.rx && Math.abs(lz - q.z) < q.rz) ?? null;
       if (spot !== this.spot) { this.spot = spot; this.atCounter = !!spot; this.msg = ""; this.part = -1; this.showMenu(!!spot); }
       if (spot) this.keys(keyHit);
       // fell out somehow: back in the room

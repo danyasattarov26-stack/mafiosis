@@ -74,6 +74,8 @@ export class Input {
   /** press a key for one frame (touch buttons for keyboard-only actions) */
   tapKey(code: string) { this.pressed.add(code); }
   holdKey(code: string, on: boolean) { if (on) { this.down.add(code); this.pressed.add(code); } else this.down.delete(code); }
+  /** the one button of the little games (fishing, singing, dancing): Space, the mouse, the pad's A or the jump button */
+  get act() { return this.down.has("Space") || this.mouseDown || !!this.pad?.buttons[0]?.pressed || this.touchBtn[0]; }
   /** Call at end of frame. */
   endFrame() { this.pressed.clear(); this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; this.mouseClicked = false; }
   clearHeld() { this.down.clear(); }

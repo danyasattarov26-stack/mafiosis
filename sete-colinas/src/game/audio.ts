@@ -27,7 +27,7 @@ const falloff = (x?: number, z?: number) => (x === undefined || z === undefined 
 // ---------- samples ----------
 const FILES = ["engine", "city", "birds", "pistol", "shotgun", "rifle", "punch", "explosion", "crash", "horn", "siren",
   "tram", "thud", "screech", "heli", "scream", "chain", "reload", "cash", "chuva", "trovao", "ladrar", "miar", "gaivota", "asas", "estadio", "golo"] as const;
-export type SoundKey = typeof FILES[number] | "cavaquinho" | "metro";
+export type SoundKey = typeof FILES[number] | "cavaquinho" | "metro" | "marcha";
 const BUF: Partial<Record<SoundKey, AudioBuffer>> = {};
 /** the busker's tune: our own little fado-ish waltz, plucked string by string (Karplus–Strong) */
 function cavaquinho(c: AudioContext) {
@@ -50,6 +50,20 @@ function loadSamples(c: AudioContext) {
     fetch(`${import.meta.env.BASE_URL}sounds/${k}.mp3`).then((r) => r.arrayBuffer()).then((a) => c.decodeAudioData(a))
       .then((b) => { BUF[k] = b; }).catch(() => { /* keep the synth fallback */ });
   }
+}
+/** a piece of our own music, made when it's first wanted */
+export function compose(k: SoundKey, make: (c: AudioContext) => AudioBuffer) { const c = ac(); if (c && !BUF[k]) BUF[k] = make(c); }
+/** play a tune from the start: where it is now, and how to stop it */
+export function tune(make: (c: AudioContext) => AudioBuffer, vol: number) {
+  const c = ac(); if (!c || !master) return null; const s = c.createBufferSource(), g = c.createGain(); s.buffer = make(c); g.gain.value = vol; s.connect(g).connect(master); const t = c.currentTime + 0.1; s.start(t);
+  return { at: () => c.currentTime - t, stop: () => { g.gain.setTargetAtTime(0, c.currentTime, 0.2); s.stop(c.currentTime + 1); } };
+}
+/** a sung note: a buzzing throat through the shape of an open mouth, with a little vibrato. Off key when it goes wrong */
+export function sing(midi: number, dur: number, good: boolean, low: boolean) {
+  const c = ac(); if (!c || !master) return; const t = c.currentTime, f = 440 * 2 ** ((midi - 69 - (low ? 12 : 0) + (good ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random()))) / 12), out = c.createGain(), o = c.createOscillator(), v = c.createOscillator(), vg = c.createGain();
+  o.type = "sawtooth"; o.frequency.setValueAtTime(f * 0.96, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.07); v.frequency.value = 5.3; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.012, t + Math.min(0.4, dur)); v.connect(vg).connect(o.frequency);
+  for (const [F, q, a] of [[680, 7, 1], [1120, 9, 0.55], [2650, 11, 0.3], [3300, 11, 0.16]]) { const b = c.createBiquadFilter(), g = c.createGain(); b.type = "bandpass"; b.frequency.value = low ? F * 0.92 : F * 1.1; b.Q.value = q; g.gain.value = a; o.connect(b).connect(g).connect(out); }
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(good ? 0.5 : 0.34, t + 0.05); out.gain.setValueAtTime(good ? 0.5 : 0.34, t + Math.max(0.06, dur - 0.09)); out.gain.linearRampToValueAtTime(0, t + dur); out.connect(master); o.start(t); v.start(t); o.stop(t + dur + 0.02); v.stop(t + dur + 0.02);
 }
 /** play a sample once; false if it isn't loaded (so the caller can fall back) */
 export function play(k: SoundKey, vol: number, x?: number, z?: number, rate = 1, maxDur = 0) {
@@ -151,6 +165,8 @@ export const sfx = {
   whistle(x: number, z: number, long = false) { for (const [t, d] of long ? [[0, 0.35], [450, 0.35], [900, 0.9]] : [[0, 0.32]]) setTimeout(() => { for (const f of [2380, 2510]) tone(f, f * 1.01, d, 0.13, "sine", x, z); burst(d, 2600, 6, 0.1, x, z, "bandpass"); }, t); },
   kick(x: number, z: number, hard: number) { burst(0.05, 1400, 1, 0.25 + hard * 0.35, x, z); tone(150, 62, 0.11, 0.35 + hard * 0.4, "sine", x, z); },
   splash(x: number, z: number, big = 0.4) { burst(0.35 + big * 0.4, 1500, 0.7, big, x, z, "bandpass"); },
+  reel() { tone(1300, 900, 0.018, 0.09, "square"); },
+  clap(n = 14) { for (let i = 0; i < n; i++) setTimeout(() => burst(0.03, 1500 + Math.random() * 900, 1.2, 0.12, undefined, undefined, "bandpass"), Math.random() * 1900); },
   click() { tone(1800, 1200, 0.03, 0.2, "square"); },
   reload() { if (play("reload", 0.6)) return; tone(900, 700, 0.05, 0.15, "square"); setTimeout(() => tone(600, 500, 0.06, 0.18, "square"), 260); },
   punch(x?: number, z?: number) { if (play("punch", 0.7, x, z)) return; burst(0.08, 900, 1, 0.6, x, z); tone(110, 50, 0.1, 0.5, "sine", x, z); },

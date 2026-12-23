@@ -17,6 +17,7 @@ import { districtName } from "../world/layout";
 import { buildMonuments } from "../world/monuments";
 import { Debug } from "../ui/debug";
 
+const LID = new THREE.Color(), SEA_SUN = new THREE.Color(), SEA_TOP = new THREE.Color(), SEA_HOR = new THREE.Color();
 export class Game {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -172,10 +173,13 @@ export class Game {
       nightUniform.value = this.sky.night;
       const fog = this.scene.fog as THREE.FogExp2;
       fog.color.copy(this.sky.fogColor); { const up = Math.min(1, Math.max(0, (this.camera.position.y - 50) / 450)); fog.density = Math.min(0.0009, 0.84 / SETTINGS.render) * (1 - 0.4 * up * up * (3 - 2 * up)); } fog.density *= 1 + 1.6 * this.sky.rain; // clearer air up high; rain closes it in
-      this.scene.environmentIntensity = this.sky.under ? 0.6 : 0.55 + 0.15 * (1 - this.sky.night) + 0.9 * Math.min(1, this.sky.rain * 2) * (1 - this.sky.night); if (this.sky.under) fog.density = 0.011;
+      this.scene.environmentIntensity = this.sky.under ? 0.6 : 0.55 + 0.33 * (1 - this.sky.night) + 0.9 * Math.min(1, this.sky.rain * 2) * (1 - this.sky.night); if (this.sky.under) fog.density = 0.011;
       const skyU = (this.sky.sky.material as THREE.ShaderMaterial).uniforms;
       this.water.follow(this.camera.position.x, this.camera.position.z);
-      this.water.update(this.time, this.sky.sunDir, skyU.uSunCol.value, skyU.uTop.value, skyU.uHorizon.value, this.sky.night);
+      { // under rain clouds the sea mirrors a grey lid, and the sun leaves no glitter on it
+        const r = Math.min(1, this.sky.rain * 2), grey = (o: THREE.Color, c: THREE.Color, k: number) => { const l = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * k; return o.copy(c).lerp(LID.setRGB(l * 0.96, l, l * 1.05), r * 0.92); };
+        this.water.update(this.time, this.sky.sunDir, SEA_SUN.copy(skyU.uSunCol.value).multiplyScalar(1 - 0.94 * r), grey(SEA_TOP, skyU.uTop.value, 1.15), grey(SEA_HOR, skyU.uHorizon.value, 0.8), this.sky.night);
+      }
       this.water.mist(dt, this.camera.position, this.sky.night);
       this.city.updateGlows(this.camera, this.sky.night);
       this.city.facades.update(this.focus.x, this.focus.z);

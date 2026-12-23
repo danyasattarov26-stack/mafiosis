@@ -70,8 +70,9 @@ void main(){
   float hgt = clamp(wv.x/(4.0 + H*0.75) + 0.5, 0.0, 1.0); body *= mix(0.45, 1.5, hgt); // troughs are dark, crests let light in
   // the sun through the back of a wave: thin green glass near the crest
   float thin = smoothstep(0.25, 0.95, wv.w) * smoothstep(0.8, 3.0, H) * (0.3 + 0.7*st), back = pow(max(dot(viewV, -normalize(vec3(uSun.x, uSun.y*0.3, uSun.z))), 0.0), 3.0);
-  body += vec3(0.05, 0.34, 0.27) * thin * (0.25 + 1.7*back) * day * (0.55 + 0.45*uSunCol);
-  body += vec3(0.07, 0.40, 0.33) * vLip * (0.35 + 1.5*back) * day * (0.5 + 0.5*uSunCol)*0.7;
+  float glow = 0.22 + 0.78*smoothstep(0.02, 0.5, dot(uSunCol, vec3(0.33))); // light through the crest needs a sun
+  body += vec3(0.05, 0.34, 0.27) * thin * glow * (0.25 + 1.7*back) * day * (0.55 + 0.45*uSunCol);
+  body += vec3(0.07, 0.40, 0.33) * vLip * glow * (0.35 + 1.5*back) * day * (0.5 + 0.5*uSunCol)*0.7;
   vec3 rv = reflect(-viewV, n); vec3 refl = mix(uHorizon, uSky, clamp(rv.y*2.0, 0.0, 1.0)) * mix(0.5, 1.0, smoothstep(-0.25, 0.12, rv.y)) * mix(0.72, 1.08, hgt);
   vec3 col = mix(body, refl, fres);
   vec3 h = normalize(uSun + viewV); float nh = max(dot(n, h), 0.0);
@@ -87,11 +88,11 @@ void main(){
   // the falling lip: smooth green water that frays into white at its edge, in threads drawn out the way it is thrown
   float thr = vnoise(vec2(dot(vP, vec2(-SWELL.y, SWELL.x))*2.3, dot(vP, SWELL)*0.35 + uTime*0.8)); foam = max(foam*(1.0 - 0.7*smoothstep(0.1, 0.4, vLip)*(1.0 - smoothstep(0.6, 0.95, vLip))), smoothstep(0.55, 1.0, vLip + 0.45*thr - 0.12));
   foam = max(foam, lace(lp*0.55, trail*0.95));
-  float shore = fl.y > 0.0 || depth < 0.03 ? smoothstep(0.1, 0.0, depth) : 0.0;
+  float shore = (fl.y > 0.0 || depth < 0.03 ? smoothstep(0.1, 0.0, depth) : 0.0) * (1.0 - flood);
   foam = max(foam, lace(vP*0.7 + uTime*0.15, shore*(0.45 + 0.35*sin(uTime*0.6 + vP.y*0.02))));
   foam = max(foam, lace(vP*0.9, clamp(uWind, 0.4, 1.7)*0.6*smoothstep(1.6, 3.6, H)*smoothstep(0.55, 0.9, vnoise(vec2(dot(vP, SWELL)*0.16 - uTime*0.35, dot(vP, vec2(-SWELL.y, SWELL.x))*0.035))*0.62 + vnoise(vP*0.31 + 5.0)*0.45)*smoothstep(0.45, 0.9, hgt))); // old streaks and whitecaps
   // the tsunami's front: a rolling wall of broken water, and dirty streaks of foam behind it
-  if (flood > 0.0) foam = max(foam, max((1.0 - smoothstep(4.0, 22.0, td.y))*smoothstep(-2.0, 0.5, td.y)*(0.55 + 0.45*churn), lace(vP*0.45 + SWELL*uTime*1.5, 0.62*(1.0 - smoothstep(30.0, 260.0, td.y)))*0.8));
+  if (flood > 0.0) foam = max(foam, max((1.0 - smoothstep(1.5, 9.0, td.y))*smoothstep(-2.0, 0.5, td.y)*(0.3 + 0.7*churn), lace(vP*0.45 + SWELL*uTime*1.5, 0.5*(1.0 - 0.6*smoothstep(9.0, 30.0, td.y))*(1.0 - smoothstep(30.0, 260.0, td.y)))*0.6));
   // boat wakes: xy = pos, z = strength, w = radius
   for (int i = 0; i < 16; i++) {
     vec4 wk = uWakes[i];
@@ -100,7 +101,7 @@ void main(){
     foam += wk.z * smoothstep(wk.w, wk.w*0.3, d) * (0.55 + 0.45*vnoise(vW.xz*1.3 + uTime));
   }
   float bub = smoothstep(0.2, 0.8, fr);
-  vec3 white = mix(vec3(1.0), vec3(0.72, 0.62, 0.5), flood*0.8) * (mix(uSky, uHorizon, 0.5)*0.55 + uSunCol*0.55*max(dot(normalize(n + vec3(0.0,0.35,0.0) + (fr - 0.5)*1.6), uSun), 0.0) + 0.12) * (0.42 + 0.8*bub) * (1.0 - uNight*0.7);
+  vec3 white = mix(vec3(1.0), vec3(0.56, 0.45, 0.33), flood*0.95) * (mix(uSky, uHorizon, 0.5)*0.55 + uSunCol*0.55*max(dot(normalize(n + vec3(0.0,0.35,0.0) + (fr - 0.5)*1.6), uSun), 0.0) + 0.12) * (0.42 + 0.8*bub) * (1.0 - uNight*0.7);
   col = mix(col, white, clamp(foam, 0.0, 0.96));
   gl_FragColor = vec4(col, 2.0); // alpha 2: open water, which takes no contact shadows
   #include <tonemapping_fragment>
