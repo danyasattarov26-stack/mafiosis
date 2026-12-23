@@ -12,12 +12,13 @@ const CUES = { crack: [['crack', 0]], trophy: [['unlock', 150]], cat: [['meow', 
   roast: [['clap', 300], ['womp', 7600]], paper: [['swish', 200], ['swish', 1300], ['swish', 2400]], robot: [...[...Array(9)].map((_, i) => ['tick', 2200 + i * 420]), ['womp', 6600], ['unlock', 8600]], battery: [['ding', 300], ['ding', 2600], ['ding', 4400], ['womp', 6200], ['unlock', 7000]], receipt: [...[...Array(9)].map((_, i) => ['print', 500 + i * 420]), ['ding', 4700], ['snap', 7450]] };
 const SEEN = ['bug', 'crack', 'cursors', 'cat', 'trophy', 'ducks', 'chicken', 'grandma', 'roast', 'dirt', 'battery', 'receipt']; // small enough that whoever sends them can watch along
 export const COLORS = ['#ff4d6d', '#ffd23f', '#3ddc84', '#4cc9f0', '#ffffff'];
+const BRUSH = [0.5, 1, 2.5, 5, 10]; // brush sizes, times the normal line
 const num = (v, lo = 0, hi = 1) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : null);
 const cleanText = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e]/g, ' ').trim().slice(0, n);
 // anything that arrives from another PC goes through here: unknown kinds and odd values are dropped
 export function cleanFx(m) {
   if (!m || typeof m !== 'object') return null; const by = cleanText(m.by, 20), k = m.k;
-  if (k === 'draw') { const p = (Array.isArray(m.p) ? m.p : []).slice(0, 60).map(q => [num(q && q[0]), num(q && q[1])]).filter(q => q[0] != null && q[1] != null); return p.length ? { k, by, p, c: COLORS.includes(m.c) ? m.c : COLORS[0], s: String(m.s || '').slice(0, 12) } : null; }
+  if (k === 'draw') { const p = (Array.isArray(m.p) ? m.p : []).slice(0, 60).map(q => [num(q && q[0]), num(q && q[1])]).filter(q => q[0] != null && q[1] != null); return p.length ? { k, by, p, c: COLORS.includes(m.c) ? m.c : COLORS[0], s: String(m.s || '').slice(0, 12), z: BRUSH.includes(m.z) ? m.z : 1 } : null; }
   if (k === 'ping') { const x = num(m.x), y = num(m.y); return x == null || y == null ? null : { k, by, x, y }; }
   if (k === 'emo') return EMOJIS.includes(m.e) ? { k, by, e: m.e } : null;
   if (k === 'snd') return Object.hasOwn(SOUNDS, m.s) ? { k, by, s: m.s } : null;
@@ -76,7 +77,7 @@ export function makeStage(box, o) {
     strokes = strokes.filter(s => now - s.at < 3200); pings = pings.filter(p => now - p.at < 2600);
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const s of strokes) {
-      ctx.globalAlpha = Math.max(0, Math.min(1, (3200 - (now - s.at)) / 700)); ctx.strokeStyle = s.c; ctx.lineWidth = Math.max(3, r.w / 220); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (3200 - (now - s.at)) / 700)); ctx.strokeStyle = s.c; ctx.lineWidth = Math.max(3, r.w / 220) * (s.z || 1); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
       ctx.beginPath(); s.p.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](r.x + x * r.w, r.y + y * r.h)); if (s.p.length === 1) ctx.lineTo(r.x + s.p[0][0] * r.w + 0.1, r.y + s.p[0][1] * r.h); ctx.stroke();
     }
     for (const p of pings) {
@@ -165,9 +166,13 @@ export function makeFunBar(host, { send, stage, rect, tv, target, onMe, wait, pe
   const row = (label, ...l) => { const d = document.createElement('div'); d.className = 'fx-row'; const s = document.createElement('small'); s.textContent = label; d.append(s, ...l); bar.append(d); return d; };
   const tools = {}; const pick = t => { tool = tool === t ? null : t; for (const [k, b] of Object.entries(tools)) b.classList.toggle('on', k === tool); layer.hidden = !tool; bar.classList.toggle('aiming', !!tool); };
   tools.draw = btn('✏️ Draw', 'Draw on the game: it fades after 3 seconds', () => pick('draw')); tools.ping = btn('📍 Ping', 'Click the picture to show where to look', () => pick('ping'));
-  const cols = COLORS.map(c => { const b = btn('', 'Pen colour', () => { color = c; cols.forEach(x => x.classList.toggle('on', x === b)); if (tool !== 'draw') pick('draw'); }, 'dot'); b.style.background = c; return b; }); cols[0].classList.add('on');
-  if (pen) { bar.classList.add('pen'); tools.draw.textContent = '✏️'; row('', tools.draw, ...cols, btn('✕ Done', 'Put the pen away', () => pen())); pick('draw'); }
-  else row('Point', tools.draw, ...cols, tools.ping);
+  const cols = COLORS.map(c => { const b = btn('', 'Pen colour', () => { color = c; dot.style.background = c; cols.forEach(x => x.classList.toggle('on', x === b)); if (tool !== 'draw') pick('draw'); }, 'dot'); b.style.background = c; return b; }); cols[0].classList.add('on');
+  let brush = 1; try { const z = +localStorage.getItem('db10-brush'); if (BRUSH.includes(z)) brush = z; } catch { /* fine */ }
+  const dot = document.createElement('i'), sizeB = btn('', 'Brush size: press to change it, or turn the mouse wheel while you draw', () => resize(1, true), 'size'); sizeB.append(dot);
+  const resize = (by, round) => { const n = BRUSH.length, i = BRUSH.indexOf(brush) + by; brush = BRUSH[round ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]; dot.style.width = dot.style.height = [4, 7, 11, 16, 22][BRUSH.indexOf(brush)] + 'px'; dot.style.background = color; try { localStorage.setItem('db10-brush', brush); } catch { /* fine */ } }; resize(0);
+  layer.onwheel = e => { if (tool !== 'draw') return; e.preventDefault(); resize(e.deltaY < 0 ? 1 : -1); };
+  if (pen) { bar.classList.add('pen'); tools.draw.textContent = '✏️'; row('', tools.draw, ...cols, sizeB, btn('✕ Done', 'Put the pen away', () => pen())); pick('draw'); }
+  else row('Point', tools.draw, ...cols, sizeB, tools.ping);
   if (!pen) {
     row('React', ...EMOJIS.map(e => btn(e, 'Send ' + e, () => go({ k: 'emo', e }), 'emo')));
     row('Sounds', ...Object.entries(SOUNDS).map(([s, t]) => btn(t, 'Everyone hears it', () => go({ k: 'snd', s }))));
@@ -184,7 +189,7 @@ export function makeFunBar(host, { send, stage, rect, tv, target, onMe, wait, pe
   if (onMe && !pen) { const t = () => onMe.get() ? '🎯 Pranks on me: on' : '🛡 Pranks on me: off', b = btn(t(), 'Off: nobody can prank you, and one that is running stops', () => { onMe.set(!onMe.get()); b.textContent = t(); b.classList.toggle('on', !onMe.get()); }); b.classList.toggle('on', !onMe.get()); row('Me', b); }
   if (!pen) row('Together', btn('📸 Photo booth', '3, 2, 1, cheese!', () => go({ k: 'photo' })), tvB);
   let sid = '', pts = [], last = 0; const at = e => { const r = rect(), b = layer.getBoundingClientRect(), x = (e.clientX - b.left - r.x) / r.w, y = (e.clientY - b.top - r.y) / r.h; return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [+x.toFixed(4), +y.toFixed(4)] : null; };
-  const flush = () => { if (!pts.length) return; const p = pts; pts = [p[p.length - 1]]; go({ k: 'draw', c: color, s: sid, p }); last = Date.now(); };
+  const flush = () => { if (!pts.length) return; const p = pts; pts = [p[p.length - 1]]; go({ k: 'draw', c: color, s: sid, p, z: brush }); last = Date.now(); };
   layer.onpointerdown = e => { e.preventDefault(); const p = at(e); if (!p) return; if (tool === 'ping') { go({ k: 'ping', x: p[0], y: p[1] }); return; } layer.setPointerCapture(e.pointerId); sid = Math.random().toString(36).slice(2, 9); pts = [p]; flush(); };
   layer.onpointermove = e => { if (!sid || tool !== 'draw') return; const p = at(e); if (p) { pts.push(p); if (Date.now() - last > 45 || pts.length > 40) flush(); } };
   layer.onpointerup = layer.onpointercancel = () => { if (sid && pts.length > 1) flush(); sid = ''; pts = []; };
@@ -222,7 +227,7 @@ export const FX_CSS = `
 .fx-notes{position:absolute;left:18px;bottom:18px;display:flex;flex-direction:column;gap:6px;max-width:min(420px,70%)}.fx-notes div{background:rgba(12,16,26,.88);color:#fff;border-radius:12px;padding:8px 14px;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.4);overflow-wrap:anywhere}
 .fx-aim{position:absolute;inset:0;z-index:6;cursor:crosshair;touch-action:none}
 .fx-bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;background:rgba(14,18,30,.94);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;width:max-content;max-width:min(860px,96%);box-shadow:0 16px 50px rgba(0,0,0,.6);font:13px system-ui,"Segoe UI",sans-serif}
-.fx-bar.pen{padding:7px 10px}.fx-bar.pen small{display:none}
+.fx-bar button.size{width:34px;height:32px;padding:0;display:inline-grid;place-items:center}.fx-bar button.size i{border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.4)}.fx-bar.pen{padding:7px 10px}.fx-bar.pen small{display:none}
 .fx-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.fx-row small{width:62px;opacity:.6}.fx-bar button{border:0;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font:inherit;padding:6px 10px;cursor:pointer}.fx-ask[hidden]{display:none!important}.fx-ask input{flex:1;min-width:0;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:16px;padding:6px 10px}.fx-bar button:hover{background:rgba(255,255,255,.2)}.fx-bar button.on{background:#7c5cff}.fx-bar button.emo{font-size:20px;padding:2px 6px}.fx-bar button.prank{background:rgba(255,77,109,.28)}.fx-bar button.prank.on{background:#ff4d6d}.fx-bar button.dot{width:20px;height:20px;padding:0;border-radius:50%}.fx-bar button.dot.on{outline:2px solid #fff;outline-offset:2px}
 .fx-tv{background:radial-gradient(900px 420px at 40% 20%,#3a2a5c,#140f22 75%)!important}.fx-tv>video{border:14px solid #15151b!important;border-radius:16px;box-shadow:0 0 0 2px #2c2c38,0 0 90px rgba(140,110,255,.4);box-sizing:border-box;margin:18px 330px 96px 24px!important;width:auto!important;height:auto!important;min-width:0}
 .fx-seats{position:absolute;left:24px;right:330px;bottom:0;display:flex;justify-content:center;align-items:flex-end;gap:14px;height:104px;z-index:4;background:linear-gradient(transparent 38%,#5a3560 38%,#3c2342);border-radius:40px 40px 0 0;pointer-events:none}

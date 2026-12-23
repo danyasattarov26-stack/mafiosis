@@ -1,14 +1,14 @@
 {
- "ui": 27,
+ "ui": 28,
  "minCore": "1.6.0",
- "label": "screens #27",
- "built": "2026-12-23T16:30:53.150Z",
+ "label": "screens #28",
+ "built": "2026-12-23T16:34:38.060Z",
  "core": "1.11.2",
  "files": {
   "app.js": "6daa73bc15b2778dcd6ac6047921456cf7f4459891bb347cffb7a07aca9f9481",
   "clip.js": "d0491c2b23f0616a908c32a5132e82fb03146e3ca3408c223e7cfbb39cc3ab08",
   "clipedit.js": "0b6fd311790d0472247587fc1b1c86240dac4d17cd8f058f1cb3ece86caf0132",
-  "fx.js": "768f1fbde3e5ef6425690d63860d49b347bf15261dbc3304ac74e9d56253b4ab",
+  "fx.js": "6aedd534e6dfdf0e985b2bb707703302cb16a304f86b89f8c12046ce4bcbeb10",
   "icon.png": "86ccb49e5bdcff63a15742a1252aecf68c2314688a759951d9250d55289bc695",
   "img/among-us-cover.jpg": "2891aa2ab416e3b941341babb5bc8cd825cdbac0e4a1ba5a12e1b1b9dd27c5bc",
   "img/among-us-icon.png": "6eb4b3de176b9384236724d56e4b261a659fcf077696dc2ac35c82c16787fff9",
