@@ -4,7 +4,7 @@ import { WEAPONS, ORDER, type WeaponId, type Combat } from "../game/weapons";
 import type { Input } from "../core/input";
 
 const NS = "http://www.w3.org/2000/svg";
-const SHORT: Partial<Record<WeaponId, string>> = { smg: "Metralhadora", rifle: "Espingarda" };
+const SHORT: Partial<Record<WeaponId, string>> = { smg: "SMG", rifle: "Rifle" };
 const ICON: Record<WeaponId, string> = { fists: "✊", knife: "🔪", bat: "🏏", pistol: "🔫", smg: "🔫", shotgun: "💥", rifle: "🎯" };
 
 export class WeaponWheel {

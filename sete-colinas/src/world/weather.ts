@@ -37,7 +37,7 @@ void main(){
   vA = step(fract(aSeed.w * 7.31), uRain) * smoothstep(0.6, 2.2, d) * (1.0 - smoothstep(10.0, 17.0, d)) * smoothstep(uClear - 0.5, uClear + 0.5, length(p.xz - uCam.xz));
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); if (vA < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
-const FS = `uniform vec3 uCol; varying float vA; varying vec2 vQ; void main(){ float a = vA * (1.0 - abs(vQ.x) * 2.0) * (1.0 - vQ.y * vQ.y * 4.0) * 0.6; gl_FragColor = vec4(uCol, a);
+const FS = `uniform vec3 uCol; varying float vA; varying vec2 vQ; void main(){ float a = clamp(vA, 0.0, 1.0) * max(0.0, 1.0 - abs(vQ.x) * 2.0) * max(0.0, 1.0 - vQ.y * vQ.y * 4.0) * 0.6; /* thinner than a pixel, a drop is sampled outside itself */ gl_FragColor = vec4(uCol, a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`;

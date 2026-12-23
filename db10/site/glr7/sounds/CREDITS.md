@@ -21,3 +21,4 @@
 - cash.mp3: "cash register chching" by disman (https://freesound.org/people/disman/sounds/728224/), http://creativecommons.org/publicdomain/zero/1.0/ (CC0). Freesound preview, unchanged.
 - voz/*.mp3: people on the street, shopkeepers, the police and the phone calls. Spoken by ElevenLabs voices (https://elevenlabs.io), made for this game from our own lines.
 - chuva.mp3, trovao.mp3, ladrar.mp3, miar.mp3, gaivota.mp3: rain, thunder, dog, cat and gull (asas.mp3, the wings, is our own), made for this game with ElevenLabs sound effects (https://elevenlabs.io).
+- estadio.mp3, golo.mp3: the stadium crowd and the roar after a goal, made for this game with ElevenLabs sound effects (https://elevenlabs.io).

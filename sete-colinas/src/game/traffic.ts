@@ -331,7 +331,7 @@ export class Traffic {
     const L = _lane, wb = c.half.z * 1.24, look = 3.2 + c.v * 0.42 + wb * 0.3; this.lane(c, look, L);
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), rx = c.x - sn * wb / 2, rz = c.z - cs * wb / 2, dx = L.x - rx, dz = L.z - rz, ld = Math.hypot(dx, dz) || 1;
     this.lane(c, 0, L); const far = Math.hypot(L.x - c.x, L.z - c.z);
-    if (far > 7 || c.t < 0) return this.place(c, dt * 6); // lost (just put here, or shoved): back to its lane the simple way
+    if (far > 16 || c.t < 0) return this.place(c, dt * 6); // lost (just put here, or shoved): back to its lane the simple way
     const al = Math.atan2(dx * cs - dz * sn, dx * sn + dz * cs), want = Math.max(-0.62, Math.min(0.62, Math.atan2(2 * wb * Math.sin(al), ld))), st = c.steer ?? 0, rate = 1.9 * dt;
     c.steer = st + Math.max(-rate, Math.min(rate, want - st));
     const turn = c.v * Math.tan(c.steer) / wb; c.yaw += turn * dt; const s2 = Math.sin(c.yaw), c2 = Math.cos(c.yaw), nx = rx + s2 * c.v * dt, nz = rz + c2 * c.v * dt;

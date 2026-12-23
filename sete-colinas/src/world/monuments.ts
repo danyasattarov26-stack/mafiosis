@@ -6,7 +6,7 @@ import { floods } from "./lampfield";
 import { ARCH } from "./praca";
 import { CASTLE } from "./layout";
 import { heightAt } from "./heightmap";
-import { edges, nodes, PONTE, ponteDeck, ponteX } from "./roads";
+import { edges, edgesNear, nodes, PONTE, ponteDeck, ponteX } from "./roads";
 import { addStaticBox } from "./chunks";
 import { allBuildings } from "./cityGen";
 import { data } from "./data";
@@ -80,6 +80,8 @@ export function buildMonuments() {
   lightLandmarks();
   const B = new Builder();
   const onPonte = (x: number, z: number) => Math.abs(x - ponteX(z)) < 25 && z > 3950 && z < 6100;
+  /** is there a road on the ground here, within `m` metres of its edge? */
+  const roadUnder = (x: number, z: number, m: number) => { let hit = false; edgesNear(x, z, 30, (o) => { if (hit || o.bridge) return; const p = nodes[o.a], q = nodes[o.b], ux = q.x - p.x, uz = q.z - p.z, t = Math.max(0, Math.min(1, ((x - p.x) * ux + (z - p.z) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(x - p.x - ux * t, z - p.z - uz * t) < o.width / 2 + m) hit = true; }); return hit; };
   // ---- every bridge deck ----
   for (const e of edges) {
     if (!e.bridge) continue;
@@ -110,9 +112,12 @@ export function buildMonuments() {
       // piers down to the ground, not in the river under the big bridge
       const n = Math.max(1, Math.round(L / 38));
       for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n, x = a.x + dx * t, z = a.z + dz * t, y = a.y + dy * t, g = heightAt(x, z);
+        let t = (k + 0.5) / n, x = 0, z = 0, y = 0, g = 0, clear = false;
+        for (const o of [0, 4, -4, 8, -8, 12, -12, 16, -16]) { t = (k + 0.5) / n + o / L; if (t < 0.02 || t > 0.98) continue; x = a.x + dx * t; z = a.z + dz * t; if (!roadUnder(x, z, Math.min(2.4, hw * 0.45) + 1)) { clear = true; break; } }
+        if (!clear) continue; y = a.y + dy * t; g = heightAt(x, z); // (a deck can span a wide road without one)
         if (y - g < 3 || onPonte(x, z)) continue;
         B.box(x, (g - 2 + y - 1.5) / 2, z, Math.min(2.4, hw * 0.45), (y - 1.5 - g + 2) / 2, 1.1, yaw, 0, CONCRETE);
+        addStaticBox({ x, y: (g - 2 + y - 1.5) / 2, z, hx: Math.min(2.4, hw * 0.45), hy: (y - 1.5 - g + 2) / 2, hz: 1.1, rot: yaw });
       }
     }
   }

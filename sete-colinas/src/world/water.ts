@@ -60,7 +60,7 @@ void main(){
   // the wind sea goes on past where the mesh can carry it
   float fw = smoothstep(60.0, 420.0, dist); if (fw > 0.0) { float fr = 0.045; for (int i = 0; i < 4; i++) { float w = 1.0 - smoothstep(0.3, 1.0, px*fr); if (w <= 0.0) break; vec2 q = vec2(dot(vP, SWELL), dot(vP, vec2(-SWELL.y, SWELL.x))*0.5); vec3 a = nd(q*fr - vec2(uTime*sqrt(fr)*1.1, float(i)*7.0)); g += (SWELL*a.x + vec2(-SWELL.y, SWELL.x)*a.y*0.5) * 0.17 * w * fw; fr *= 1.9; } }
   vec3 n = normalize(normalize(vN) + vec3(-g.x, 0.0, -g.y)); if (!gl_FrontFacing) n = -n;
-  float nv = max(dot(n, viewV), 0.0), fres = 0.025 + 0.72*pow(1.0 - nv, 4.6);
+  float nv = clamp(dot(n, viewV), 0.0, 1.0), fres = 0.025 + 0.72*pow(1.0 - nv, 4.6);
   float day = 0.25 + 0.75*(1.0 - uNight*0.85), lit = max(uSun.y, 0.0)*0.5 + 0.5;
   vec3 deep = vec3(0.012, 0.075, 0.105), shallow = vec3(0.07, 0.26, 0.25);
   vec2 td = seaTide(vP); float flood = smoothstep(-2.0, 1.0, td.y)*(1.0 - smoothstep(420.0, 700.0, td.y))*step(0.0, uTsu);

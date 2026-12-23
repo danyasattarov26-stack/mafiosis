@@ -179,6 +179,8 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 @media (max-height: 560px) { .hud-spawn { top: 62px; width: min(560px, 58vw); max-height: calc(100vh - 74px); } }
 /* cutscenes: the HUD and touch controls step aside */
 body.cutscene .hud, body.cutscene .touch, body.cutscene .touch-bar { display: none !important; }
+/* the phone covers the top right: its own bar closes it */
+body.phoning .touch-bar { visibility: hidden; }
 
 /* ---------- title ---------- */
 .tt { position: absolute; inset: 0; z-index: 40; pointer-events: auto; background: linear-gradient(90deg, rgba(8,12,24,.82), rgba(8,12,24,.35) 45%, transparent 70%), rgba(6,9,18,calc(var(--dip, 0) * .9)); transition: opacity .8s; display: flex; align-items: center; padding: 0 clamp(24px, 7vw, 120px); }

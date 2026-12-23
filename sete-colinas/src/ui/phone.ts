@@ -60,7 +60,7 @@ export class Phone {
   /** somebody came or went */
   refresh() { if (this.open && this.app === "friends") this.friends(); }
   toggle(on = !this.open) {
-    if (on === this.open) return; this.open = on; this.root.classList.toggle("on", on);
+    if (on === this.open) return; this.open = on; this.root.classList.toggle("on", on); document.body.classList.toggle("phoning", on);
     if (on) { if (document.pointerLockElement) document.exitPointerLock(); this.show(this.app); } else { this.leave(); if (!this.d.input.touch) this.d.input.lock(); }
   }
   private leave() { this.tick = null; this.map?.dispose(); this.map = null; }
