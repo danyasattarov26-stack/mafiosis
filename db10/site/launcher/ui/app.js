@@ -1367,6 +1367,7 @@ async function viewOffer(d) {
     else if (m.t === 'bye') { closeViewer(false); toast(`${v.name} stopped sharing.`); return; }
     else if (m.t === 'slot') { const was = v.slot; v.slot = m.n || 1; v.of = m.of || 1; if (m.fx) v.fx = true; if (m.other) toast(m.on > 2 ? `👁 ${m.other} is watching too.` : `🎮 ${m.other} joined ${v.name}'s game as player 2.`); if (was !== v.slot) for (const p of v.pads) if (p) p.release(); }
     else if (m.t === 'fx') { viewFx(m); return; }
+    else if (m.t === 'fxr') { funAnswer(v.name, m.s); return; }
     ctlUi(); }; };
   pc.onicecandidate = e => { if (e.candidate) spSend(v.name, { ty: 'ice', sid: v.sid, c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { closeViewer(true); toast(`Couldn't connect to ${v.name}. One of your networks may block direct connections.`); } };
@@ -1406,7 +1407,9 @@ function peopleChanged() { if (!me || !spHosts.length) return; const m = { k: 'p
 async function hostFx(raw, h) {
   const m = cleanFx(raw); if (!m || !me || m.k === 'ppl' || !spHosts.length) return;
   const lim = h ? h.lim || (h.lim = makeLimiter()) : hostFx.lim || (hostFx.lim = makeLimiter()); if (!lim(m.k)) return;
-  if (m.k === 'say') { if (!spTv) return; } else if (h && (h.guest || !(h.remote || isFriend(h.viewer) || await adminOf(h.viewer)))) return;
+  const tell = s => { if (h && AIMED.includes(m.k)) try { h.dc.send(JSON.stringify({ t: 'fxr', s })); } catch { /* closed */ } }; // so they know why nothing happens
+  if (m.k === 'say') { if (!spTv) return; } else if (h && (h.guest || !(h.remote || isFriend(h.viewer) || await adminOf(h.viewer)))) return tell('friend');
+  tell(!h || h.remote || !safeFromFun(m.k) ? (api.ovSend ? 'ok' : 'old') : 'off');
   m.by = h ? hostName(h) : me.name;
   if (m.k === 'say') { tvChat.push({ t: h ? `${m.by}: ${m.text}` : m.text, mine: !h }); tvChat.splice(0, tvChat.length - 60); if (ovTalk === 'Watch party') ovChat(ovTalk); }
   if (m.k === 'tv') { spTv = m.on; if (m.on) tvChat.length = 0; ovNote(m.on ? `🛋 Watch party! Chat from ${ovKey()}.` : 'The watch party is over.'); peopleChanged(); }
@@ -1427,6 +1430,14 @@ function setRoom(on) {
   if (on && !v.room) { v.room = makeRoom($('sp-box'), { me: me.name, avatar: avUrl, say: t => dcSend({ t: 'fx', m: { k: 'say', text: t } }) }); v.room.people(v.stage.people); toast('🛋 Watch party! Grab a seat and say hi in the chat.'); }
   else if (!on && v.room) { v.room.destroy(); v.room = null; }
 }
+// a PC with older screens drops it without a word, so no answer means it needs a restart
+let funWait = 0, funTold = 0;
+const funWhy = t => { if (Date.now() - funTold > 6000) { funTold = Date.now(); toast(t); } };
+function funAsk(n) { if (!funWait) funWait = setTimeout(() => { funWait = 0; funWhy(`${n}'s DB10 is out of date, so it ignored that. On that PC: right-click DB10 next to the clock, Quit, open it, then click "New update ready" at the top.`); }, 4000); }
+function funAnswer(n, s) {
+  clearTimeout(funWait); funWait = 0; if (s === 'ok') return;
+  funWhy(s === 'off' ? `${n} has this switched off (on that PC: Ctrl+Alt+Shift+F, then "Let friends use it on me").` : s === 'friend' ? `That only works between friends, and not from an invite link. Add ${n} as a friend first.` : `${n}'s launcher is too old for that. It needs 1.11 or newer.`);
+}
 function toggleFun() {
   if (!me) return; funSeen = true;
   const v = spView;
@@ -1434,7 +1445,7 @@ function toggleFun() {
     if (v.fun) { v.fun.destroy(); v.fun = null; return; }
     if (!v.fx) return toast(`${v.name}'s launcher is too old for the fun stuff. It needs 1.11 or newer.`);
     if (document.pointerLockElement) document.exitPointerLock();
-    v.fun = makeFunBar($('sp-box'), { stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => dcSend({ t: 'fx', m }) }); return;
+    v.fun = makeFunBar($('sp-box'), { stage: v.stage, rect: () => pictureRect($('sp-v'), $('sp-box')), tv: !!v.room, target: `on ${v.name}'s screen`, send: m => { dcSend({ t: 'fx', m }); if (AIMED.includes(m.k)) funAsk(v.name); } }); return;
   }
   if (spHosts.length && api.ovMode) { ovState(); if (ovUp) api.ovMode('fx'); else api.ovMode('open', 'fun'); return; }
   if (document.querySelector('.fun-modal')) return document.querySelector('.fun-modal').remove();

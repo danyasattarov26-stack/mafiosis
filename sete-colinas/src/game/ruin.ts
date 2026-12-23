@@ -68,7 +68,7 @@ export class Wreckage {
     const sc = this.d.game.scene, cast = q !== "low"; if (this.heaps) return;
     const mk = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const I = new THREE.InstancedMesh(g, m, n); I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); I.count = 0; I.frustumCulled = false; I.castShadow = cast; I.receiveShadow = true; sc.add(I); return I; };
     this.heaps = mk(heap(), stone(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.5), HEAPS);
-    const w = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }); this.junk = bits().map(([g, rise]) => ({ m: mk(g, w, Math.ceil(MANY / 3)), rise }));
+    const w = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }); w.defines = { ...w.defines, NOMUD: "" }; this.junk = bits().map(([g, rise]) => ({ m: mk(g, w, Math.ceil(MANY / 3)), rise }));
     this.bits = Array.from({ length: MANY }, (_, i) => ({ k: i % 6, x: 0, y: -500, z: 0, vx: 0, vz: 0, vy: 0, yaw: Math.random() * 6.28, tilt: 0, roll: 0, spin: (Math.random() - 0.5) * 0.7, s: 0.8 + Math.random() * 0.5, on: false, lie: 0 }));
   }
 
