@@ -10,7 +10,7 @@ async function grab() {
   const v = document.createElement('video'); v.muted = true; v.srcObject = s; v.fxStop = () => { s.getTracks().forEach(t => t.stop()); v.srcObject = null; };
   await v.play(); for (let i = 0; i < 40 && !v.videoWidth; i++) await new Promise(r => setTimeout(r, 25)); return v;
 }
-const stage = makeStage(document.body, { rect: () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }), vol: () => 0.6, avatar: n => (st.av || {})[n.toLowerCase()] || '',
+const stage = makeStage(document.body, { me: () => st.me || '', rect: () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }), vol: () => 0.6, avatar: n => (st.av || {})[n.toLowerCase()] || '',
   video: async what => { const safe = (await api.ovInfo()).hidden; if (what !== 'photo' && !safe) throw new Error('would film itself'); if (what === 'photo' && !safe) { stage.root.style.visibility = 'hidden'; await new Promise(r => setTimeout(r, 120)); } try { return await grab(); } finally { stage.root.style.visibility = ''; } },
   onPhoto: c => c.toBlob(async b => api.ovSend({ t: 'photo', bytes: new Uint8Array(await b.arrayBuffer()) }), 'image/png') });
 api.on('ov-msg', m => {

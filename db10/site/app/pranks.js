@@ -1,5 +1,6 @@
 // The drawn pranks. Each one is make(w, h, extra) → draw(c, w, h, t, len, mouse): seconds since it began and how long it lasts.
 // They only paint on top of the picture. PICTURE ones repaint the picture itself: paint(c, video, w, h, t, len).
+import { MORE } from './pranks2.js';
 const { sin, cos, min, max, abs, PI, random, hypot, atan2 } = Math;
 const mix = (a, b, k) => a + (b - a) * k, sat = v => max(0, min(1, v)), ease = v => { v = sat(v); return v * v * (3 - 2 * v); };
 const turn = (a, b) => atan2(sin(b - a), cos(b - a));
@@ -133,7 +134,7 @@ function trophy(_w, _h, text) {
     c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#ffd25e'; c.font = font(15 * k, 700); c.fillText('ACHIEVEMENT UNLOCKED', x + 104 * k, y + 25 * k); c.fillStyle = '#fff'; let px = 25; const room = bw - 122 * k; do { c.font = font(px * k, 800); px--; } while (c.measureText(title).width > room && px > 11); c.fillText(title, x + 104 * k, y + 54 * k, room); c.fillStyle = 'rgba(255,255,255,.6)'; c.font = font(14 * k, 500); c.fillText('Only 0.1% of players are this good at it', x + 104 * k, y + 81 * k, room); c.restore();
   };
 }
-export const DRAWN = { bug: roach, crack, update, cursors, cat, trophy };
+export const DRAWN = { bug: roach, crack, update, cursors, cat, trophy, ...MORE };
 
 const copy = (v, w, h) => { const q = document.createElement('canvas'); q.width = w; q.height = h; q.getContext('2d').drawImage(v, 0, 0, w, h); return q; };
 /* 📶 the picture sticks, jumps ahead, and now and then snaps back to a moment ago */

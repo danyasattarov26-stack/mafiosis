@@ -1321,7 +1321,7 @@ function openViewer() {
     who.onpointermove = e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 24) off(); };
     who.onpointerup = who.onpointercancel = off; who.oncontextmenu = e => e.preventDefault();
   }
-  v.stage = makeStage(box, { rect: () => pictureRect(vid, box), video: async () => vid, vol: () => (vid.muted ? 0 : vid.volume), avatar: avUrl, onPhoto: c => keepPhoto(c) });
+  v.stage = makeStage(box, { me: () => (me ? me.name : ''), rect: () => pictureRect(vid, box), video: async () => vid, vol: () => (vid.muted ? 0 : vid.volume), avatar: avUrl, onPhoto: c => keepPhoto(c) });
   const vol = () => { try { return +(localStorage.getItem('db10-sp-vol') ?? 80); } catch { return 80; } };
   $('sp-vol').value = vol(); vid.volume = vol() / 100;
   $('sp-vol').oninput = e => { vid.volume = e.target.value / 100; vid.muted = false; try { localStorage.setItem('db10-sp-vol', e.target.value); } catch { /* fine */ } };

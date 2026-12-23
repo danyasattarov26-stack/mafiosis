@@ -1,14 +1,14 @@
 {
- "ui": 26,
+ "ui": 27,
  "minCore": "1.6.0",
- "label": "screens #26",
- "built": "2026-12-23T16:22:37.482Z",
+ "label": "screens #27",
+ "built": "2026-12-23T16:30:53.150Z",
  "core": "1.11.2",
  "files": {
-  "app.js": "25823a39983930bcfd66dd801357da55b2f4a657d6637723477fe427bba67096",
+  "app.js": "6daa73bc15b2778dcd6ac6047921456cf7f4459891bb347cffb7a07aca9f9481",
   "clip.js": "d0491c2b23f0616a908c32a5132e82fb03146e3ca3408c223e7cfbb39cc3ab08",
   "clipedit.js": "0b6fd311790d0472247587fc1b1c86240dac4d17cd8f058f1cb3ece86caf0132",
-  "fx.js": "c4f46fa75bda28a1ea4993cc01289058a8cf594e3fd677438fbe59a3377db6ad",
+  "fx.js": "768f1fbde3e5ef6425690d63860d49b347bf15261dbc3304ac74e9d56253b4ab",
   "icon.png": "86ccb49e5bdcff63a15742a1252aecf68c2314688a759951d9250d55289bc695",
   "img/among-us-cover.jpg": "2891aa2ab416e3b941341babb5bc8cd825cdbac0e4a1ba5a12e1b1b9dd27c5bc",
   "img/among-us-icon.png": "6eb4b3de176b9384236724d56e4b261a659fcf077696dc2ac35c82c16787fff9",
@@ -76,9 +76,10 @@
   "nostr.js": "b08f2c419b1dfac60f77173c896f011bca46161bd4e0be99c8c2603e4ea14627",
   "offline.html": "1c3dbbb1f118238d7f1d71fe279a33702abf9f77b7ee528a7fe7aaebb2e3a10d",
   "overlay.html": "6aaa8d4c5cf27f2a3ef2bb2411b2a378912baf61fe32b7b48df8d8658f2b8877",
-  "overlay.js": "ff544c690335ca7dc2599ef9c05a71d42136bf052168781850f2cdb30f968748",
+  "overlay.js": "01619b972a3ed0d82f6f33180dc11cf25a1c96d42fa2833470a39a6d3f516335",
   "pad.js": "e69d84f593a66c1f737c895f05c20daf3074cd1742b8598bc68c7052df3049ca",
-  "pranks.js": "1934494c4a1e1a530ee8959b6aaea366fc9e634350d716b354db78ba20a4897b",
+  "pranks.js": "eada90c7e01b4f3c8676e98c19e011b50b932a4c2c351650128426fc9ca0cedb",
+  "pranks2.js": "5d1e6fd6b683e85337e0e0fb0c8bcc9c855fa8b35ac93b752d97d943c2750aa2",
   "sharebar.html": "d364f6f80b4cea3cbaeb3d3f891154cab5326724f794d6312dced3a2e1e9e3b0",
   "style.css": "b256f37fd8204e565b96d6ac5008ba1a06837d60a2c9f2c0ac7355ab6ba7263c"
  }

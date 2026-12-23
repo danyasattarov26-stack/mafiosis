@@ -5,8 +5,12 @@ import { DRAWN, PICTURE } from './pranks.js';
 export const EMOJIS = ['😂', '😱', '🔥', '💀', '❤️', '👏', '🤡', '🎉', '😭', '👀', '🍌', '💩'];
 export const SOUNDS = { horn: '📯 Air horn', boom: '💥 Boom', womp: '🎺 Womp womp', drum: '🥁 Ba-dum tss', ding: '🔔 Ding', quack: '🦆 Quack', crickets: '🦗 Crickets', clap: '👏 Clapping' };
 export const PRANKS = { crash: ['💥 Fake crash', 3000], flip: ['🙃 Upside down', 10000], mirror: ['🪞 Mirror', 10000], potato: ['🥔 Potato mode', 15000],
-  bug: ['🪳 Bug on the screen', 14000], crack: ['💔 Cracked screen', 11000], update: ['🔄 Fake update', 13000], cursors: ['🖱 Fake cursors', 13000], lag: ['📶 Fake lag', 12000], drunk: ['🌀 Drunk mode', 14000], tiny: ['🔍 Tiny screen', 11000], cat: ['🐱 Cat attack', 14000], trophy: ['🏆 Fake achievement', 7000] };
-const SEEN = ['bug', 'crack', 'cursors', 'cat', 'trophy']; // small enough that whoever sends them can watch along
+  bug: ['🪳 Bug on the screen', 14000], crack: ['💔 Cracked screen', 11000], update: ['🔄 Fake update', 13000], cursors: ['🖱 Fake cursors', 13000], lag: ['📶 Fake lag', 12000], drunk: ['🌀 Drunk mode', 14000], tiny: ['🔍 Tiny screen', 11000], cat: ['🐱 Cat attack', 14000], trophy: ['🏆 Fake achievement', 7000],
+  ducks: ['🦆 Duck parade', 14000], chicken: ['🐔 Chicken judge', 11000], grandma: ['👵 Grandma calling', 15000], roast: ['🎤 Commentator', 15000], paper: ['🧻 Toilet paper', 11000], robot: ['🤖 Are you a robot?', 12500], dirt: ['🧼 Dirty screen', 14000], battery: ['🔋 Low battery', 10500], receipt: ['💸 Fake receipt', 11500] };
+// what you hear, and when (ms)
+const CUES = { crack: [['crack', 0]], trophy: [['unlock', 150]], cat: [['meow', 4500]], ducks: [['quack', 900], ['quack', 2400], ['quack', 4200], ['quack', 4900], ['quack', 5600], ...[...Array(14)].map((_, i) => ['quack', 6800 + i * 370])], chicken: [['cluck', 700], ['cluck', 7300]], grandma: [0, 1100, 2200, 4200, 5300, 7900, 9000].map(t => ['ring', t + 100]).concat([['ding', 11500], ['ding', 12300], ['ding', 13100]]),
+  roast: [['clap', 300], ['womp', 7600]], paper: [['swish', 200], ['swish', 1300], ['swish', 2400]], robot: [...[...Array(9)].map((_, i) => ['tick', 2200 + i * 420]), ['womp', 6600], ['unlock', 8600]], battery: [['ding', 300], ['ding', 2600], ['ding', 4400], ['womp', 6200], ['unlock', 7000]], receipt: [...[...Array(9)].map((_, i) => ['print', 500 + i * 420]), ['ding', 4700], ['snap', 7450]] };
+const SEEN = ['bug', 'crack', 'cursors', 'cat', 'trophy', 'ducks', 'chicken', 'grandma', 'roast', 'dirt', 'battery', 'receipt']; // small enough that whoever sends them can watch along
 export const COLORS = ['#ff4d6d', '#ffd23f', '#3ddc84', '#4cc9f0', '#ffffff'];
 const num = (v, lo = 0, hi = 1) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : null);
 const cleanText = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e]/g, ' ').trim().slice(0, n);
@@ -49,6 +53,10 @@ export function playSound(name, vol = 0.5) {
     else if (name === 'crack') { hiss(0, 0.05, 1, 5200, 0.5, 'highpass'); hiss(0.01, 0.35, 0.7, 2600, 0.8); for (let i = 0; i < 9; i++) { const f = 2600 + Math.random() * 4200; tone('sine', f, f * 0.97, 0.04 + Math.random() * 0.4, 0.12, 0.14); } }
     else if (name === 'unlock') [[0, 659], [0.09, 880], [0.18, 1318]].forEach(([at, f]) => { tone('triangle', f, f, at, 0.6, 0.35); tone('sine', f * 2, f * 2, at, 0.35, 0.1); });
     else if (name === 'meow') { const o = ac.createOscillator(), f = ac.createBiquadFilter(), a = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430, t); o.frequency.linearRampToValueAtTime(720, t + 0.18); o.frequency.linearRampToValueAtTime(640, t + 0.42); o.frequency.linearRampToValueAtTime(380, t + 0.8); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1900, t + 0.28); f.frequency.linearRampToValueAtTime(800, t + 0.8); a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.7, t + 0.09); a.gain.setValueAtTime(0.7, t + 0.45); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.85); o.connect(f).connect(a).connect(out); o.start(t); o.stop(t + 0.9); }
+    else if (name === 'cluck') [[0, 0.07], [0.13, 0.07], [0.26, 0.07], [0.42, 0.3]].forEach(([at, len], i) => { tone('sawtooth', i === 3 ? 620 : 480, i === 3 ? 900 : 400, at, len, 0.22); tone('square', i === 3 ? 1240 : 960, i === 3 ? 1700 : 800, at, len, 0.06); });
+    else if (name === 'ring') [523, 659, 784, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, i * 0.11, 0.2, 0.3));
+    else if (name === 'swish') hiss(0, 1.6, 0.35, 1800, 0.5);
+    else if (name === 'print') for (let i = 0; i < 6; i++) hiss(i * 0.04, 0.03, 0.4, 2400, 2);
     else if (name === 'pop') tone('sine', 500, 1100, 0, 0.1, 0.35);
   } catch { /* no sound */ }
 }
@@ -99,7 +107,7 @@ export function makeStage(box, o) {
     if (prank || !PRANKS[p]) return; const ms = PRANKS[p][1], me = prank = { p, v: null, len: ms / 1000, t0: Date.now() }, later = [];
     let end = null; const cue = (s, at) => later.push(setTimeout(() => playSound(s, o.vol()), at));
     if (p === 'crash') end = add('fx-crash', '<div><b>🍌</b><h1>Oh no! Your game slipped on a banana.</h1><p>Collecting banana pieces… <span>0</span>%</p><small>ERROR CODE: BANANA_67</small></div>');
-    else if (DRAWN[p]) { const r = rect(); me.draw = DRAWN[p](r.w, r.h, x); if (p === 'crack') cue('crack', 0); if (p === 'trophy') cue('unlock', 150); if (p === 'cat') cue('meow', 4500); kick(); }
+    else if (DRAWN[p]) { const r = rect(); const who = p === 'robot' && o.me ? o.me() : '', face = who ? { name: who, img: null } : null; if (who && o.avatar && o.avatar(who)) { face.img = new Image(); face.img.src = o.avatar(who); } me.draw = DRAWN[p](r.w, r.h, x, face); for (const [s, at] of CUES[p] || []) cue(s, at); kick(); }
     else { try { me.v = await o.video(p); } catch { me.v = null; } if (!me.v || prank !== me) { if (prank === me) prank = null; if (me.v && me.v.fxStop) me.v.fxStop(); return; } me.t0 = Date.now(); if (PICTURE[p]) me.paint = PICTURE[p](); kick(); }
     const t0 = Date.now(), n = end && end.querySelector('span'), iv = n && setInterval(() => { n.textContent = Math.min(100, Math.round((Date.now() - t0) / ms * 100)); }, 90);
     me.stop = () => { if (prank !== me) return; clearInterval(iv); clearTimeout(me.t); later.forEach(clearTimeout); prank = null; pk.hidden = true; if (end) end.remove(); if (me.v && me.v.fxStop) me.v.fxStop(); };
