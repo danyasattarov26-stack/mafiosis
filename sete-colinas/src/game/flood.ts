@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { arrival, buildTsunami, seaAt, tideAt, TSU_LEN, tsunami } from "../world/sea";
 import { heightAt } from "../world/heightmap";
 import { Loop, play, sfx } from "./audio";
+import type { Wreckage } from "./ruin";
 import type { Car } from "../vehicles/car";
 import type { Peds } from "./peds";
 import type { Player } from "../player/player";
@@ -22,12 +23,13 @@ interface Deps {
 export class Flood {
   /** seconds since the earthquake, or -1 */
   t = -1; private said = 0; private siren = new Loop("siren", 1e5); private roar = new Loop("city", 1e5); private rumbleT = 0; private tick = 0; private last = -1; private end = 0;
+  wreck: Wreckage | null = null; private hours = 0;
   constructor(private d: Deps) {}
   get on() { return this.t >= 0; }
   start(at = 0) {
-    buildTsunami(); this.t = at; this.said = 0; tsunami.t = Math.max(0, at - 5); this.end = TSU_LEN;
+    buildTsunami(); this.t = at; this.said = 0; tsunami.t = Math.max(0, at - 5); this.end = TSU_LEN; this.wreck?.begin();
   }
-  stop() { this.t = -1; tsunami.t = -1; this.d.player.current.x = this.d.player.current.z = 0; this.siren.set(0); this.roar.set(0); }
+  stop() { const n = this.wreck?.end(this.hours); this.t = -1; tsunami.t = -1; this.d.player.current.x = this.d.player.current.z = 0; this.siren.set(0); this.roar.set(0); return n; }
   /** how deep the flood stands over the ground */
   depth(x: number, z: number) { const g = heightAt(x, z); return tideAt(x, z) - Math.max(g, 0); }
   /** which way the water runs here, metres a second: in with the front, out as it drains */
@@ -38,6 +40,7 @@ export class Flood {
     const s = -h, v = s < 0 ? 0 : s < 12 ? 8.5 : s < 60 ? 6 : s < 105 ? 2 : s < 195 ? -3.6 : s < 215 ? 0 : s < 255 ? 3.5 : s < 420 ? -2.6 : 0; out.x = gx * v; out.z = gz * v; return out;
   }
   update(dt: number, hours: number) {
+    this.hours = hours; this.wreck?.update(dt, hours);
     if (this.t < 0) { const day = Math.floor(hours / 24), q = quakeOn(day); if (q > 0 && hours >= q && hours < q + 0.25 && this.last !== day) { this.last = day; this.start(); } return; }
     const D = this.d, y = D.you; this.t += dt; const t = this.t; if (t > 5) tsunami.t = t - 5;
     // the earthquake: far off, long and rolling
@@ -48,7 +51,7 @@ export class Flood {
     if (t > 13) say(2, "📱 <b>TSUNAMI WARNING</b> · Leave the coast and the riverside now. Go to high ground or an upper floor", 10);
     if (near && t > 20 && eta < 85) say(3, low ? "<b>The sea is drawing back.</b> It is coming: get 10 metres up, now" : "The sea is drawing back", 8);
     if (near && eta < -230) say(4, "A second surge is coming in. Stay up high", 6);
-    if (near && eta < -430 || t > this.end) { D.notify("The sea is back where it belongs. <b>Warning over</b>", 7); return this.stop(); }
+    if (near && eta < -430 || t > this.end) { const n = this.stop(); D.notify(`The sea is back where it belongs. <b>Warning over</b>${n ? ` · ${n.toLocaleString("en-GB")} buildings lost along the coast. Clearing up will take the rest of the day` : ""}`, 10); return; }
     const dry = D.dry(); this.siren.set(t > 12 && eta > -140 ? (dry ? 0.03 : 0.17) : 0, 0.42 + 0.1 * Math.sin(t * 0.35)); // the low civil defence siren
     const close = near ? Math.max(0, 1 - Math.abs(eta) / 34) : 0, here = this.depth(y.x, y.z); this.roar.set((close + (here > 0 && eta < 0 && eta > -190 ? 0.5 : 0)) * (dry ? 0.1 : 0.9), 0.38); if (close > 0.3 && !dry) D.shake(0.12 * close);
     // people down low run for it, away from the water

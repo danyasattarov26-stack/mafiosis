@@ -1,3 +1,4 @@
+import { Wreckage } from "./game/ruin";
 import { StreetLife } from "./world/rua";
 import { Pavement } from "./world/passeio";
 import { heightAt } from "./world/heightmap";
@@ -700,6 +701,7 @@ async function boot() {
   const flood = new Flood({ peds, cars: () => [...cars, ...police.vehicles], player, foot: () => mode === "foot", dry: () => !!shops.inside || (player.underground && mode === "foot") || !!metro.riding, you: game.focus, notify: (h, s) => hud.notify(h, s), shake: (k) => { rig.shake = Math.max(rig.shake, k); },
     // the water reaches a car in traffic or at the kerb: it becomes a loose one, a few at a time
     sweep: (x, z, depth) => { const g = traffic.take(x, z, 60, (c) => depth(c.x, c.z) > 0.5); if (g) spawnCar({ ...g, v: 0 }); } });
+  flood.wreck = new Wreckage({ game, fx, life, cars: () => [...cars, ...police.vehicles], flow: (x, z, o) => flood.flow(x, z, o), you: game.focus, notify: (h, s) => hud.notify(h, s), shake: (k) => { rig.shake = Math.max(rig.shake, k); } });
   game.onFrame.push((dt) => {
     const h = game.sky.hours; if (h < hourWas - 12) swell.day++; hourWas = h;
     const f = swell.set ? { h: Math.min(4.4, swell.set), big: swell.set > 5 ? swell.set : 0 } : forecast(swell.day * 24 + h), ks = Math.min(1, dt * 0.3); sea.h += (f.h - sea.h) * ks; sea.big += (f.big - sea.big) * ks; if (sea.big < 0.05 && !f.big) sea.big = 0; sea.wind += (0.75 + weather.rain * 0.55 + Math.min(1, sea.big / 12) * 0.8 - sea.wind) * ks * 0.5; flood.update(dt, swell.day * 24 + h);

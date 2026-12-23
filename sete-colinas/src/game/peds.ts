@@ -1,5 +1,7 @@
 // Pedestrians: Lisbon's people walking the pavements, pausing at corners, cowering from guns, fleeing
 // from trouble, and falling when hit. Each is a Polyfork character on the procedural rig (folk.ts).
+import { ruin, swept } from "../world/ruin";
+import { tsunami } from "../world/sea";
 import * as THREE from "three";
 import { inView } from "../core/view";
 import { edges, nodes, RoadEdge } from "../world/roads";
@@ -84,7 +86,7 @@ export class Peds {
 
   private cell(x: number, z: number) { return Math.floor((x - WORLD_X0) / 80) * 1000 + Math.floor((z - WORLD_Z0) / 80); }
 
-  private openGround(x: number, z: number) { const g = groundAt(x, z); return (g === G.Park || g === G.Plaza) && landDistance(x, z) > 3 && !occAt(x, z); }
+  private openGround(x: number, z: number) { const g = groundAt(x, z); return (g === G.Park || g === G.Plaza) && !swept(x, z, 0.3) && landDistance(x, z) > 3 && !occAt(x, z); }
   /** a new spot to stroll to, 8–30 m away on park/plaza ground (else turn round) */
   private newTarget(p: Ped) {
     // near the Christmas fair, most people head for a ride, the tree or the stalls
@@ -308,7 +310,7 @@ export class Peds {
     if ((this.fillT -= dt) < 0) { this.fillT = 0.5; let n = 0; for (let i = 0; i < this.peds.length && n < 4; i++) { const p = this.peds[i]; if (i % 5 < 3 && !p.role && p.alive && !p.post && !p.dead && !p.rag && p.flee <= 0 && !p.angry && Math.hypot(p.x - focus.x, p.z - focus.z) > 75) { if (!this.settle(p, focus.x, focus.z)) break; n++; } } }
     for (const p of this.peds) {
       const far = Math.hypot(p.x - focus.x, p.z - focus.z) > Math.min(this.range, 150);
-      if (!p.alive || far || (p.dead && (p.deadT -= dt) <= 0)) {
+      if (!p.alive || far || (ruin.on && tsunami.t < 0 && !p.dead && swept(p.x, p.z, 0.6)) || (p.dead && (p.deadT -= dt) <= 0)) {
         p.alive = false; p.root.visible = false;
         this.spawn(p, focus.x, focus.z);
         if (!p.alive) continue;

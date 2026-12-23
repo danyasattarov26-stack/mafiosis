@@ -83,7 +83,7 @@ export class Facades {
   trim: THREE.InstancedMesh; rail: THREE.InstancedMesh; sash: THREE.InstancedMesh; door: THREE.InstancedMesh; private nd = 0; private busy: [number, number, number][] = [];
   shops: ShopFronts;
   private ns = 0; private nt = 0; private nr = 0; private last = { x: 1e9, z: 1e9 };
-  private chunks: ChunkData[] = []; private around: Building[] = [];
+  private chunks: ChunkData[] = []; around: Building[] = [];
   private budget: [number, number, number];
   constructor(scene: THREE.Scene, shadows: boolean) {
     this.budget = BUDGET[SETTINGS.preset] ?? BUDGET.high;

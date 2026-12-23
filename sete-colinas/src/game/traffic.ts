@@ -2,6 +2,8 @@
 // follow each other, stop at red lights and for the player. About a third have somewhere to be: they route to
 // a destination, pull in at the kerb and either turn into a garage or park outside a shop for a while.
 // Kenney vehicles share one BatchedMesh, Road Dodger cars and bikes a second; a few showroom cars are meshes.
+import { ruin, swept } from "../world/ruin";
+import { tsunami } from "../world/sea";
 import { coarseCopy } from "../core/lod";
 import { slots, type Slot } from "../world/kerb";
 import * as THREE from "three";
@@ -277,7 +279,7 @@ export class Traffic {
       c.t = 4 + Math.random() * (e.len - 8);
       // don't spawn on top of another car
       if (this.cars.some((o) => o !== c && o.alive && o.e === e && o.to === c.to && Math.abs(o.t - c.t) < 9)) continue;
-      { const A = nodes[c.from], B = nodes[c.to], q = c.t / e.len, x = A.x + (B.x - A.x) * q, z = A.z + (B.z - A.z) * q, d = Math.hypot(x - fx, z - fz); if (d > this.range || (this.fresh <= 0 && d < this.range * 0.8 && inView(x, heightAt(x, z) + 1, z))) continue; }
+      { const A = nodes[c.from], B = nodes[c.to], q = c.t / e.len, x = A.x + (B.x - A.x) * q, z = A.z + (B.z - A.z) * q, d = Math.hypot(x - fx, z - fz); if (ruin.on && swept(x, z, 0.1)) continue; if (d > this.range || (this.fresh <= 0 && d < this.range * 0.8 && inView(x, heightAt(x, z) + 1, z))) continue; }
       c.vmax = this.vmax(c, e);
       c.v = c.vmax * 0.7;
       c.alive = true; c.phase = 0; c.kerb = 0; c.path = null; c.errand = null; c.next = null; c.uturn = null; c.mind.reset(); c.acc = 0;
@@ -421,11 +423,14 @@ export class Traffic {
         if (c.timer > 4.5) { this.hide(c); this.cooldown.set(c, 2); }
         continue;
       }
+      // a flooded or wrecked street: whoever is in it is gone, whoever comes to the edge of it stops and turns back
+      if (ruin.on && !c.e.bridge && swept(c.x, c.z, 0.5) && (tsunami.t < 0 || Math.hypot(c.x - focus.x, c.z - focus.z) > 62)) { this.hide(c); this.cooldown.set(c, 6); continue; }
       if (c.uturn) { this.turnRound(c, dt); this.pose(c); continue; }
       const a = nodes[c.from], b = nodes[c.to];
       const dx = (b.x - a.x) / c.e.len, dz = (b.z - a.z) / c.e.len;
       const scared = c.mind.fear > 0;
       let target = c.vmax;
+      if (ruin.on && !c.e.bridge && swept(c.x + Math.sin(c.yaw) * (9 + c.v), c.z + Math.cos(c.yaw) * (9 + c.v), 0.05)) { target = 0; if (c.v < 6 && !c.heavy && !c.e.oneway && c.t > 6 && c.e.len - c.t > 6) this.startUturn(c); }
       const left = c.e.len - c.t;
       const atGoal = c.errand && c.e === c.goalEdge && (!c.path || !c.path.length);
       if (atGoal) {
@@ -513,7 +518,7 @@ export class Traffic {
     this.pAt = { x: focus.x, z: focus.z };
     const pool = this.cars.filter((c) => c.still), R = Math.min(170, this.range); if (!pool.length) return;
     const want: { s: Slot; d: number }[] = [];
-    edgesNear(focus.x, focus.z, R, (e) => { for (const s of slots(e)) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.gone && d > 160) s.gone = false; if (/car|van|police/.test(s.kind) && !s.gone && d < R) want.push({ s, d }); } });
+    edgesNear(focus.x, focus.z, R, (e) => { for (const s of slots(e)) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.gone && d > 160) s.gone = false; if (/car|van|police/.test(s.kind) && !s.gone && d < R && !(ruin.on && swept(s.x, s.z))) want.push({ s, d }); } });
     want.sort((a, b) => a.d - b.d); const full = want.length > pool.length; want.length = Math.min(want.length, pool.length); this.kerbs = { x: focus.x, z: focus.z, r: full ? want[want.length - 1].d + 0.01 : R };
     const keep = new Set(want.map((w) => w.s)), free: Car[] = [];
     for (const c of pool) { if (c.alive && c.parked && keep.has(c.parked)) keep.delete(c.parked); else { if (c.alive) this.hide(c); free.push(c); } }

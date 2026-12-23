@@ -36,7 +36,7 @@ if (uMud.y > 0.01) {
   float mN = sin(mP.x * 1.9 + 2.0 * sin(mP.z * 0.7)) * sin(mP.z * 2.3 + 2.0 * sin(mP.x * 0.9)), mF = sin(mP.x * 7.1 + 3.0 * mN) * sin(mP.z * 6.3 - 2.0 * mN);
   float mD = uMud.x - 0.15 + 0.1 * mN - mP.y, mK = smoothstep(-0.05, 0.12, mD) * uMud.y;
   // thick on the ground, a film on the walls with a dark tide line along the top
-  mK *= mU > 0.45 ? clamp(0.66 + 0.24 * mN + 0.14 * mF, 0.25, 0.94) : 0.36 + 0.2 * mF * mN + 0.34 * exp(-mD * 2.6) + 0.12 * exp(-mD * 0.5);
+  mK *= mU > 0.45 ? clamp(0.86 + 0.13 * mN + 0.1 * mF, 0.5, 0.97) : 0.36 + 0.2 * mF * mN + 0.34 * exp(-mD * 2.6) + 0.12 * exp(-mD * 0.5);
   vec3 mC = mix(vec3(0.105, 0.075, 0.046), vec3(0.17, 0.128, 0.084), 0.5 + 0.35 * mN + 0.25 * mF);
   material.diffuseColor = mix(material.diffuseColor, mC, clamp(mK, 0.0, 0.96));
   #ifdef STANDARD
