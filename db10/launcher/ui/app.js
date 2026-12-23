@@ -982,7 +982,15 @@ api.on('achieved', a => { const g = catalog.games.find(x => x.id === a.id); if (
 api.on('quests', r => { if (!r || !r.quests) return; if (quests) quests.quests[r.id] = r.quests; const n = r.quests.filter(q => q.done && !q.claimed).length; if (n) toast(`🎯 ${n} daily quest${n > 1 ? 's' : ''} ready to claim in REWARDS`, null, 6000); if (document.querySelector('#rewards.on')) renderRewards(); });
 api.on('external-missing', x => { const g = catalog.games.find(y => y.id === x.id); toast(`Couldn't find ${g ? g.name : 'the game'} where you pointed DB10. Press "Change game file…" on its page.`, null, 7000); });
 api.on('playing', p => { const was = playing; playing = p; if (!p) blState = null; if (!p && spHosts.length) stopAllHosts(true); playLog(was, p); if (p && !was) setTimeout(() => { if (playing) startHostClips(); }, 4000); if (!p && !spHosts.length) stopHostClips(); beat(); if (!p) { ovUp = false; setTimeout(syncXp, 2500); } else if (!was) setTimeout(() => ovNote(`${ovKey()} opens DB10 over the game · F8 saves a clip`, 6000), 6000); if (document.querySelector('#library.on')) renderLibrary(); });
-api.on('update', u => { const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = u.live ? '✨ New update ready: click to refresh' : `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
+// new screens put themselves on once nobody needs these: no game, no stream, no call, nothing open or half-written, and a minute
+// without a click or a key. The button stays for whoever wants it now
+let touched = Date.now(), selfT = 0; for (const n of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(n, () => { touched = Date.now(); }, { passive: true, capture: true });
+const inUse = () => !!(playing || spHosts.length || spView || party || asks.size || composing || gameClip) || !!document.querySelector('.db-modal, .ce, dialog[open]') || [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea')].some(i => i.value && i.value !== i.defaultValue && i.offsetParent) || Date.now() - touched < 60000;
+function selfUpdate(live) {
+  clearInterval(selfT); if (!live || api.web) return;
+  selfT = setInterval(() => { if (inUse()) return; clearInterval(selfT); const t = document.querySelector('.tab.on'); try { sessionStorage.setItem('db10-back', t ? t.id : ''); } catch { /* fine */ } api.restartToUpdate(); }, 5000);
+}
+api.on('update', u => { selfUpdate(u.state === 'ready' && u.live); const b = $('update-pill'); b.hidden = false; if (u.state === 'ready') { b.textContent = u.live ? '✨ New update ready: click to refresh' : `Restart to update to ${u.version}`; b.onclick = () => api.restartToUpdate(); } else { b.textContent = `Downloading update ${u.version}…`; b.onclick = null; } });
 
 
 /* ----- spectate and remote play: watch a friend's game, and play it with their OK. Requests go through the
@@ -1437,7 +1445,7 @@ function setRoom(on) {
 // a PC with older screens drops it without a word, so no answer means it needs a restart
 let funWait = 0, funTold = 0;
 const funWhy = t => { if (Date.now() - funTold > 6000) { funTold = Date.now(); toast(t); } };
-function funAsk(n) { if (!funWait) funWait = setTimeout(() => { funWait = 0; funWhy(`${n}'s DB10 is out of date, so it ignored that. On that PC: right-click DB10 next to the clock, Quit, open it, then click "New update ready" at the top.`); }, 4000); }
+function funAsk(n) { if (!funWait) funWait = setTimeout(() => { funWait = 0; funWhy(`${n}'s DB10 is out of date, so it ignored that. It updates by itself when nobody is using it, or right away with "New update ready" at the top of DB10 on that PC.`); }, 4000); }
 function funAnswer(n, s) {
   clearTimeout(funWait); funWait = 0; if (s === 'ok') return;
   funWhy(s === 'off' ? `${n} has this switched off (on that PC: Ctrl+Alt+Shift+F, then "Let friends use it on me").` : s === 'friend' ? `That only works between friends, and not from an invite link. Add ${n} as a friend first.` : `${n}'s launcher is too old for that. It needs 1.11 or newer.`);
@@ -1562,6 +1570,7 @@ async function playClip(btn) { // in the community feed
   renderStore();
   if (api.uiReady) api.uiReady(); // tells the launcher these screens started fine
   if (await api.hasToken()) { const r = await api.account('me'); if (r && r.me) { me = r.me; startPresence(); setTimeout(syncXp, 5000); } }
+  try { const t = sessionStorage.getItem('db10-back'); sessionStorage.removeItem('db10-back'); if (t && document.querySelector(`nav [data-tab="${t}"]:not([hidden])`)) tab(t); } catch { /* fine */ }
   renderMe(); track('open', { v: await api.version(), os: api.web ? 'web' : navigator.platform });
   // wishlisted games that came out since last time
   const out = wishlist().map(id => catalog.games.find(g => g.id === id)).filter(g => g && !g.comingSoon);

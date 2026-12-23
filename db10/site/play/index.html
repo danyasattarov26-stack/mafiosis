@@ -297,7 +297,7 @@ function onFx({ m: raw, q }) {
 let fun = null, funT = 0, funAt = 0;
 function toggleFun() {
   if (guest) return; if (fun) { fun.destroy(); fun = null; return; } if (!dc || dc.readyState !== 'open') return;
-  ready(); fun = makeFunBar($('play'), { stage, rect: () => pictureRect($('v'), $('fxbox')), tv: !$('b-say').hidden, target: "on your PC's screen", send: m => { if (!dc || dc.readyState !== 'open') return; dc.send(JSON.stringify({ t: 'fx', m })); if (!funW && ['draw', 'ping', 'emo', 'snd', 'prank'].includes(m.k)) funW = setTimeout(() => { funW = 0; say('Your PC runs an older DB10, so it ignored that. On the PC: right-click DB10 next to the clock, Quit, open it, then click "New update ready" at the top.', 9000); }, 4000); } });
+  ready(); fun = makeFunBar($('play'), { stage, rect: () => pictureRect($('v'), $('fxbox')), tv: !$('b-say').hidden, target: "on your PC's screen", send: m => { if (!dc || dc.readyState !== 'open') return; dc.send(JSON.stringify({ t: 'fx', m })); if (!funW && ['draw', 'ping', 'emo', 'snd', 'prank'].includes(m.k)) funW = setTimeout(() => { funW = 0; say('Your PC runs an older DB10, so it ignored that. It updates by itself when nobody is using it, or right away with "New update ready" at the top of DB10 on the PC.', 9000); }, 4000); } });
 }
 let funW = 0;
 function funAnswer(s) { clearTimeout(funW); funW = 0; if (s !== 'ok') say(s === 'old' ? "The launcher on your PC is too old for that. It needs 1.11 or newer." : "Your PC didn't accept that.", 5000); }
