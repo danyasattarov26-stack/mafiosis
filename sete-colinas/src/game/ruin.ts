@@ -17,7 +17,7 @@ import type { Fx } from "./fx";
 import { sfx } from "./audio";
 
 type Flow = (x: number, z: number, o: { x: number; z: number }) => { x: number; z: number };
-interface Deps { game: Game; fx: Fx; life: StreetLife; cars: () => Car[]; flow: Flow; you: THREE.Vector3; notify: (h: string, s?: number) => void; shake: (k: number) => void }
+interface Deps { game: Game; fx: Fx; life: StreetLife; cars: () => Car[]; flow: Flow; you: THREE.Vector3; notify: (h: string, s?: number) => void; shake: (k: number) => void; /** takes away the wrecks lying where the water was */ tow: (at: (x: number, z: number) => boolean) => void }
 interface Bit { k: number; x: number; y: number; z: number; vx: number; vz: number; vy: number; yaw: number; tilt: number; roll: number; spin: number; s: number; on: boolean; lie: number }
 
 const q = preset().quality, MANY = q === "high" ? 330 : q === "medium" ? 200 : 66, HEAPS = q === "low" ? 40 : 110, REACH = q === "low" ? 48 : 66;
@@ -74,7 +74,7 @@ export class Wreckage {
 
   /** everything standing again */
   repair() {
-    if (!ruin.on) return; const G = this.d.game; ruin.on = false; ruin.t = -1; ruin.v++; this.over = -1; stain(0, 0, 0); this.down.clear(); this.fallen = 0;
+    if (!ruin.on) return; const G = this.d.game; this.d.tow((x, z) => swept(x, z, 0.2)); ruin.on = false; ruin.t = -1; ruin.v++; this.over = -1; stain(0, 0, 0); this.down.clear(); this.fallen = 0;
     for (const g of this.going.splice(0)) this.clear(g); if (this.heaps) { G.scene.remove(this.heaps); this.heaps.geometry.dispose(); this.heaps.dispose(); this.heaps = null; } for (const j of this.junk) { G.scene.remove(j.m); j.m.geometry.dispose(); j.m.dispose(); } this.junk = []; this.bits = [];
     G.chunks.renew(); G.city.facades.again();
   }
