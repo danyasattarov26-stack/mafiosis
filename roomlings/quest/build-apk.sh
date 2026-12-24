@@ -14,6 +14,7 @@ KEYSTORE="${KEYSTORE:-$HOME/.android/debug.keystore}"
 W=$(mktemp -d); cp gen-twa.mjs "$W/"; cd "$W"
 npm i --silent @bubblewrap/core@1.24.1
 KEYSTORE="$KEYSTORE" node gen-twa.mjs
+sed -i 's#jcenter()#maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }; mavenCentral()#' proj/build.gradle # jcenter is retired; Google mirrors Maven Central
 cd proj && echo "sdk.dir=$ANDROID_HOME" > local.properties && chmod +x gradlew && ./gradlew -q assembleRelease
 BT="$ANDROID_HOME/build-tools/35.0.0"
 "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$W/aligned.apk"
