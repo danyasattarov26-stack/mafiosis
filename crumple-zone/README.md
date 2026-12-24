@@ -10,7 +10,9 @@ Every vehicle is a frame of point masses joined by beams that bend, stay bent an
 - **Crash Lab**: pick a target (wall, pole, barriers, tyre wall, ramps, offset wall, kerb, a parked bus, or a head-on with another car), pick a speed, and launch. There's slow motion and a 15 m drop test.
 - **Ridge Raceway**: a circuit with 12 gates, a countdown, AI rivals and a saved best lap for each vehicle.
 
-Vehicles: Vesper GT (light rear-drive coupe), Brutus 70 (V8 muscle car), City Bus (11 tonnes), Box Hauler (a top-heavy delivery truck) and Zephyr X (a white wedge supercar that flies).
+Vehicles: Vesper GT (light rear-drive coupe), Brutus 70 (V8 muscle car), City Bus (11 tonnes), Box Hauler (a top-heavy delivery truck) Zephyr X (a white wedge supercar that flies), Viper 900 (a sport motorbike that leans into corners) and Skylark (a little prop plane).
+
+Skylark: hold the throttle down a straight road, then pull up (E, ▲ on touch, right stick in VR) once you're past about 95 km/h. A/D bank and turn, Q noses down. Too slow and the nose drops by itself.
 
 ## Flying (Zephyr X)
 
@@ -27,14 +29,16 @@ Press F again to cut the jets and drop back to the ground.
 
 ## VR
 
-On a headset with a WebXR browser (for example Meta Quest Browser, or a PC headset with Chrome or Edge), a 🥽 button appears. You sit in the driver's seat and see your own gloved hands.
+On a headset with a WebXR browser (for example Meta Quest Browser, or a PC headset with Chrome or Edge), a 🥽 button appears. You sit in the driver's seat in a full cabin (doors, roof lining, gauges, vents, console) and see your own body, arms and gloved hands. On the motorbike you hold the handlebars instead.
 
 - **Steering wheel:** squeeze the grip button near the rim to hold it, then turn it with one or both hands. Let go and it centres itself.
 - **Pedals:** right trigger is the throttle, left trigger the brake.
-- **Gear lever:** grab it and move it through the H-pattern: 1–2 on the left, then 3–4, then 5–6–7, and reverse is far right and forward.
+- **Gearbox:** automatic to start with. Grab the gear lever (a hint appears on the dash screen when your hand is close) and it switches to manual: move it through the H-pattern: 1–2 on the left, then 3–4, then 5–6–7, and reverse is far right and forward. The pattern is printed on the gear plate. Switch back to automatic in the menu.
 - **Handbrake:** grab the lever beside the seat and pull it up. It springs back when you let go.
-- **Left controller:** X recovers the car, Y switches between automatic and manual gearbox, and pressing the stick recentres your seat. The stick also steers if you'd rather not hold the wheel.
+- **Left controller:** X recovers the car, Y opens the menu, and pressing the stick recentres your seat. The stick also steers if you'd rather not hold the wheel.
 - **Right controller:** A turns the thrusters on (Zephyr X) or launches (Crash Lab), B is rocket boost, the stick climbs and descends, and pressing the stick takes you back to the start.
+
+**Menu (Y):** a board floats in front of you; point either controller at a row and pull the trigger. Resume, gearbox, change vehicle ◀ ▶, change map ◀ ▶, repair, back to start, recentre, and back to the main menu (leaves VR).
 
 A small screen on the dashboard shows speed, gear, revs, engine health and messages.
 

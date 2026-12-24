@@ -32,7 +32,7 @@ fetch('/games.json', { cache: 'no-store' }).then(r => r.json()).then(cat => {
     const f = document.createElement('iframe'); f.src = web + location.search; f.allow = 'fullscreen; autoplay; gamepad; pointer-lock; clipboard-write; screen-wake-lock; xr-spatial-tracking; microphone';
     f.allowFullscreen = true; document.body.append(f); msg.remove(); f.focus();
   } else { // launcher-only games
-    msg.innerHTML = `${g.icon ? `<img src="/${esc(g.icon)}" alt="">` : ''}<b>${esc(g.name)}</b><span class="dim">This game plays in the DB10 Launcher.</span><a class="btn" href="/">Get the DB10 Launcher</a>`;
+    msg.innerHTML = `${g.icon ? `<img src="/${esc(g.icon)}" alt="">` : ''}<b>${esc(g.name)}</b><span class="dim">This game plays in the DB10 Launcher.</span><a class="btn" href="/launcher/">Get the DB10 Launcher</a>`;
   }
 }).catch(() => { msg.innerHTML = '<b>Could not load. Check your internet.</b>'; });
 </script>

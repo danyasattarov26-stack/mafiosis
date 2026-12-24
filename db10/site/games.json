@@ -1,10 +1,15 @@
 {
   "store": "DB10",
-  "updated": "2026-12-03",
+  "updated": "2026-12-22",
   "launcher": {
-    "version": "1.8.0",
-    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.8.0.exe",
+    "version": "1.11.2",
+    "windows": "https://db10-games.vercel.app/downloads/DB10-Launcher-Setup-1.11.2.exe",
     "notes": [
+      "1.11.2: 🔄 DB10 keeps itself up to date: it looks for updates every 2 minutes and puts them on by itself when nobody is using it. Never during a game, a stream or a call.",
+      "1.11.1: 🪟 Auto borderless (Windows): switch it on once and your full-screen games change to borderless by themselves, so DB10 can show on top of them. It's under Manage on a game from Steam or your PC, in the menu of the DB10 icon by the clock, and offered when a friend asks to watch you.",
+      "1.11: 🎬 Clips are fixed (they could freeze after a second) and you can now edit them: cut, slow down, mute, add a caption, then copy a link or post to Community. 🖥 Shift+Tab opens DB10 over your game: friends, chat, voice party and clips (Shift+F1 in Steam games). 🏆 Achievements for every game, also Steam ones and games you added, with a level on your profile. ☁️ Cloud saves for any game: show DB10 the save folder once and your progress follows you to other PCs. 🎨 New themes, your own colours, a wallpaper, favourite games and a status on your profile. 👀 Up to 6 people can watch your game (two can play). 🎮 Steam games count as playing on Windows, so clips, play time and friends see them. 🔒 Friends you let play can now also close the game and use other windows: Ctrl+Alt+Shift+P changes that.",
+      "1.10: 🎬 Clips like Medal: while you play, F8 saves the last 30 seconds (picture and game sound) to Videos › DB10 Clips. 🎮 Controllers work in remote play (phone, browser or a friend's launcher), with presets for driving, Minecraft and more. 👥 Two people can play your PC at once (player 2 gets the arrow keys + Enter side), 🔊 a volume slider for your PC's sound, 🎙 voice parties with friends (🎙 in FRIENDS), pop-ups when friends start playing (Watch / Play too), 📊 Stats and 🎬 Clips tabs on each game, a proper game library on your phone, and updates now install themselves quietly while DB10 sits in the tray.",
+      "Remote play with the launcher closed: closing the DB10 window now keeps it running as an icon by the clock, so your phone or a friend can still play your PC. It also starts with your PC, quietly. Click the icon to open DB10, right-click it to quit or to turn either of these off.",
       "Wake and sleep your PC from your phone: on db10.fun/play, 😴 puts your PC to sleep and 💤 Wake turns it back on through another PC or laptop at home with DB10 open. Invite links: press 📱, then Copy invite link, and anyone can join your game from a browser with no account. You choose if they just watch or can play. Secret guest controls: press Ctrl+Alt+Shift+P on your PC to choose what guests can do (stop them closing the game, switching apps or pressing certain keys); people playing from afar can never open it. Mouse movement now travels on a faster channel, for less input lag on Wi-Fi.",
       "Smoother remote play in heavy games: the launcher checks which video formats your graphics card can encode and streams in one of those, so the game keeps your processor. The stream also gets priority over the game, and if the picture ever freezes it restarts by itself.",
       "Add any game to your library, like on Steam: press ＋ Add a game in the Library to pick a game file on your PC, or import your installed Steam games. Rename them, give them a picture, and DB10 counts your play time.",
@@ -27,9 +32,65 @@
       "Profile with badges and play time, game reviews, invite friends to a game, cloud saves, a library home with recently played games, store filters and sorting.",
       "The first DB10 Launcher: store, library, offline installs, mods, friends and play time."
     ],
-    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.8.0-mac-arm64.tar.xz"
+    "mac": "https://db10-games.vercel.app/downloads/DB10-Launcher-1.11.2-mac-arm64.tar.xz"
   },
   "games": [
+    {
+      "id": "glr7",
+      "name": "Grand Lisbon Recreation 7",
+      "url": "https://db10.fun/glr7/",
+      "tagline": "All of Lisbon. Go anywhere.",
+      "genre": "Open world · Action",
+      "color": "#ff9d3c",
+      "bg": "#1a0f0a",
+      "description": "All of Greater Lisbon, from Torres Vedras to Setúbal, built from real map data: the hills, the bridges, the river and the ocean. Walk, drive, ride the tram, sail, fly and jump out with a parachute. Cars dent, people get out of your way, and now and then the Atlantic sends a wave as big as a house. It's still being built and gets better all the time. Best on a computer with a keyboard and mouse: the first load is big, so give it a minute.",
+      "features": [
+        "Greater Lisbon from real map data, plus Madeira and São Miguel",
+        "Ten story jobs, with saved games",
+        "Jets with air brakes, flaps, stalls and lock-on missiles",
+        "Cars that dent, with drivers who honk, brake and drive round you",
+        "Jet skis, surfing and waves that can reach 20 metres",
+        "A parachute that moves with the wind",
+        "Streets with cafés, trams, buskers and police",
+        "A phone with apps",
+        "Play with friends: heists, races, Catch and shootouts for up to four",
+        "Graphics settings from potato to max"
+      ],
+      "news": [
+        {"date": "2026-12-24", "text": "0.14.2: much lighter on phones. The phone version of the map is now prepared beforehand, so it loads faster and needs far less memory. If your phone still closes the game, you get a Try again button that shows where it stopped."},
+        {"date": "2026-12-24", "text": "0.14.1: a new loading screen with pictures from the game and tips. It stays up until Lisbon is ready, so you never see the city half built. Loading is faster, and phones need less memory."},
+        {"date": "2026-12-24", "text": "0.14.0: heists with your friends! Pick a heist in your phone, under Jobs, while friends are in your room, and everybody gets an invite. You're all in the same building with the same guards, alarm and loot. Smash cases together, drill the vault twice as fast with two of you, and help each other up when somebody goes down. The police come after all of you, you can see and shoot at each other's, and the job isn't over until everyone has lost them. The money is split equally."},
+        {"date": "2026-12-23", "text": "0.13.0: games with your friends! Start a room from the title screen (Play with friends), send the link, then open the phone, Friends, and pick one. Race: your car, a fresh route through the real streets every time, or to the place you marked on the map. Catch: someone is “it” and has to touch somebody to pass it on. Shootout: first to 7, and no hospital bills. The winner gets €250."},
+        {"date": "2026-12-23", "text": "0.12.0: Tsunamis now destroy things. Low buildings near the shore come down in dust, trees snap, cars and street furniture are carried off, shops are gutted, and mud and wreckage stay behind. When the sea goes back you see how many buildings were lost, and by the next day the crews have cleaned up. Drivers turn back from flooded streets."},
+        {"date": "2026-12-23", "text": "0.11.0: heists! Hit the jeweller's, sneak through the tile museum past guards and lasers, or crack the bank vault, all from the Jobs app. A livelier city: football matches at the stadium (you can join in), a night market, a street party with dancing, fishing and karaoke, all in the new Going out app. The sea is rebuilt, with waves that really rise, curl and break, rare storms, and very rarely a tsunami, so get to high ground. Car hits, falls and knocks now have real weight, traffic drives real curves, and thousands of road and building mistakes on the map are fixed."},
+        {"date": "2026-12-23", "text": "0.10.0: play with friends! Up to four of you in the same Lisbon: open the phone, tap Friends, send the link. Also new: rain and thunderstorms with umbrellas and slippery roads, people who talk (quieter the further away they are), pigeons, gulls, dogs you can pet and cats, your own flat, cafés and a fado house to walk into, and workshops where you paint, lower and tune your car."},
+        {
+          "date": "2026-12-23",
+          "text": "Jobs wait for you now. Nothing starts by itself: open your phone, go to Jobs and pick one when you feel like it. Tap it again to drop it."
+        },
+        {
+          "date": "2026-12-22",
+          "text": "GLR7 now has a phone version. It uses about half the memory, with central Lisbon in full and a lighter countryside. If your phone still runs out of memory, it switches to lighter graphics next time you open it."
+        },
+        {
+          "date": "2026-12-22",
+          "text": "The metro is brand new: tiled stations, trains with seats, straps and passengers, and you walk on, ride and walk off. The motorbike is a new model, riders wear helmets, and surfing and jet skiing now come with a wetsuit. Shade in the streets is easier to see into."
+        },
+        {
+          "date": "2026-12-22",
+          "text": "Big update: ten story jobs, saved games and a title screen. Planes now bank, stall and pull Gs, with air brakes and flaps, and when one crashes it breaks into burning pieces. Motorbikes lean into corners and can throw you off. You can see traffic all the way down the avenue, trees are real scans, there are new buses and trucks, and the whole game runs lighter."
+        },
+        {
+          "date": "2026-12-22",
+          "text": "Grand Lisbon Recreation 7 is here: all of Lisbon to drive, fly, sail, surf and explore, in your browser."
+        }
+      ],
+      "version": "0.14.2",
+      "icon": "img/glr7-icon.png",
+      "image": "img/glr7.jpg",
+      "price": "Free",
+      "cover": "img/glr7-cover.jpg"
+    },
     {
       "id": "rasti-dino",
       "name": "Расти, Дино!",

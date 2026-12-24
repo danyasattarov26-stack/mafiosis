@@ -1,0 +1,1 @@
+{"name": "Grand Lisbon Recreation 7", "short_name": "GLR7", "start_url": "/glr7/", "scope": "/", "display": "fullscreen", "background_color": "#000000", "theme_color": "#000000", "icons": [{"src": "/img/app/glr7-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any"}, {"src": "/img/app/glr7-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}

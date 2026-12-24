@@ -89,7 +89,8 @@ export function buildCar(spec: Spec): CarDef {
     parts.push({ id: front ? 'front bumper' : 'rear bumper', nodes: ids, attach });
     return ids;
   };
-  const bumpers = { front: bumper(true), rear: bumper(false) };
+  const noBumpers = spec.style === 'bike' || spec.style === 'plane';
+  const bumpers = noBumpers ? { front: [] as number[], rear: [] as number[] } : { front: bumper(true), rear: bumper(false) };
 
   // ---- wheels on swinging arms ----
   const wheels: WheelD[] = [];
@@ -118,7 +119,7 @@ export function buildCar(spec: Spec): CarDef {
   }
 
   // ---- masses: body evenly, engine at one end, hubs as wheels ----
-  const hubMass = spec.mass > 4000 ? 80 : 30;
+  const hubMass = spec.mass > 4000 ? 80 : spec.mass < 600 ? 14 : 30;
   const body = nodes.filter(n => n.part !== -2);
   const tops = beams.filter(b => b.spring).map(b => b.b);            // spring mounts carry real weight (strut towers)
   const towerMass = spec.mass * 0.035;

@@ -1,6 +1,6 @@
 {
   "name": "db10-launcher",
-  "version": "1.8.0",
+  "version": "1.11.2",
   "private": true,
   "description": "The DB10 game launcher: store, library, friends and mods.",
   "main": "main.js",
@@ -25,6 +25,7 @@
     "copyright": "DB10",
     "files": [
       "main.js",
+      "borderless.js",
       "preload.js",
       "preload-game.js",
       "ui/**",

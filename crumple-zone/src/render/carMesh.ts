@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarDef } from '../cars/build';
+import type { Spec, Station } from '../cars/specs';
 
 const UV5 = [0, 0.1, 0.5, 0.9, 1];
 
@@ -78,7 +79,13 @@ export class CarView {
   private flames: { mesh: THREE.Mesh; kind: 0 | 1 }[] = [];
   private steerWheel: THREE.Mesh | null = null;
   /** local spots VR needs: steering wheel frame, gear lever base, handbrake pivot */
-  cockpit = { wheel: new THREE.Group(), shifter: new THREE.Group(), knob: new THREE.Mesh(), handbrake: new THREE.Group(), display: null as THREE.Mesh | null, wheelR: 0.18 };
+  cockpit = { wheel: new THREE.Group(), shifter: new THREE.Group(), knob: new THREE.Mesh(), handbrake: new THREE.Group(), display: null as THREE.Mesh | null, wheelR: 0.18, lock: 2.4, seatY: 0.6 };
+  /** the bike's rider (hidden when you ride from the rider's own eyes) */
+  rider: THREE.Group | null = null;
+  private prop: THREE.Group | null = null;
+  /** off in VR: your seat doesn't lean, so the drawn bike mustn't either */
+  leanOn = true;
+  private lean = 0; private lastHead: number | null = null;
   private paint: THREE.MeshStandardMaterial;
   private brokenSet = new Set<string>();
   private lightsBroken = new Set<string>();
@@ -90,6 +97,13 @@ export class CarView {
     for (const n of def.nodes) { mx += n.x * n.m; my += n.y * n.m; mz += n.z * n.m; M += n.m; }
     this.comRest = new THREE.Vector3(mx / M, my / M, mz / M);
     this.paint = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.35, side: THREE.DoubleSide, envMap: env, envMapIntensity: 0.9 });
+    // seen from inside the car, the skin is the cabin trim (roof lining, pillars, door tops), not the outside paint
+    this.paint.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.075, 0.078, 0.088);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  if (!gl_FrontFacing) metalnessFactor = 0.0;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (!gl_FrontFacing) roughnessFactor = 0.95;');
+    };
 
     // ---- painted skin over the five upper edges (b+ → belt+ → top+ → top− → belt− → b−) ----
     const winAt = new Map<string, number>();
@@ -179,8 +193,9 @@ export class CarView {
     const trim = spec.style === 'muscle' ? '#c9ccd1' : '#141416';
     if (spec.engineAt === 'front') capRect(this.decalS, didx, dcol, front.lo, loB, 0.33, 0.67, 0.25, 0.8, trim);
     else capRect(this.decalS, didx, dcol, rear.lo, loB, 0.3, 0.7, 0.15, 0.55, '#141416');
-    capRect(this.decalS, didx, dcol, rear.lo, loB, 0.41, 0.59, big ? 0.6 : 0.3, big ? 0.75 : 0.62, '#f2f2e6');   // number plate
-    if (spec.style !== 'bus') capRect(this.decalS, didx, dcol, front.lo, loB, 0.41, 0.59, 0.05, 0.22, '#f2f2e6');
+    const bike = spec.style === 'bike', plane = spec.style === 'plane';
+    if (!plane) capRect(this.decalS, didx, dcol, rear.lo, loB, 0.41, 0.59, big ? 0.6 : bike ? 0.1 : 0.3, big ? 0.75 : bike ? 0.5 : 0.62, '#f2f2e6');   // number plate
+    if (spec.style !== 'bus' && !bike && !plane) capRect(this.decalS, didx, dcol, front.lo, loB, 0.41, 0.59, 0.05, 0.22, '#f2f2e6');
     const stripe = spec.colors[1] === color ? spec.colors[4] : (spec.style === 'muscle' ? '#f5f5f5' : spec.colors[1]);
     for (let i = 0; i < S - 1; i++) {
       const s = spec.stations[i];
@@ -241,18 +256,24 @@ export class CarView {
     }
 
     // ---- dashboard, firewall and steering wheel (rigid, so the cockpit view looks like a cockpit) ----
+    if (bike) this.buildBike(spec, env);
+    else {
     const wi = Math.max(0, spec.stations.findIndex(s => s.top === 'front')), cowl = spec.stations[Math.min(S - 1, wi + 1)], low0 = spec.stations[wi];
-    const dashMat = new THREE.MeshStandardMaterial({ color: '#3b3e46', roughness: 0.8 });
+    const dashMat = new THREE.MeshStandardMaterial({ color: '#202228', roughness: 0.85 });
     const dw = Math.min(cowl.wl, cowl.wb) * 0.96, top = cowl.yt - 0.03, bot = low0.yb + 0.04, depth = Math.min(0.6, (cowl.z - low0.z) * 0.8);
     const dash = new THREE.Mesh(new THREE.BoxGeometry(dw * 2, top - bot, depth), dashMat);
     dash.position.set(0, (top + bot) / 2, cowl.z - depth / 2 - 0.02);
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(big ? 0.24 : 0.18, 0.025, 8, 24), new THREE.MeshStandardMaterial({ color: '#2b2d33', roughness: 0.5, metalness: 0.2 }));
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(big ? 0.24 : 0.18, 0.028, 12, 36), new THREE.MeshStandardMaterial({ color: '#17181c', roughness: 0.55, metalness: 0.1 }));
     const d = spec.driver, wz = Math.min(cowl.z - depth - 0.05, d.z + (big ? 0.55 : 0.45));
     const wheelBase = this.cockpit.wheel; this.cockpit.wheelR = big ? 0.24 : 0.18;
     wheelBase.position.set(d.x, d.y - (big ? 0.4 : 0.28), wz); wheelBase.rotation.x = big ? -1.0 : -0.35;
-    const spokes = new THREE.Mesh(new THREE.BoxGeometry(this.cockpit.wheelR * 2, 0.03, 0.015), wheel.material);
-    const hubc = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12).rotateX(Math.PI / 2), wheel.material);
-    wheel.add(spokes, hubc); wheelBase.add(wheel); this.steerWheel = wheel;
+    // three spokes, a padded hub with a badge, and a red top marker so you can see how far the wheel is turned
+    const R0 = this.cockpit.wheelR, spokeMat = new THREE.MeshStandardMaterial({ color: '#3a3d45', roughness: 0.4, metalness: 0.6 });
+    const hubc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.05, 20).rotateX(Math.PI / 2), wheel.material);
+    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.006, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: spec.colors[0], roughness: 0.3, metalness: 0.6 })); badge.position.z = -0.028;
+    wheel.add(hubc, badge);
+    for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(R0 - 0.05, 0.028, 0.018).translate((R0 - 0.05) / 2 + 0.045, 0, 0), spokeMat); sp.rotation.z = a; wheel.add(sp); }
+    const mark = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.03, 8, 6, 0.16), new THREE.MeshStandardMaterial({ color: '#e63946', roughness: 0.6 })); mark.rotation.z = Math.PI / 2 - 0.08; wheel.add(mark); wheelBase.add(wheel); this.steerWheel = wheel;
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, Math.max(0.1, dash.position.z - depth / 2 - wz + 0.1), 6).rotateX(Math.PI / 2), dashMat);
     col.position.set(d.x, wheelBase.position.y - 0.06, (wz + dash.position.z - depth / 2) / 2 + 0.05);
     // gear lever on the centre console, handbrake lever beside it
@@ -278,8 +299,12 @@ export class CarView {
       this.interior.add(base, back, head);
     }
     this.interior.add(dash, wheelBase, col, sh, hb, scr);
+    this.buildCabin(spec, big, { dash, depth, top, bot, cowl, seatY, shifter: sh });
+    this.cockpit.seatY = seatY;
+    if (plane) { sh.visible = false; sh.position.y = -50; this.buildPlane(spec); }
+    }
     // thrusters for cars that fly: four lift jets underneath, two rockets at the back
-    if (spec.flight) {
+    if (spec.flight && !spec.flight.plane) {
       const nozMat = new THREE.MeshStandardMaterial({ color: '#3a3d44', roughness: 0.35, metalness: 0.85, envMap: env });
       const lo = spec.stations[0], hiS = spec.stations[S - 2];
       const lifts = [[0.62, spec.stations[2].z], [-0.62, spec.stations[2].z], [0.62, hiS.z - 0.4], [-0.62, hiS.z - 0.4]];
@@ -360,7 +385,10 @@ export class CarView {
       M.setPosition(st.com[0] - o.x, st.com[1] - o.y, st.com[2] - o.z);
       this.interior.matrixWorldNeedsUpdate = true;
     }
-    if (this.steerWheel) this.steerWheel.rotation.z = (st.steer ?? 0) * 2.4;
+    if (this.steerWheel) this.steerWheel.rotation.z = (st.steer ?? 0) * this.cockpit.lock;
+    if (this.prop) this.prop.rotation.z += dtv * (6 + 70 * ((st.jets || [0, 0])[1] || 0));
+    if (this.def.spec.style === 'bike') this.leanBike(st, dtv);
+    this.setGauges(st.speed, ((st as any).rpm ?? 0) / this.def.spec.maxRpm);
     if (this.flames.length) {
       const J = st.jets || [0, 0], fl = 0.85 + Math.random() * 0.3;
       for (const f of this.flames) {
@@ -374,8 +402,12 @@ export class CarView {
     const m = new THREE.Matrix4(), r = new THREE.Matrix4();
     this.def.wheels.forEach((wd, i) => {
       const g = this.wheelObjs[i];
+      // a bike's physics has two tyres per axle: draw one wheel between them
+      const pair = this.def.spec.style === 'bike';
+      if (pair && wd.side < 0) { g.visible = false; return; }
       const a = wd.hIn * 3, b = wd.hOut * 3, u = wd.hUp * 3;
       c.set((P[a] + P[b]) / 2, (P[a + 1] + P[b + 1]) / 2, (P[a + 2] + P[b + 2]) / 2);
+      if (pair) { const o = this.def.wheels[i + 1], a2 = o.hIn * 3, b2 = o.hOut * 3; c.add(new THREE.Vector3((P[a2] + P[b2]) / 2, (P[a2 + 1] + P[b2 + 1]) / 2, (P[a2 + 2] + P[b2 + 2]) / 2)).multiplyScalar(0.5); }
       x.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]).normalize().multiplyScalar(wd.side);
       y.set(P[u] - P[a], P[u + 1] - P[a + 1], P[u + 2] - P[a + 2]);
       y.addScaledVector(x, -y.dot(x)).normalize();
@@ -388,6 +420,186 @@ export class CarView {
       g.matrix.copy(m); g.matrixWorldNeedsUpdate = true;
     });
     void dtv;
+  }
+
+  /** the inside of the cabin: door cards, roof lining, pillars, a shaped dash with gauges and vents, console and mirror.
+      Without these you see the outside paint from inside, which looks flat. */
+  private buildCabin(spec: Spec, big: boolean, o: { dash: THREE.Mesh; depth: number; top: number; bot: number; cowl: Station; seatY: number; shifter: THREE.Group }) {
+    const I = this.interior, d = spec.driver, st = spec.stations;
+    const trim = new THREE.MeshStandardMaterial({ color: '#2a2d34', roughness: 0.9 });
+    const soft = new THREE.MeshStandardMaterial({ color: '#34373f', roughness: 0.95 });
+    const liner = new THREE.MeshStandardMaterial({ color: '#8d9099', roughness: 1 });
+    const carpet = new THREE.MeshStandardMaterial({ color: '#141519', roughness: 1 });
+    const metal = new THREE.MeshStandardMaterial({ color: '#9aa0a8', roughness: 0.35, metalness: 0.8 });
+    const paint = new THREE.MeshStandardMaterial({ color: spec.colors[0], roughness: 0.4, metalness: 0.3 });
+    const side = st.filter(x => x.side), front = st.find(x => x.top === 'front') || side[side.length - 1], cab0 = side[0] || front;
+    const z0 = cab0.z - 0.1, z1 = o.cowl.z - 0.02, zc = (z0 + z1) / 2, len = z1 - z0;
+    const wl = Math.min(...side.map(x => x.wl), front.wl), yl = Math.min(...side.map(x => x.yl), front.yl), yt = Math.min(...side.map(x => x.yt), front.yt), wt = Math.min(...side.map(x => x.wt), front.wt);
+    const floor = Math.max(...side.map(x => x.yb), front.yb) + 0.05;
+    const box = (w: number, h: number, dz: number, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, dz), m); b.position.set(x, y, z); b.rotation.set(rx, ry, rz); I.add(b); return b; };
+    // floor and doors (with an armrest, a pull handle, a coloured strip and a speaker)
+    box(wl * 2 - 0.08, 0.03, len, carpet, 0, floor, zc);
+    for (const sx of [1, -1]) {
+      const x = sx * (wl - 0.055), h = yl - floor - 0.02;
+      box(0.05, h, len, trim, x, floor + h / 2, zc);
+      box(0.06, 0.035, len * 0.98, paint, x - sx * 0.005, yl - 0.035, zc);
+      box(0.09, 0.05, 0.34, soft, x - sx * 0.05, o.seatY + 0.1, d.z + 0.15);
+      box(0.03, 0.025, 0.12, metal, x - sx * 0.035, o.seatY + 0.25, d.z + 0.32);
+      const spk = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.02, 20).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0c0d10', roughness: 0.7 }));
+      spk.position.set(x - sx * 0.028, floor + 0.17, d.z + 0.45); I.add(spk);
+    }
+    // rear-view mirror up at the top of the windscreen
+    // the dash: a padded top that slopes up to the windscreen, a gauge hood in front of the driver, vents and a centre screen
+    const dash = o.dash, dw = (dash.geometry as THREE.BoxGeometry).parameters.width;
+    const lip = box(dw, 0.06, o.depth * 0.75, soft, 0, o.top + 0.01, dash.position.z + o.depth * 0.08, -0.12);
+    void lip;
+    const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 20, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1a1b20', roughness: 0.9, side: THREE.DoubleSide }));
+    hood.scale.set(1.1, 0.45, 1); hood.position.set(d.x, o.top + 0.1, dash.position.z - o.depth / 2 + 0.06); I.add(hood);
+    box(0.36, 0.11, 0.12, soft, d.x, o.top + 0.035, dash.position.z - o.depth / 2 + 0.06);
+    box(dw - 0.02, 0.012, 0.012, new THREE.MeshStandardMaterial({ color: spec.colors[0], roughness: 0.5 }), 0, o.top - 0.12, dash.position.z - o.depth / 2 - 0.006);
+    // two round gauges (speed, revs) with needles the VR code can turn
+    const face = new THREE.MeshStandardMaterial({ color: '#0b0c0f', roughness: 0.5, emissive: '#0b0c0f' });
+    const ring = new THREE.MeshStandardMaterial({ color: '#c8ccd3', roughness: 0.3, metalness: 0.9 });
+    const needleM = new THREE.MeshBasicMaterial({ color: '#ff4d2e' });
+    this.gauges = [];
+    for (const gx of [0.075, -0.075]) {
+      const g = new THREE.Group(); g.position.set(d.x + gx, o.top + 0.04, dash.position.z - o.depth / 2 - 0.004); g.rotation.x = -0.12;
+      const f = new THREE.Mesh(new THREE.CircleGeometry(0.058, 28), face); f.rotation.y = Math.PI;
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.006, 8, 28), ring);
+      for (let k = 0; k <= 8; k++) { const t = -2.3 + k * (4.6 / 8), tk = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.002), new THREE.MeshBasicMaterial({ color: k > 6 && gx < 0 ? '#ff4d2e' : '#e8ebf0' })); tk.position.set(-Math.sin(t) * 0.048, Math.cos(t) * 0.048, -0.002); tk.rotation.z = t; g.add(tk); }
+      const nd = new THREE.Group(); const nm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.05, 0.003).translate(0, 0.022, 0), needleM); nm.position.z = -0.004; nd.add(nm);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 12).rotateX(Math.PI / 2), ring); cap.position.z = -0.006; nd.add(cap);
+      nd.rotation.z = -2.3; g.add(f, r, nd); I.add(g); this.gauges.push(nd);
+    }
+    // vents: a frame with slats, at both ends and in the middle
+    for (const vx of [d.x + 0.28 * Math.sign(d.x), 0.09, -0.09, -d.x - 0.28 * Math.sign(d.x)]) {
+      if (Math.abs(vx) > dw / 2 - 0.06) continue;
+      const v = box(0.11, 0.06, 0.02, new THREE.MeshStandardMaterial({ color: '#0d0e11', roughness: 0.8 }), vx, o.top - (Math.abs(vx) < 0.1 && !big ? 0.17 : 0.07), dash.position.z - o.depth / 2 - 0.01);
+      for (let k = -1; k <= 1; k++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.005, 0.02), metal); sl.position.set(0, k * 0.017, -0.008); v.add(sl); }
+    }
+    // centre stack and console up to the gear lever
+    const stack = box(0.3, 0.2, 0.04, new THREE.MeshStandardMaterial({ color: '#0e1014', roughness: 0.25, metalness: 0.3, emissive: '#0a1a2a', emissiveIntensity: 0.6 }), 0, o.top - 0.3, dash.position.z - o.depth / 2 - 0.02, -0.1);
+    void stack;
+    if (!big) {
+      const cz0 = o.shifter.position.z - 0.18, cz1 = dash.position.z - o.depth / 2, ch = o.seatY - floor - 0.02;
+      box(0.24, ch, Math.max(0.1, cz1 - cz0), trim, 0, floor + ch / 2, (cz0 + cz1) / 2);
+      box(0.26, 0.04, Math.max(0.1, cz1 - cz0), soft, 0, floor + ch, (cz0 + cz1) / 2);
+    }
+    // the shift gate: a plate with the H pattern printed on it, so you can see where each gear is
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g2 = c.getContext('2d')!;
+    g2.fillStyle = '#16171b'; g2.fillRect(0, 0, 256, 256); g2.strokeStyle = '#c8ccd3'; g2.lineWidth = 10; g2.lineCap = 'round';
+    const n = spec.gears.length, colsX = [38, 98, 158, 218], cols = Math.ceil(n / 2);
+    g2.beginPath(); g2.moveTo(colsX[0], 128); g2.lineTo(colsX[Math.min(3, cols)], 128);
+    for (let k = 0; k <= Math.min(3, cols); k++) { const top = k === 3 ? true : 2 * k + 1 <= n, bot = k < 3 && 2 * k + 2 <= n; if (top) { g2.moveTo(colsX[k], 128); g2.lineTo(colsX[k], 40); } if (bot) { g2.moveTo(colsX[k], 128); g2.lineTo(colsX[k], 216); } }
+    g2.stroke(); g2.fillStyle = '#ffffff'; g2.font = 'bold 34px system-ui'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    for (let k = 0; k < 4; k++) { if (k === 3) { g2.fillStyle = '#ff6b5e'; g2.fillText('R', colsX[3], 22); g2.fillStyle = '#fff'; continue; } if (2 * k + 1 <= n) g2.fillText(String(2 * k + 1), colsX[k], 22); if (2 * k + 2 <= n) g2.fillText(String(2 * k + 2), colsX[k], 238); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const gate = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+    gate.rotation.x = -Math.PI / 2; gate.rotation.z = Math.PI; gate.position.y = -0.108; o.shifter.add(gate);
+    // the VR info screen sits in the middle of the dash, between the gauges and the centre vents
+    const scr = this.cockpit.display; if (scr && !big) { scr.position.set(0, o.top - 0.05, dash.position.z - o.depth / 2 - 0.012); scr.rotation.x = 0; }
+    // pedals
+    for (const [px, w] of [[d.x - 0.13, 0.05], [d.x - 0.02, 0.09], [d.x + 0.09, 0.07]] as const) box(w, 0.1, 0.02, metal, px, floor + 0.12, o.cowl.z - o.depth - 0.12, -0.5);
+  }
+  gauges: THREE.Group[] = [];
+
+  /** motorbike: handlebars (the VR "wheel"), forks, exhaust, headlight, a small dash, and a rider */
+  private buildBike(spec: Spec, env: THREE.Texture | null) {
+    const I = this.interior, ck = this.cockpit;
+    const metal = new THREE.MeshStandardMaterial({ color: '#b8bec7', roughness: 0.25, metalness: 0.9, envMap: env });
+    const black = new THREE.MeshStandardMaterial({ color: '#17181c', roughness: 0.6 });
+    const rubber = new THREE.MeshStandardMaterial({ color: '#0c0c0e', roughness: 0.9 });
+    const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => {
+      const d = b.clone().sub(a), L = d.length(), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 10).translate(0, 0.5, 0), m);
+      o.position.copy(a); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); o.scale.y = L; I.add(o); return o;
+    };
+    const fz = spec.axles[1].z, rz = spec.axles[0].z, R = spec.wheelR;
+    // forks from the front axle up to the headstock, and the swingarm back to the rear axle
+    for (const x of [0.09, -0.09]) { rod(new THREE.Vector3(x, R, fz), new THREE.Vector3(x, 1.0, fz - 0.3), 0.025, metal); rod(new THREE.Vector3(x, R, rz), new THREE.Vector3(x * 0.8, 0.42, -0.15), 0.022, black); }
+    // handlebars: the bar turns about the steering head (local z points up the head)
+    const bars = ck.wheel; bars.position.set(0, 1.07, fz - 0.33); bars.rotation.x = -Math.PI / 2 + 0.4;
+    ck.wheelR = 0.33; ck.lock = -0.45;
+    const bar = new THREE.Group();
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.66, 10).rotateZ(Math.PI / 2), metal);
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.05), black);
+    bar.add(tube, clamp);
+    for (const x of [0.29, -0.29]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 10).rotateZ(Math.PI / 2), rubber); grip.position.x = x; bar.add(grip);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.02), metal); lever.position.set(x * 0.85, 0.06, 0.02); lever.rotation.z = x > 0 ? 0.15 : -0.15; bar.add(lever);
+      const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.015, 14).rotateX(Math.PI / 2), black); mirror.position.set(x * 0.75, -0.06, 0.18); bar.add(mirror);
+    }
+    bars.add(bar); this.steerWheel = bar as unknown as THREE.Mesh; I.add(bars);
+    // headlight, exhaust, footpegs
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.08, 18).rotateX(Math.PI / 2), black); lamp.position.set(0, 0.92, fz - 0.12); I.add(lamp);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.08, 18), new THREE.MeshBasicMaterial({ color: '#fff6d8' })); glass.position.set(0, 0.92, fz - 0.075); I.add(glass);
+    const pipe = rod(new THREE.Vector3(0.14, 0.32, 0.2), new THREE.Vector3(0.2, 0.5, rz - 0.15), 0.045, metal); void pipe;
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.4, 14).rotateX(Math.PI / 2), metal); can.position.set(0.2, 0.52, rz - 0.3); can.rotation.x = -0.25; I.add(can);
+    for (const x of [0.17, -0.17]) { const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 8).rotateZ(Math.PI / 2), metal); peg.position.set(x, 0.4, -0.2); I.add(peg); }
+    const engine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.42), new THREE.MeshStandardMaterial({ color: '#2b2e35', roughness: 0.4, metalness: 0.7, envMap: env })); engine.position.set(0, 0.42, 0.12); I.add(engine);
+    // the dash screen sits on top of the bars
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.1).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+    scr.position.set(0, 1.12, fz - 0.27); scr.rotation.x = 0.6; scr.visible = false; ck.display = scr; I.add(scr);
+    // no gear lever or handbrake on a bike: park them out of reach
+    ck.shifter.position.set(0, -50, 0); ck.handbrake.position.set(0, -50, 0); ck.seatY = 0.86;
+    // the rider
+    const suit = new THREE.MeshStandardMaterial({ color: '#1d2230', roughness: 0.8 });
+    const accent = new THREE.MeshStandardMaterial({ color: spec.colors[0], roughness: 0.5 });
+    const R0 = new THREE.Group(); this.rider = R0;
+    const limb = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => { const o = rod(a, b, r, m); I.remove(o); R0.add(o); };
+    const hip = new THREE.Vector3(0, 0.9, -0.4), sh = new THREE.Vector3(0, 1.3, -0.05);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.3, 4, 12), suit); torso.position.copy(hip).add(sh).multiplyScalar(0.5); torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sh.clone().sub(hip).normalize()); torso.scale.set(1.1, 1, 0.75); R0.add(torso);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 18, 14), accent); helmet.position.set(0, 1.47, 0.06); helmet.scale.set(1, 1, 1.15); R0.add(helmet);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.152, 18, 10, -0.9, 1.8, 1.2, 0.7), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.1, metalness: 0.8 })); visor.position.copy(helmet.position); visor.scale.copy(helmet.scale); R0.add(visor);
+    const bw = bars.position, gripY = bw.y + 0.02, gripZ = bw.z - 0.03;
+    for (const sx of [1, -1]) {
+      const S = new THREE.Vector3(sx * 0.19, 1.28, -0.05), Hh = new THREE.Vector3(sx * 0.29, gripY, gripZ);
+      const E = S.clone().add(Hh).multiplyScalar(0.5).add(new THREE.Vector3(sx * 0.1, -0.06, -0.05));
+      limb(S, E, 0.045, suit); limb(E, Hh, 0.04, suit);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshStandardMaterial({ color: '#0d0d0f', roughness: 0.7 })); glove.position.copy(Hh); R0.add(glove);
+      const H = new THREE.Vector3(sx * 0.12, hip.y, hip.z), K = new THREE.Vector3(sx * 0.2, 0.82, 0.1), F = new THREE.Vector3(sx * 0.18, 0.42, -0.2);
+      limb(H, K, 0.07, suit); limb(K, F, 0.055, suit);
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.26), new THREE.MeshStandardMaterial({ color: '#0d0d0f', roughness: 0.7 })); boot.position.set(F.x, F.y - 0.02, F.z + 0.06); R0.add(boot);
+    }
+    I.add(R0);
+  }
+  /** lean the drawn bike into the corner (the physics stays upright): tan(lean) = sideways acceleration / g */
+  private leanBike(st: CarState, dt: number) {
+    const h = Math.atan2(st.fwd[0], st.fwd[2]);
+    let rate = 0;
+    if (this.lastHead != null && dt > 0) { let d = h - this.lastHead; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; rate = d / dt; }
+    this.lastHead = h;
+    const want = st.up[1] < 0.6 || !this.leanOn ? 0 : Math.max(-0.75, Math.min(0.75, Math.atan(-rate * st.speed / 9.81)));
+    this.lean += (want - this.lean) * Math.min(1, dt * 6);
+    const f = new THREE.Vector3(...st.fwd), u = new THREE.Vector3(...st.up);
+    const base = new THREE.Vector3(...st.com).addScaledVector(u, -this.comRest.y);
+    const M = this.group.matrix;
+    M.makeTranslation(base.x, base.y, base.z).multiply(new THREE.Matrix4().makeRotationAxis(f.normalize(), this.lean)).multiply(new THREE.Matrix4().makeTranslation(-base.x, -base.y, -base.z));
+    this.group.matrixAutoUpdate = false; this.group.matrixWorldNeedsUpdate = true;
+  }
+  /** plane: wings, tail, propeller and landing-gear legs */
+  private buildPlane(spec: Spec) {
+    const I = this.interior, paint = this.paint;
+    const accent = new THREE.MeshStandardMaterial({ color: spec.colors[1], roughness: 0.45, metalness: 0.2 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#202227', roughness: 0.5, metalness: 0.4 });
+    const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; I.add(b); return b; };
+    for (const sx of [1, -1]) {
+      const wing = box(4.6, 0.11, 1.5, paint, sx * 2.85, 0.68, -0.15); wing.rotation.z = sx * 0.05;
+      box(0.5, 0.12, 1.4, accent, sx * 5.1, 0.81, -0.15).rotation.z = sx * 0.05;
+      const st = box(1.6, 0.06, 0.75, paint, sx * 0.95, 1.28, -3.25); void st;
+      box(0.06, 0.4, 0.06, dark, sx * 0.9, 0.48, -0.45);   // main gear legs
+    }
+    const fin = box(0.07, 1.1, 1.0, paint, 0, 1.9, -3.25); fin.rotation.x = -0.25;
+    box(0.075, 0.25, 0.5, accent, 0, 2.38, -3.42).rotation.x = -0.25;
+    box(0.05, 0.42, 0.05, dark, 0, 0.55, 2.0);   // nose gear leg
+    const prop = new THREE.Group(); prop.position.set(0, 0.89, 2.82);
+    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.32, 18).rotateX(Math.PI / 2), accent); spinner.position.z = 0.1;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.9, 0.03), dark); blade.rotation.y = 0.25;
+    prop.add(spinner, blade); I.add(prop); this.prop = prop;
+  }
+  /** turn the dash needles: speed in m/s and revs as a share of the red line */
+  setGauges(speed: number, rpm01: number) {
+    const [a, b] = this.gauges; if (!a) return;
+    a.rotation.z = -2.3 + Math.min(1, Math.abs(speed) * 3.6 / 260) * 4.6; b.rotation.z = -2.3 + Math.min(1, Math.max(0, rpm01)) * 4.6;
   }
 
   /** world point for a spot given in the car's rest layout (for cameras, smoke, the driver's seat) */

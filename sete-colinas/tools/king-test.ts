@@ -1,0 +1,10 @@
+import * as THREE from "three";
+import { makeKing } from "../src/world/king";
+import { loadFolkAll } from "../src/game/folk";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById("c") as HTMLCanvasElement, antialias: true, preserveDrawingBuffer: true }); r.setSize(1500, 700); r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9ab8d5); sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.02).texture; const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(3, 6, 5); sc.add(sun);
+await loadFolkAll(["m13"]); const k = await makeKing(7); sc.add(k);
+const cam = new THREE.PerspectiveCamera(30, 500 / 700, 0.1, 100);
+[1.57, 0.5, 2.8].forEach((a, i) => { cam.position.set(Math.sin(a) * 17, 5, Math.cos(a) * 17); cam.lookAt(0, 4.2, 0); r.setViewport(i * 500, 0, 500, 700); r.setScissor(i * 500, 0, 500, 700); r.render(sc, cam); });
+(window as any).ready = true;

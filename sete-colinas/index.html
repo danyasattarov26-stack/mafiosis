@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>GLR7: Grand Lisbon Recreation 7</title>
+  <meta name="description" content="All of Lisbon to drive, fly, surf and get lost in. Free, in your browser." />
+  <meta name="apple-mobile-web-app-title" content="GLR7" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="apple-touch-icon" href="/img/app/glr7-180.png" />
+  <link rel="manifest" href="/img/app/glr7.webmanifest" />
+  <link rel="icon" type="image/png" href="/img/glr7-icon.png" />
+  <link rel="stylesheet" href="./src/ui/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="ui"><div class="loading" role="status">
+    <div class="ld-pics"></div>
+    <div class="ld-in"><div class="ld-name">GLR<b>7</b></div><p class="ld-tip"></p></div>
+    <div class="ld-foot"><span class="hint">Starting…</span><b class="ld-pct">0%</b><div class="bar"><i></i></div></div>
+  </div></div>
+  <script>
+    // pictures from the game while it loads. Here and not in the game's own code, so they show straight away.
+    (function () {
+      var P = [["roofs", "Castelo de São Jorge", "All of Lisbon is here: every hill, every street, and the beaches too."], ["market", "Night market", "The city changes with the clock. The stalls light up after dark."], ["heist", "Joalharia Dourada", "Heists work with friends too, and the money is split between you."], ["wave", "The Atlantic", "Big waves are rare. Check the forecast on your phone before you paddle out."], ["jet", "Over the Tejo", "Go through the airport to reach the jets."]];
+      var box = document.querySelector(".ld-pics"), tip = document.querySelector(".ld-tip"), small = Math.min(screen.width, screen.height) < 700, k = Math.floor(Math.random() * P.length), old = null;
+      function next() {
+        if (!box.isConnected) return; var p = P[k++ % P.length], im = new Image(); im.alt = "";
+        im.onload = function () { if (!box.isConnected) return; if (k % 2) im.className = "b"; box.appendChild(im); var was = old; old = im; requestAnimationFrame(function () { requestAnimationFrame(function () { im.classList.add("on"); }); }); tip.innerHTML = "<b>" + p[1] + "</b>" + p[2]; if (was) setTimeout(function () { was.remove(); was.src = ""; }, 1500); setTimeout(next, 6000); };
+        im.onerror = function () { setTimeout(next, 4000); }; im.src = "loading/" + p[0] + (small ? "-s" : "") + ".webp";
+      }
+      next();
+    })();
+  </script>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

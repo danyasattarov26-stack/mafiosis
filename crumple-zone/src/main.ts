@@ -47,8 +47,24 @@ const fx = new FX(low()); scene.add(fx.group);
 const controls = new Controls();
 const audio = new Audio(); audio.setVolume(set.volume);
 const vr = new VR(renderer, scene, camera);
-vr.onStart = () => { audio.start(); if (mode !== 'drive') startDrive(); closeMenu(); vr.say('Grip the wheel · triggers = gas / brake'); };
+vr.onStart = () => { audio.start(); if (mode !== 'drive') startDrive(); closeMenu(); vr.say('Grip the wheel · triggers = gas/brake · Y = menu'); };
 vr.onEnd = () => { camSnap = true; };
+// the menu you get in VR (left Y): the page menu can't be seen through the headset
+vr.menuItems = () => {
+  const ids = Object.keys(SPEC), ci = ids.indexOf(set.car), mi = MAP_LIST.findIndex(m => m.id === set.map);
+  const car = (k: number) => { set.car = pickCar = ids[(ci + k + ids.length) % ids.length]; set.color = pickColor = SPEC[set.car].colors[0]; saveSettings(); respawnMe(); };
+  const mapGo = (k: number) => { pickMap = MAP_LIST[(mi + k + MAP_LIST.length) % MAP_LIST.length].id; pickCar = set.car; pickColor = set.color; vr.closeMenu(); startDrive(); };
+  return [
+    { label: '▶  Resume', act: () => vr.closeMenu() },
+    { label: `Gearbox: ${vr.auto ? 'Automatic' : 'Manual'}`, on: !vr.auto, act: () => { vr.auto = !vr.auto; if (!vr.auto) { vr.gear = 1; vr.knob = { x: 0.06, z: 0.055 }; } } },
+    { label: `${SPEC[set.car].emoji} ${SPEC[set.car].name}`, left: () => car(-1), right: () => car(1) },
+    { label: `${MAP_LIST[mi]?.emoji ?? ''} ${MAP_LIST[mi]?.name ?? ''}`, left: () => mapGo(-1), right: () => mapGo(1) },
+    { label: '🔧 Repair & recover', act: () => { recover(); vr.closeMenu(); } },
+    { label: '🏁 Back to start', act: () => { backToStart(); vr.closeMenu(); } },
+    { label: '🎯 Recentre my seat', act: () => { vr.recenter(); vr.closeMenu(); } },
+    { label: '🚪 Main menu (leave VR)', act: () => { vr.closeMenu(); vr.exit(); toTitle(); } },
+  ];
+};
 const fxScale = () => fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan((camera.fov * Math.PI) / 360)));
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fxScale(); });
 fxScale();
@@ -89,7 +105,9 @@ function spawnCar(key: string, specId: string, color: string, x: number, z: numb
   scene.add(view.group); view.group.visible = false;
   cars.set(key, { key, spec, color, view, st: null, fresh: false, ai: ai != null, stuck: 0 });
   post({ t: 'spawn', key, spec: specId, x, z, yaw, ai, aiSpeed });
-  if (key === 'me') { post({ t: 'tune', key, power: set.power, grip: set.grip, strength: set.strength, aids: set.aids }); flyOn = false; $('#tfly').hidden = !(coarse && spec.flight); }
+  if (key === 'me') { post({ t: 'tune', key, power: set.power, grip: set.grip, strength: set.strength, aids: set.aids }); flyOn = false; $('#tfly').hidden = !(coarse && spec.flight); $('#t-fly').hidden = !!spec.flight?.plane;
+    if (spec.flight?.plane) toast(coarse ? 'Hold GAS down the road, then ▲ to take off past 95 km/h' : 'Hold W down the road, then E to pull up past 95 km/h. A/D bank, Q nose down', 4500);
+    else if (spec.style === 'bike') toast('Motorbike: it leans by itself. Crash hard and it falls over (R picks it up)', 3500); }
 }
 function removeCar(key: string) { const r = cars.get(key); if (!r) return; scene.remove(r.view.group); r.view.dispose(); cars.delete(key); post({ t: 'remove', key }); }
 
@@ -461,6 +479,7 @@ function enterVR() {
 }
 function toggleFly() {
   const spec = SPEC[set.car]; if (!spec.flight) return;
+  if (spec.flight.plane) { toast(coarse ? 'Planes fly on their wings: full GAS, then ▲ past 95 km/h' : 'Planes fly on their wings: hold W, then E to pull up past 95 km/h (Q nose down)', 2600); return; }
   flyOn = !flyOn; $('#t-fly').classList.toggle('on', flyOn);
   toast(flyOn ? (coarse ? 'Thrusters on: ▲ climb, ▼ descend, 🚀 boost' : 'Thrusters on: E climb, Q descend, Shift boost, F to land') : 'Thrusters off', 1800);
 }
@@ -646,13 +665,16 @@ function frame(now: number) {
     if (map.id === 'race') raceTick(dt);
     if (me?.st) {
       const W = me.st.wheels; let slip = 0; for (let i = 0; i < W.length / 6; i++) slip = Math.max(slip, W[i * 6 + 4]);
-      audio.drive(me.st.rpm, me.st.throttle, slip, Math.abs(me.st.speed), me.spec.style === 'muscle' ? 8 : me.spec.style === 'super' ? 10 : 6, me.st.dead);
-      audio.jet(me.st.jets ? Math.max(me.st.jets[0] * 0.6, me.st.jets[1]) : 0);
+      audio.drive(me.st.rpm, me.st.throttle, slip, Math.abs(me.st.speed), me.spec.style === 'muscle' ? 8 : me.spec.style === 'super' ? 10 : me.spec.style === 'bike' ? 4 : 6, me.st.dead);
+      audio.jet(me.st.jets && !me.spec.flight?.plane ? Math.max(me.st.jets[0] * 0.6, me.st.jets[1]) : 0);
     }
     updateHud(dt);
   }
   fx.update(slow ? dt * 0.25 : dt, (x, z) => heightAt(map, x, z));
   if (!vr.active) updateCamera(dt);
+  // ride the bike from the rider's eyes: hide your own rider then (and keep the bike upright in VR)
+  if (me?.view.rider) me.view.rider.visible = !(vr.active || camMode === 2);
+  if (me) me.view.leanOn = !vr.active;
   world?.update(me?.st ? new THREE.Vector3(...me.st.com) : camera.position);
   renderer.render(scene, camera);
 }

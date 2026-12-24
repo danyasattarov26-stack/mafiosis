@@ -127,7 +127,7 @@ async function writeJson(p, v, etag) {
 }
 const GAME = /^[a-z0-9-]{2,40}$/;
 const POST_ID = /^[a-z0-9]{6,30}$/, FEED = 'db10/community/feed.json';
-const postView = (p, n) => ({ id: p.id, name: p.name, game: p.game, text: p.text, img: !!p.img, w: p.w, h: p.h, at: p.at, likes: p.likes.length, liked: !!n && p.likes.includes(key(n)), ...(isAdmin(n) ? { reports: (p.reports || []).length, hidden: !!p.hidden } : {}) });
+const postView = (p, n) => ({ id: p.id, name: p.name, game: p.game, text: p.text, img: !!p.img, clip: p.clip || null, w: p.w, h: p.h, at: p.at, likes: p.likes.length, liked: !!n && p.likes.includes(key(n)), ...(isAdmin(n) ? { reports: (p.reports || []).length, hidden: !!p.hidden } : {}) });
 const visible = p => !p.hidden && (p.reports || []).length < 3;
 // read → change → write a JSON file, retried when someone else wrote it in between (fn returns false: no write)
 const clash = e => e instanceof BlobPreconditionFailedError || /precondition/i.test(e && e.message);
@@ -197,7 +197,7 @@ const challengeOf = w => ({ week: w, ends: WEEK0 + (w + 1) * WEEK_MS, ...CHALLEN
 // points: earned with daily quests (three a day for each game you have), spent in the points shop on looks for your profile
 // rarer looks take real grinding: a good day of quests is a few hundred points
 const PRICE = { common: 300, rare: 1200, epic: 3500, legendary: 9000, mythic: 25000 };
-const RARITY = {"frame-silver": "common", "frame-gold": "rare", "frame-toxic": "rare", "frame-neon": "epic", "frame-ice": "epic", "frame-fire": "legendary", "frame-rainbow": "legendary", "frame-royal": "mythic", "banner-sunset": "common", "banner-ocean": "common", "banner-forest": "rare", "banner-carbon": "rare", "banner-desert": "epic", "banner-space": "epic", "banner-synthwave": "legendary", "banner-aurora": "mythic", "color-cyan": "common", "color-pink": "common", "color-lime": "common", "color-gold": "rare", "color-flame": "legendary", "color-rainbow": "mythic", "title-rookie": "common", "title-owl": "rare", "title-sharp": "rare", "title-speed": "epic", "title-collector": "epic", "title-og": "legendary", "title-legend": "mythic"};
+const RARITY = {"frame-galaxy": "legendary", "frame-lava": "epic", "frame-glitch": "mythic", "banner-cherry": "rare", "banner-matrix": "epic", "banner-storm": "legendary", "title-clipper": "rare", "title-prankster": "epic", "frame-silver": "common", "frame-gold": "rare", "frame-toxic": "rare", "frame-neon": "epic", "frame-ice": "epic", "frame-fire": "legendary", "frame-rainbow": "legendary", "frame-royal": "mythic", "banner-sunset": "common", "banner-ocean": "common", "banner-forest": "rare", "banner-carbon": "rare", "banner-desert": "epic", "banner-space": "epic", "banner-synthwave": "legendary", "banner-aurora": "mythic", "color-cyan": "common", "color-pink": "common", "color-lime": "common", "color-gold": "rare", "color-flame": "legendary", "color-rainbow": "mythic", "title-rookie": "common", "title-owl": "rare", "title-sharp": "rare", "title-speed": "epic", "title-collector": "epic", "title-og": "legendary", "title-legend": "mythic"};
 const SHOP = [
   ['frame-silver', 'frame', 'Silver frame', 150], ['frame-gold', 'frame', 'Gold frame', 400], ['frame-toxic', 'frame', 'Toxic frame', 500], ['frame-neon', 'frame', 'Neon frame', 600],
   ['frame-ice', 'frame', 'Ice frame', 700], ['frame-fire', 'frame', 'Fire frame', 900], ['frame-rainbow', 'frame', 'Rainbow frame', 1200], ['frame-royal', 'frame', 'Royal frame', 1500],
@@ -205,6 +205,8 @@ const SHOP = [
   ['banner-desert', 'banner', 'Desert', 400], ['banner-space', 'banner', 'Deep space', 500], ['banner-synthwave', 'banner', 'Synthwave', 800], ['banner-aurora', 'banner', 'Aurora', 900],
   ['color-cyan', 'color', 'Cyan name', 150], ['color-pink', 'color', 'Pink name', 150], ['color-lime', 'color', 'Lime name', 150], ['color-gold', 'color', 'Gold name', 250],
   ['color-flame', 'color', 'Flame name', 500], ['color-rainbow', 'color', 'Rainbow name', 1000],
+  ['frame-galaxy', 'frame', 'Galaxy frame', 0], ['frame-lava', 'frame', 'Lava frame', 0], ['frame-glitch', 'frame', 'Glitch frame', 0], ['banner-cherry', 'banner', 'Cherry blossom', 0], ['banner-matrix', 'banner', 'Code rain', 0], ['banner-storm', 'banner', 'Thunderstorm', 0],
+  ['title-clipper', 'title', 'Clip machine', 0], ['title-prankster', 'title', 'Certified prankster', 0],
   ['title-rookie', 'title', 'Rookie', 50], ['title-owl', 'title', 'Night owl', 200], ['title-sharp', 'title', 'Sharpshooter', 300], ['title-speed', 'title', 'Speedrunner', 300],
   ['title-collector', 'title', 'Collector', 400], ['title-og', 'title', 'DB10 OG', 800], ['title-legend', 'title', 'Legend', 1500],
 ].map(([id, type, name]) => ({ id, type, name, rarity: RARITY[id], price: PRICE[RARITY[id]] })).sort((a, b) => a.price - b.price);
@@ -233,10 +235,11 @@ function questView(g, u) {
   return questsOf(g, q.d, u).map(x => ({ ...x, have: Math.min(x.goal, haveOf(x, p) || 0), done: (haveOf(x, p) || 0) >= x.goal, claimed: q.c.includes(x.id) }));
 }
 const lookOf = u => { const e = u.equip || {}; return { f: e.frame || '', c: e.color || '', t: e.title ? (SHOP.find(i => i.id === e.title) || {}).name || '' : '' }; };
+const setLook = u => { const k = key(u.name), look = lookOf(u), lvl = levelOf(xpOf(u)); if (lvl > 1) look.l = lvl; return editJson(LOOKS, l => { if (look.f || look.c || look.t || look.l) l[k] = look; else if (l[k]) delete l[k]; else return false; }, () => ({})).catch(() => null); };
 // analytics: what players do, one file a day; admins see it in the launcher's ANALYTICS tab.
 // Never message text, passwords or notes: only what was done, in which game, and when.
 const ANA = d => `db10/analytics/${d}.json`;
-const TRACK_OPS = new Set(['signup', 'login', 'logout', 'deleteaccount', 'get', 'buy', 'score', 'achieve', 'played', 'claim', 'shopbuy', 'equip', 'giftpts', 'grantpts', 'post', 'review', 'like', 'add', 'accept', 'remove', 'msg', 'submit', 'profile']);
+const TRACK_OPS = new Set(['signup', 'login', 'logout', 'deleteaccount', 'get', 'buy', 'score', 'achieve', 'played', 'claim', 'shopbuy', 'equip', 'giftpts', 'grantpts', 'post', 'review', 'like', 'add', 'accept', 'remove', 'msg', 'submit', 'profile', 'clipput']);
 const CLIENT_EV = new Set(['open', 'tab', 'page', 'install', 'uninstall', 'launch', 'wish', 'big']);
 const FIELDS = ['game', 'board', 'score', 'item', 'slot', 'amount', 'to', 'seconds', 'tab', 'mode', 'up', 'ids', 'v', 'os'];
 const pick = o => { const r = {}; for (const f of FIELDS) { let v = o[f]; if (v === undefined || v === null || v === '') continue; if (Array.isArray(v)) v = v.slice(0, 10).map(x => String(x).slice(0, 40)); else if (typeof v === 'string') v = v.slice(0, 60); else if (typeof v !== 'number' && typeof v !== 'boolean') continue; r[f] = v; } return r; };
@@ -270,6 +273,18 @@ const cgameView = (c, origin) => ({ id: c.id, name: c.name, tagline: c.tagline, 
   features: [`Made by ${c.creator}, a DB10 player`, c.tagline].filter(Boolean), news: [{ date: new Date(c.liveAt || c.at).toISOString().slice(0, 10), text: c.status === 'live' ? 'Added to DB10.' : 'Waiting for review.' }],
   version: c.version || '', size: c.size || 0, zip: c.version ? `${origin}/api/account?op=download&game=${c.id}` : '', url: '', price: 'Free',
   image: `${origin}/api/account?op=cover&id=${c.id}&v=${c.coverAt || 0}`, icon: `${origin}/api/account?op=cover&id=${c.id}&v=${c.coverAt || 0}`, comingSoon: !c.version });
+// 🎬 shared clips: short videos kept in parts. Space is small, so only the newest ones stay (24 in all, 6 a player)
+const CLIPS = 'db10/clips/index.json', CLIP_MAX = 4_000_000, CLIP_PART = 1_200_000, CLIPS_ALL = 24, CLIPS_EACH = 6;
+const clipPath = (id, i) => `db10/clips/${id}/${i}`, clipKeys = c => [...Array.from({ length: c.n }, (_, i) => clipPath(c.id, i)), imgPath(c.id)];
+const clipView = c => ({ id: c.id, name: c.name, game: c.game, title: c.title, type: c.type, size: c.size, secs: c.secs, w: c.w, h: c.h, at: c.at });
+async function dropClips(test) { const gone = []; await editJson(CLIPS, l => { gone.length = 0; for (let i = l.length - 1; i >= 0; i--) if (test(l[i])) gone.push(...l.splice(i, 1)); return gone.length ? true : false; }).catch(() => null); await removeBlobs(gone.flatMap(clipKeys)); return gone.length; }
+// ☁️ save folders of games from anywhere (Steam, your PC…): zipped by the launcher, kept in parts, one version per game
+const FS_PART = 1_200_000, FS_GAME = 8_000_000, FS_ALL = 20_000_000, fsIndex = n => `db10/saves/${key(n)}/files.json`, fsPath = (n, g, v, i) => `db10/saves/${key(n)}/f-${g}/${v}/${i}`;
+// ⭐ levels: minutes played + every achievement (DB10's own for any game, and each game's)
+const GACH = new Set(['start', 'h1', 'h10', 'h50', 'h100', 's10', 'week', 'long', 'clip', 'owl']);
+const xpOf = u => Object.values(u.ga || {}).reduce((t, g) => t + (g.m || 0) + (g.ids || []).length * 50, 0) + Object.values(u.ach || {}).reduce((t, a) => t + a.length * 75, 0);
+const levelOf = xp => Math.floor(Math.sqrt(xp / 60)) + 1; // level 2 after an hour, 5 after 16, 10 after 81
+const showOf = u => ({ games: (u.show || {}).games || [], status: (u.show || {}).status || '', accent: (u.show || {}).accent || '' });
 async function deleteAccount(u) {
   const n = u.name, k = key(n), gone = [];
   for (const o of new Set([...u.friends, ...u.incoming, ...u.outgoing])) await update(o, x => { x.friends = without(x.friends, n); x.incoming = without(x.incoming, n); x.outgoing = without(x.outgoing, n); }).catch(() => {});
@@ -280,12 +295,13 @@ async function deleteAccount(u) {
   await editJson(AVATARS, a => { if (!(k in a)) return false; delete a[k]; }, () => ({}));
   await editJson(LOOKS, a => { if (!(k in a)) return false; delete a[k]; }, () => ({})).catch(() => null);
   await editJson(ACT, l => { const n0 = l.length; for (let i = l.length - 1; i >= 0; i--) if (key(l[i].name) === k || key(l[i].other) === k) l.splice(i, 1); return l.length !== n0; }).catch(() => {});
+  await dropClips(c => key(c.name) === k);
   const chats = (await listPaths('db10/chat/')).filter(p => p.split('/').pop().replace('.json', '').split('__').includes(k));
   await removeBlobs([...gone, ...chats, ...await listPaths(`db10/saves/${k}/`), `db10/avatars/${k}`, `db10/users/${k}.json`]);
   if (!HAS_BLOB) memory.delete(k);
 }
 const reviewView = list => ({ up: list.filter(r => r.up).length, down: list.filter(r => !r.up).length, list: list.slice().sort((a, b) => b.at - a.at).slice(0, 30) });
-const pub = u => ({ events: u.events || [], name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing, bio: u.bio || '', avatar: u.avatar || 0, owned: u.owned || [], unread: u.unread || {}, ach: u.ach || {}, admin: isAdmin(u.name), pts: ptsOf(u), inv: u.inv || [], equip: u.equip || {}, gifts: (u.gifts || []).slice(-20) });
+const pub = u => ({ events: u.events || [], name: u.name, created: u.created, friends: u.friends, incoming: u.incoming, outgoing: u.outgoing, bio: u.bio || '', avatar: u.avatar || 0, owned: u.owned || [], unread: u.unread || {}, ach: u.ach || {}, admin: isAdmin(u.name), pts: ptsOf(u), inv: u.inv || [], equip: u.equip || {}, gifts: (u.gifts || []).slice(-20), ga: Object.fromEntries(Object.entries(u.ga || {}).map(([g, x]) => [g, x.ids || []])), xp: Math.round(xpOf(u)), lvl: levelOf(xpOf(u)), show: showOf(u) });
 const without = (list, n) => list.filter(x => key(x) !== key(n));
 const has = (list, n) => list.some(x => key(x) === key(n));
 
@@ -314,6 +330,20 @@ export async function GET(request) {
     if (op === 'avatar') { const n = q.get('name') || ''; return NAME.test(n) ? image(await readBin(`db10/avatars/${key(n)}`), 'public, max-age=86400') : json({ error: 'Not found.' }, 404); }
     if (op === 'avatars') { const [a, l] = await Promise.all([readJson(AVATARS), readJson(LOOKS)]); return json({ avatars: a.v || {}, looks: l.v || {} }); }
     if (op === 'shop') return json({ items: SHOP });
+    if (op === 'clip') { const c = ((await readJson(CLIPS)).v || []).find(x => x.id === q.get('id')); return c ? json({ clip: clipView(c) }) : json({ error: 'This clip is gone. Only the newest clips are kept.' }, 404); }
+    if (op === 'clipdata') {
+      const c = ((await readJson(CLIPS)).v || []).find(x => x.id === q.get('id')); if (!c) return json({ error: 'Not found.' }, 404);
+      let i = 0; const stream = new ReadableStream({ async pull(ctl) { if (i >= c.n) return ctl.close(); const b = await readBin(clipPath(c.id, i++)); if (!b) return ctl.error(new Error('part missing')); ctl.enqueue(new Uint8Array(await new Response(b.stream).arrayBuffer())); } });
+      return new Response(stream, { headers: { 'content-type': c.type, 'cache-control': 'public, max-age=86400, s-maxage=86400', 'x-content-type-options': 'nosniff', ...CORS } });
+    }
+    if (op === 'fslist' || op === 'fsget') {
+      const me = await whoAmI(request); if (!me) return json({ error: 'Please sign in again.' }, 401);
+      const l = (await readJson(fsIndex(me.user.name))).v || {};
+      if (op === 'fslist') return json({ saves: l });
+      const f = l[game], i = +q.get('i'); if (!f || f.v !== q.get('v') || !(i >= 0 && i < f.n)) return json({ error: 'That save is gone.' }, 404);
+      const b = await readBin(fsPath(me.user.name, game, f.v, i)); if (!b) return json({ error: 'That save is damaged.' }, 404);
+      return json({ data: Buffer.from(await new Response(b.stream).arrayBuffer()).toString('base64') });
+    }
     if (op === 'cover') { const id = q.get('id') || ''; return CID.test(id) ? image(await readBin(`db10/cgames/${id}/cover`), 'public, max-age=86400') : json({ error: 'Not found.' }, 404); }
     if (op === 'event') {
       const c = challengeOf(weekNow()), done = (await readJson(`db10/events/${c.week}.json`)).v || [];
@@ -345,7 +375,7 @@ export async function GET(request) {
     if (op === 'profile') {
       const n = q.get('name') || ''; const { user } = NAME.test(n) ? await store.read(n) : { user: null };
       if (!user) return json({ error: 'There is no player with that name.' }, 404);
-      return json({ profile: { name: user.name, bio: user.bio || '', avatar: user.avatar || 0, created: user.created, friends: user.friends.length, ach: Object.values(user.ach || {}).reduce((t, a) => t + a.length, 0), admin: isAdmin(user.name), banned: !!user.banned, equip: user.equip || {}, look: lookOf(user) } });
+      return json({ profile: { name: user.name, bio: user.bio || '', avatar: user.avatar || 0, created: user.created, friends: user.friends.length, admin: isAdmin(user.name), banned: !!user.banned, equip: user.equip || {}, look: lookOf(user), xp: Math.round(xpOf(user)), lvl: levelOf(xpOf(user)), ach: Object.values(user.ach || {}).reduce((t, a) => t + a.length, 0) + Object.values(user.ga || {}).reduce((t, g) => t + (g.ids || []).length, 0), show: { ...showOf(user), games: showOf(user).games.map(g => ({ ...g, m: Math.round(((user.ga || {})[g.id] || {}).m || 0) })) } } });
     }
     if (op === 'board') {
       const board = q.get('board') || ''; if (!GAME.test(game) || !GAME.test(board)) return json({ error: 'Unknown board.' }, 400);
@@ -523,6 +553,59 @@ async function handlePost(request) {
       const u = structuredClone(me.user); todayOf(u);
       return json({ day: u.q.d, ends: (u.q.d + 1) * DAY, pts: ptsOf(u), quests: Object.fromEntries(games.map(g => [g.id, questView(g, u)])) });
     }
+    if (b.op === 'clipput') { // one part of a clip; the last one makes it visible
+      const id = String(b.id || ''), n = +b.n, i = +b.i, type = ['video/webm', 'video/mp4'].includes(b.type) ? b.type : null;
+      if (!POST_ID.test(id) || !type || !Number.isInteger(n) || !Number.isInteger(i) || n < 1 || n > 4 || i < 0 || i >= n) return json({ error: 'Bad clip.' }, 400);
+      const buf = Buffer.from(String(b.data || ''), 'base64'); if (!buf.length || buf.length > CLIP_PART) return json({ error: 'That clip is too big to share.' }, 413);
+      const mine = ((await readJson(CLIPS)).v || []); if (mine.some(c => c.id === id)) return json({ error: 'That clip is already shared.' }, 409);
+      const last = mine.filter(c => key(c.name) === key(myName)).pop(); if (last && Date.now() - last.at < 20_000) return json({ error: 'Wait a few seconds before sharing another clip.' }, 429);
+      const own = `${key(myName)}-${id}`.toLowerCase(); // parts wait under your own name until the clip is complete, so nobody can write into someone else's
+      const tmp = k => `db10/clips/tmp/${own}/${k}`; await writeBin(tmp(i), buf, type); if (HAS_KV) await kv('EXPIRE', tmp(i), '900').catch(() => null);
+      if (i < n - 1) return json({ ok: true });
+      const parts = await Promise.all(Array.from({ length: n }, (_, k) => readBin(tmp(k)))); if (parts.some(x => !x)) return json({ error: 'Part of the clip got lost. Try again.' }, 400);
+      const size = parts.reduce((t, x) => t + x.size, 0); if (size > CLIP_MAX) { await removeBlobs(parts.map((_, k) => tmp(k))); return json({ error: 'That clip is too big to share.' }, 413); }
+      const im = imageData(b.poster, 400_000), num = (v, max) => Math.max(0, Math.min(max, Math.round(+v || 0)));
+      for (let k = 0; k < n; k++) await writeBin(clipPath(id, k), Buffer.from(await new Response(parts[k].stream).arrayBuffer()), type);
+      if (im) await writeBin(imgPath(id), im.buf, im.type);
+      const c = { id, name: myName, game: GAME.test(String(b.game || '')) ? b.game : '', title: clean(String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 80)), n, type, size, secs: num(b.secs, 120), w: num(b.w, 4000), h: num(b.h, 4000), at: Date.now() };
+      const gone = []; await editJson(CLIPS, l => { gone.length = 0; l.push(c); const own2 = l.filter(x => key(x.name) === key(myName)); for (const x of own2.slice(0, Math.max(0, own2.length - CLIPS_EACH))) gone.push(...l.splice(l.indexOf(x), 1)); while (l.length > CLIPS_ALL) gone.push(l.shift()); });
+      await removeBlobs([...parts.map((_, k) => tmp(k)), ...gone.flatMap(clipKeys)]);
+      return json({ clip: clipView(c) });
+    }
+    if (b.op === 'delclip') { const n = await dropClips(c => c.id === b.id && (key(c.name) === key(myName) || isAdmin(myName))); return json(n ? { ok: true } : { error: 'You can only delete your own clips.' }, n ? 200 : 400); }
+    if (b.op === 'fsput') { // one part of a zipped save folder; the last one replaces the old version
+      const game = String(b.game || ''), v = String(b.v || ''), n = +b.n, i = +b.i;
+      if (!GAME.test(game) || !/^[a-z0-9]{6,20}$/.test(v) || !Number.isInteger(n) || !Number.isInteger(i) || n < 1 || n > 7 || i < 0 || i >= n) return json({ error: 'Bad save.' }, 400);
+      const buf = Buffer.from(String(b.data || ''), 'base64'); if (!buf.length || buf.length > FS_PART) return json({ error: 'That save is too big for the cloud.' }, 413);
+      const p = k => fsPath(myName, game, v, k); await writeBin(p(i), buf, 'application/zip');
+      if (i < n - 1) return json({ ok: true });
+      const parts = await Promise.all(Array.from({ length: n }, (_, k) => readBin(p(k)))), size = parts.reduce((t, x) => t + (x ? x.size : 0), 0); let err = parts.some(x => !x) ? 'Part of the save got lost.' : size > FS_GAME ? 'That save is too big for the cloud (8 MB).' : null, old = null;
+      const meta = { v, n, size, at: Date.now(), device: String(b.device || '').slice(0, 40), pc: String(b.pc || '').slice(0, 40), rel: String(b.rel || '').slice(0, 300), hash: String(b.hash || '').slice(0, 64), name: String(b.gname || '').slice(0, 60) };
+      if (!err) await editJson(fsIndex(myName), l => { err = null; old = l[game] || null; const all = Object.entries(l).reduce((t, [g, x]) => t + (g === game ? 0 : x.size), size); if (all > FS_ALL) { err = 'Your cloud is full (20 MB). Remove a cloud save from another game first.'; return false; } l[game] = meta; }, () => ({}));
+      if (err) { await removeBlobs(parts.map((_, k) => p(k))); return json({ error: err }, 413); }
+      if (old && old.v !== v) await removeBlobs(Array.from({ length: old.n }, (_, k) => fsPath(myName, game, old.v, k)));
+      return json({ save: meta });
+    }
+    if (b.op === 'fsdel') { const game = String(b.game || ''); let old = null; await editJson(fsIndex(myName), l => { old = l[game]; if (!old) return false; delete l[game]; }, () => ({})); if (old) await removeBlobs(Array.from({ length: old.n }, (_, k) => fsPath(myName, game, old.v, k))); return json({ ok: true }); }
+    if (b.op === 'gsync') { // the launcher's own achievements and play time, for your level (kept per game, the highest wins)
+      const added = {}; let first = false; const before = levelOf(xpOf(me.user));
+      const u = await update(myName, x => {
+        for (const k of Object.keys(added)) delete added[k]; first = !x.ga; x.ga = x.ga || {}; let ch = first;
+        for (const [g, v] of Object.entries(b.games || {}).slice(0, 200)) {
+          if (!GAME.test(g) || !v || typeof v !== 'object' || (!x.ga[g] && Object.keys(x.ga).length >= 200)) continue;
+          const o = x.ga[g] || { m: 0, ids: [] }, m = Math.max(o.m, Math.min(300000, Math.round(+v.m || 0))), ids = [...new Set([...o.ids, ...[].concat(v.ids || []).filter(i => GACH.has(i))])], neu = ids.filter(i => !o.ids.includes(i));
+          if (m !== o.m || neu.length) { x.ga[g] = { m, ids }; ch = true; if (neu.length) added[g] = neu; }
+        }
+        return ch ? undefined : false;
+      });
+      const lvl = levelOf(xpOf(u)); if (lvl !== before || first) await setLook(u);
+      return json({ me: pub(u), added, first, up: lvl > before ? lvl : 0 });
+    }
+    if (b.op === 'show') { // what your profile shows off
+      const games = [].concat(b.games || []).slice(0, 3).filter(g => g && GAME.test(String(g.id || ''))).map(g => ({ id: g.id, name: clean(String(g.name || '').slice(0, 60)) }));
+      const u = await update(myName, x => { x.show = { games, status: clean(String(b.status || '').replace(/\s+/g, ' ').trim().slice(0, 60)), accent: /^#[0-9a-f]{6}$/i.test(b.accent || '') ? b.accent : '' }; });
+      return json({ me: pub(u) });
+    }
     if (b.op === 'played') { // the launcher says how long a game was open (at most 4 hours at a time)
       const g = (await catalogOf(request)).find(x => x.id === b.game); if (!g) return json({ error: 'Unknown game.' }, 400);
       const secs = Math.max(0, Math.min(4 * 3600, Number(b.seconds) || 0));
@@ -572,7 +655,7 @@ async function handlePost(request) {
       const it = b.item ? SHOP.find(i => i.id === b.item && i.type === b.slot) : null;
       if (b.item && (!it || !(me.user.inv || []).includes(it.id))) return json({ error: "You don't have that yet." }, 400);
       const u = await update(myName, x => { x.equip = { ...(x.equip || {}) }; if (it) x.equip[b.slot] = it.id; else delete x.equip[b.slot]; });
-      const look = lookOf(u); await editJson(LOOKS, l => { if (look.f || look.c || look.t) l[key(myName)] = look; else if (l[key(myName)]) delete l[key(myName)]; else return false; }, () => ({})).catch(() => null);
+      await setLook(u);
       return json({ me: pub(u) });
     }
     if (b.op === 'get') { // add a game to the player's library (free games; a paid one needs buying first)
@@ -670,12 +753,14 @@ async function handlePost(request) {
       const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ''));
       if (b.image && !m) return json({ error: 'That picture type is not supported.' }, 400);
       if (m && m[2].length > 3_000_000) return json({ error: 'That picture is too big (2 MB max).' }, 413);
-      if (!text && !m) return json({ error: 'Write something or add a picture.' }, 400);
+      const clip = b.clip ? ((await readJson(CLIPS)).v || []).find(c => c.id === b.clip && key(c.name) === key(myName)) : null;
+      if (b.clip && !clip) return json({ error: 'That clip is gone.' }, 400);
+      if (!text && !m && !clip) return json({ error: 'Write something or add a picture.' }, 400);
       const { v } = await readJson(FEED); const last = (v || []).filter(p => key(p.name) === key(myName)).pop();
       if (last && Date.now() - last.at < 20_000) return json({ error: 'Wait a few seconds before posting again.' }, 429);
       const id = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
       if (m) await writeBin(imgPath(id), Buffer.from(m[2], 'base64'), m[1]);
-      const post = { id, name: myName, game, text, img: !!m, w: Math.round(+b.w || 0) || null, h: Math.round(+b.h || 0) || null, at: Date.now(), likes: [] };
+      const post = { id, name: myName, game, text, img: !!m, clip: clip ? clip.id : null, w: Math.round(+b.w || 0) || null, h: Math.round(+b.h || 0) || null, at: Date.now(), likes: [] };
       await editFeed(list => { list.push(post); });
       await logEvent({ type: 'post', name: myName, game, id });
       return json({ post: postView(post, myName) });
@@ -689,10 +774,11 @@ async function handlePost(request) {
       const out = await editFeed(list => {
         const i = list.findIndex(p => p.id === id); if (i < 0) return { error: 'That post is gone.' };
         const p = list[i];
-        if (b.op === 'delpost') { if (key(p.name) !== key(myName) && !isAdmin(myName)) return { error: 'You can only delete your own posts.' }; list.splice(i, 1); return { ok: true }; }
+        if (b.op === 'delpost') { if (key(p.name) !== key(myName) && !isAdmin(myName)) return { error: 'You can only delete your own posts.' }; list.splice(i, 1); return { ok: true, clip: p.clip }; }
         p.likes = p.likes.includes(key(myName)) ? p.likes.filter(x => x !== key(myName)) : [...p.likes, key(myName)];
         return { post: postView(p, myName) };
       });
+      if (out.clip) await dropClips(c => c.id === out.clip);
       return json(out, out.error ? 400 : 200);
     }
     if (b.op === 'logout') { await update(myName, u => { u.tokens = (u.tokens || []).filter(h => h !== sha(me.token)); }); return json({ ok: true }); }

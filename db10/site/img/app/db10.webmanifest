@@ -1,0 +1,1 @@
+{"name": "DB10", "short_name": "DB10", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#000000", "theme_color": "#000000", "icons": [{"src": "/img/app/db10-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any"}, {"src": "/img/app/db10-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}

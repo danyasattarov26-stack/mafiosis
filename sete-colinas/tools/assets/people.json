@@ -1,0 +1,268 @@
+{
+"people": [
+[
+"m02",
+"Male_Adult_02"
+],
+[
+"m04",
+"Male_Adult_04"
+],
+[
+"m05",
+"Male_Adult_05"
+],
+[
+"m06",
+"Male_Adult_06"
+],
+[
+"m07",
+"Male_Adult_07"
+],
+[
+"m09",
+"Male_Adult_09"
+],
+[
+"m10",
+"Male_Adult_10"
+],
+[
+"m13",
+"Male_Adult_13"
+],
+[
+"m17",
+"Male_Adult_17"
+],
+[
+"f01",
+"Female_Adult_01"
+],
+[
+"f02",
+"Female_Adult_02"
+],
+[
+"f05",
+"Female_Adult_05"
+],
+[
+"f07",
+"Female_Adult_07"
+],
+[
+"f09",
+"Female_Adult_09"
+],
+[
+"f14",
+"Female_Adult_14"
+],
+[
+"f15",
+"Female_Adult_15"
+],
+[
+"f17",
+"Female_Adult_17"
+],
+[
+"bm2",
+"Business_Male_02"
+],
+[
+"bf1",
+"Business_Female_01"
+],
+[
+"bm7",
+"Business_Male_07"
+],
+[
+"entregas",
+"Delivery_Male_01"
+],
+[
+"psp1",
+"Police_Male_03"
+],
+[
+"psp2",
+"Police_Female_01"
+],
+[
+"psp3",
+"Police_Male_06"
+],
+[
+"guarda",
+"Security_Male_01"
+],
+[
+"piloto",
+"Pilot_Male_02"
+],
+[
+"medico",
+"Medical_Male_02"
+],
+[
+"obras",
+"Construction_Male_08"
+]
+],
+"bones": [
+"Bip01",
+"Bip01 Pelvis",
+"Bip01 Spine",
+"Bip01 Spine1",
+"Bip01 Spine2",
+"Bip01 Neck",
+"Bip01 Head",
+"Bip01 L Clavicle",
+"Bip01 L UpperArm",
+"Bip01 L Forearm",
+"Bip01 L Hand",
+"Bip01 L Finger0",
+"Bip01 L Finger01",
+"Bip01 L Finger02",
+"Bip01 L Finger1",
+"Bip01 L Finger11",
+"Bip01 L Finger12",
+"Bip01 L Finger2",
+"Bip01 L Finger21",
+"Bip01 L Finger22",
+"Bip01 L Finger3",
+"Bip01 L Finger31",
+"Bip01 L Finger32",
+"Bip01 L Finger4",
+"Bip01 L Finger41",
+"Bip01 L Finger42",
+"Bip01 L Thigh",
+"Bip01 L Calf",
+"Bip01 L Foot",
+"Bip01 L Toe0",
+"Bip01 R Clavicle",
+"Bip01 R UpperArm",
+"Bip01 R Forearm",
+"Bip01 R Hand",
+"Bip01 R Finger0",
+"Bip01 R Finger01",
+"Bip01 R Finger02",
+"Bip01 R Finger1",
+"Bip01 R Finger11",
+"Bip01 R Finger12",
+"Bip01 R Finger2",
+"Bip01 R Finger21",
+"Bip01 R Finger22",
+"Bip01 R Finger3",
+"Bip01 R Finger31",
+"Bip01 R Finger32",
+"Bip01 R Finger4",
+"Bip01 R Finger41",
+"Bip01 R Finger42",
+"Bip01 R Thigh",
+"Bip01 R Calf",
+"Bip01 R Foot",
+"Bip01 R Toe0"
+],
+"clips": [
+[
+"m_walk",
+"m_walk_neutral_01",
+"xy"
+],
+[
+"m_run",
+"m_run_neutral_01",
+"xy"
+],
+[
+"m_sprint",
+"m_run_fast_01",
+"xy"
+],
+[
+"f_walk",
+"f_walk_neutral_01",
+"xy"
+],
+[
+"f_run",
+"f_run_neutral_01",
+"xy"
+],
+[
+"m_idle",
+"m_idle_neutral_01",
+"static"
+],
+[
+"m_idle2",
+"m_idle_breathe_01",
+"static"
+],
+[
+"m_look",
+"m_idle_look_around_01",
+"static"
+],
+[
+"m_phone",
+"m_cell_phone_talk_01",
+"static"
+],
+[
+"m_talk",
+"m_gestic_talk_neutral_01",
+"static"
+],
+[
+"m_listen",
+"m_gestic_listen_neutral_01",
+"static"
+],
+[
+"m_sit",
+"m_sit_chair_idle_neutral_01",
+"static"
+],
+[
+"m_photo",
+"m_take_picture",
+"static"
+],
+[
+"m_wave",
+"m_wave_01",
+"static"
+],
+[
+"f_idle",
+"f_idle_neutral_01",
+"static"
+],
+[
+"f_idle2",
+"f_idle_breathe_01",
+"static"
+],
+[
+"f_look",
+"f_idle_look_around_01",
+"static"
+],
+[
+"f_text",
+"f_cell_phone_textmessage",
+"static"
+],
+[
+"f_talk",
+"f_gestic_talk_neutral_01",
+"static"
+]
+]
+}
