@@ -101,6 +101,7 @@ export class Game {
       this.controls = new FlatControls(canvas, ui);
     }
     addEventListener('resize', () => { if (r.xr.isPresenting) return; r.setSize(innerWidth, innerHeight, false); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); });
+    this.look();
     (window as any).__game = this;
   }
 

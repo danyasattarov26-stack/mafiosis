@@ -12,9 +12,9 @@
   html,body{margin:0;height:100%;background:#f6c98a;color:#33223d;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   body.playing{overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #ui{position:fixed;inset:0;pointer-events:none} #ui>*{pointer-events:auto}
-  #title{position:fixed;inset:0;overflow:auto;background:url(/title.webp) 72% 50%/cover #f6c98a;display:flex;align-items:center}
-  .card{margin:24px auto 24px clamp(16px,7vw,110px);width:min(400px,calc(100vw - 32px));box-sizing:border-box;background:#fff8ecf2;border-radius:28px;padding:28px;box-shadow:0 18px 60px #3a1d3a55}
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:1} #ui>*{pointer-events:auto}
+  #title{position:fixed;inset:0;overflow:auto;background:url(/title.webp) 72% 50%/cover #f6c98a;display:flex}
+  .card{margin:auto auto auto clamp(16px,7vw,110px);width:min(400px,calc(100vw - 32px));box-sizing:border-box;background:#fff8ecf2;border-radius:28px;padding:28px;box-shadow:0 18px 60px #3a1d3a55}
   h1{font-size:54px;line-height:1;letter-spacing:-2px;margin:0 0 8px;font-weight:900;color:#e2622e} .card p{margin:0 0 18px;font-size:17px;line-height:1.4}
   button{font:800 19px system-ui;border:0;border-radius:16px;padding:16px 20px;cursor:pointer;background:#e9dcef;color:#33223d} button:disabled{opacity:.5;cursor:default}
   button:focus-visible,input:focus-visible{outline:3px solid #33223d;outline-offset:2px}
