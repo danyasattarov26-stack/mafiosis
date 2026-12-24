@@ -1,5 +1,6 @@
 // The trees: jacarandas, street trees and olives baked from scans (real leaf clusters photographed onto cards on
 // their own trunks), plus the umbrella pine and the date palm. Full detail near you, light copies beyond, wind in both.
+import { smaller } from "../core/oneByOne";
 import * as THREE from "three";
 import type { Tree } from "./cityGen";
 import { preset } from "../core/settings";
@@ -25,7 +26,7 @@ export async function loadArvores() {
   const base = `${import.meta.env.BASE_URL}models/arvores/`;
   const [idx, buf] = await Promise.all([fetch(`${base}arvores.json`).then((r) => r.json()), fetch(`${base}arvores.bin`).then((r) => r.arrayBuffer())]);
   const tl = new THREE.TextureLoader(), tex = new Map<string, Promise<THREE.Texture>>();
-  const get = (n: string, srgb: boolean) => { let p = tex.get(n); if (!p) { p = tl.loadAsync(`${base}${n}.webp`).then((t) => { t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }); tex.set(n, p); } return p; };
+  const get = (n: string, srgb: boolean) => { let p = tex.get(n); if (!p) { p = tl.loadAsync(`${base}${n}.webp`).then((t) => { t.flipY = false; t.anisotropy = 4; smaller(t); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }); tex.set(n, p); } return p; };
   const geo = ([o, n]: [number, number]): Lod => {
     const g = new THREE.BufferGeometry(), c = new Uint8Array(buf, o + n * 13, n), rgb = new Uint8Array(n * 3);
     const p = new Int16Array(buf, o, n * 3), pos = new Float32Array(n * 3);

@@ -1,6 +1,7 @@
 // Life in the street: scooters and bins at the kerb, café tables with somebody sat at them, potted plants, posters
 // and paint on the walls, drain covers, washing lines and festa garlands overhead. Everything loose is a real
 // object: drive through a terrace and it scatters.
+import { smaller } from "../core/oneByOne";
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -58,7 +59,7 @@ export class StreetLife {
   ready: Promise<void>;
   constructor(private scene: THREE.Scene, private city: CityRenderer, shadows: boolean) {
     const big = this.q !== "low";
-    const tx = new THREE.TextureLoader().load(BASE + "models/rua/paredes.webp"); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true;
+    const tx = new THREE.TextureLoader().load(BASE + "models/rua/paredes.webp", (t) => smaller(t, 1024)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.generateMipmaps = true;
     const pg = new THREE.PlaneGeometry(1, 1), cell = new THREE.InstancedBufferAttribute(new Float32Array(500 * 4), 4); pg.setAttribute("aCell", cell);
     const pm = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.85, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
     pm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aCell;").replace("#include <uv_vertex>", "#include <uv_vertex>\n vMapUv = aCell.xy + uv * aCell.zw;"); };

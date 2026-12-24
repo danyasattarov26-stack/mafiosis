@@ -3,8 +3,8 @@
 // the waves you see are the very waves out there.
 import * as THREE from "three";
 import { WORLD_W, WORLD_X0, WORLD_Z0, HEIGHT_RES, WORLD_D } from "../config";
-import { heightAt, HNX, HNZ } from "../world/heightmap";
-import { DEEP, sea, seaData, TRAINS } from "../world/sea";
+import { heightAt } from "../world/heightmap";
+import { SM, SNX, SNZ, DEEP, sea, seaData, TRAINS } from "../world/sea";
 import { mapCanvas, MAP_PX, mx, mz } from "./mapArt";
 
 /** wave height → colour; the legend uses the same stops */
@@ -69,7 +69,7 @@ export class WaveMap {
     const key = `${this.x | 0},${this.z | 0},${this.view | 0}`; if (key === this.built) return; this.built = key;
     const a = this.geo.attributes.aG as THREE.BufferAttribute, p = this.geo.attributes.position as THREE.BufferAttribute, o = a.array as Float32Array, px = seaData.px;
     for (let k = 0; k < p.count; k++) {
-      const X = this.x + p.getX(k) * this.view, Z = this.z + p.getZ(k) * this.view, u = Math.min(HNX - 1.01, Math.max(0, (X - WORLD_X0) / HEIGHT_RES)), v = Math.min(HNZ - 1.01, Math.max(0, (Z - WORLD_Z0) / HEIGHT_RES)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = (j * HNX + i) * 2, w = HNX * 2;
+      const X = this.x + p.getX(k) * this.view, Z = this.z + p.getZ(k) * this.view, u = Math.min(SNX - 1.01, Math.max(0, (X - WORLD_X0) / SM)), v = Math.min(SNZ - 1.01, Math.max(0, (Z - WORLD_Z0) / SM)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = (j * SNX + i) * 2, w = SNX * 2;
       const g = (e: number) => (px[q + e] * (1 - fu) + px[q + 2 + e] * fu) * (1 - fv) + (px[q + w + e] * (1 - fu) + px[q + w + 2 + e] * fu) * fv;
       o[k * 3] = X < WORLD_X0 || X > WORLD_X0 + WORLD_W || Z < WORLD_Z0 || Z > WORLD_Z0 + WORLD_D ? -1 : heightAt(X, Z); o[k * 3 + 1] = g(0) / 255 * DEEP; o[k * 3 + 2] = g(1) / 255;
     }

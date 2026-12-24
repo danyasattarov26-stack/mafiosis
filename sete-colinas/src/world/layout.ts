@@ -3,7 +3,7 @@
 // Coordinates: x = east, z = south (north is -z), metres. Water level is y = 0.
 import { clamp } from "../core/math";
 import { HEIGHT_RES, WORLD_D, WORLD_W, WORLD_X0, WORLD_X1, WORLD_Z0, WORLD_Z1 } from "../config";
-import { data, G, GROUND_RES, PARISH_RES } from "./data";
+import { cover, data, G, GROUND_RES, PARISH_RES } from "./data";
 import { heights, HNX, HNZ } from "./heightmap";
 
 // ---------- architectural styles ----------
@@ -54,7 +54,7 @@ export function groundAt(x: number, z: number): number {
   const n = data.groundW;
   const i = Math.floor((x - WORLD_X0) / GROUND_RES), j = Math.floor((z - WORLD_Z0) / GROUND_RES);
   if (i < 0 || j < 0 || i >= n || j >= data.groundH) return G.Water;
-  return data.ground[j * n + i];
+  return cover(j * n + i);
 }
 /** index into data.world.parishes, or -1 (none / water) */
 export function parishAt(x: number, z: number) {
@@ -151,15 +151,19 @@ export function buildShore() {
       d[k] = v;
     }
   };
-  pass(din); pass(dout);
+  pass(din); pass(dout); SQ = 1; SX = HNX;
   shore = new Int16Array(N * NZ); // quarter metres
   for (let k = 0; k < N * NZ; k++) shore[k] = Math.max(-32000, Math.min(32000, (din[k] > 0 ? din[k] - 0.5 : -(dout[k] - 0.5)) * HEIGHT_RES * 4));
 }
+/** phones have it every 40 m */
+let SQ = 2, SX = Math.ceil(HNX / 2);
+export const setShore = (s: Int16Array) => { shore = s; };
+export const getShore = () => shore!;
 export function landDistance(x: number, z: number) {
   if (!shore) return heights.length ? 1 : 1;
-  const fx = clamp((x - WORLD_X0) / HEIGHT_RES, 0, HNX - 1.001), fz = clamp((z - WORLD_Z0) / HEIGHT_RES, 0, HNZ - 1.001);
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * HNX + i;
-  return ((shore[k] * (1 - u) + shore[k + 1] * u) * (1 - v) + (shore[k + HNX] * (1 - u) + shore[k + HNX + 1] * u) * v) / 4;
+  const fx = clamp((x - WORLD_X0) / HEIGHT_RES / SQ, 0, SX - 1.001), fz = clamp((z - WORLD_Z0) / HEIGHT_RES / SQ, 0, Math.ceil(HNZ / SQ) - 1.001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * SX + i;
+  return ((shore[k] * (1 - u) + shore[k + 1] * u) * (1 - v) + (shore[k + SX] * (1 - u) + shore[k + SX + 1] * u) * v) / 4;
 }
 export const isBeach = (x: number, z: number) => groundAt(x, z) === G.Sand;
 

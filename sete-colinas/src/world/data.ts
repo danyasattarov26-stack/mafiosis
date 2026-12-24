@@ -1,4 +1,4 @@
-import { IS_TOUCH } from "../config";
+import { IS_TOUCH, LITE } from "../config";
 import { TINY } from "../core/settings";
 // The real Lisbon, baked offline from Overture Maps (OpenStreetMap) and Terrarium elevation by tools/osm/bake.py:
 // height grid, ground cover raster, parish raster, road graph, building boxes and named places.
@@ -46,6 +46,9 @@ export const data = {
   bBoxes: new Float32Array(0), bName: new Uint16Array(0), bCls: new Uint8Array(0), bCount: 0,
 };
 
+/** the ground cover code of cell k (phones keep two cells to a byte) */
+export const cover = LITE() ? (k: number) => (data.ground[k >> 1] >> ((k & 1) << 2)) & 15 : (k: number) => data.ground[k];
+
 const url = (f: string) => `${import.meta.env.BASE_URL}data/${f}`;
 export const binFile = (f: string) => bin(f);
 async function bin(f: string) {
@@ -77,7 +80,34 @@ const whole = (x: number, z: number) => !IS_TOUCH || Math.hypot(x - 1200, z - 24
 
 const unzig = (v: number) => (v >>> 1) ^ -(v & 1);
 
+/** the phone's map: see tools/lite.cjs. One file at a time, and nothing is kept twice */
+async function loadLite(tick: (n: string) => void) {
+  const m = await fetch(url("m.json")).then((r) => r.json()) as { hx: number; hz: number; gw: number; gh: number; b: number; n: number; e: number; f: number; p: number; roads: RoadsJson };
+  const h = new Int16Array(await bin("m_height.bin")); tick("terrain");
+  for (let j = 0; j < m.hz; j++) for (let i = 1, k = j * m.hx + 1; i < m.hx; i++, k++) h[k] += h[k - 1];
+  data.heightNX = m.hx; data.heightNZ = m.hz; data.heightDm = h;
+  data.groundW = m.gw; data.groundH = m.gh; data.ground = new Uint8Array(await bin("m_ground.bin")); tick("ground");
+  const sb = await bin("m_sea.bin"), sn = Math.ceil(m.hx / 2) * Math.ceil(m.hz / 2); lite.shore = new Int16Array(sb.slice(0, sn * 2)); lite.sea = new Uint8Array(sb.slice(sn * 2)); tick("coast");
+  const pp = await grid("parish.bin"); data.parishW = pp.w; data.parishH = pp.h; data.parish = pp.px;
+  const world = data.world = await fetch(url("world.json")).then((r) => r.json() as Promise<WorldJson>); tick("places");
+  towns = [...world.stations, ...Object.values(world.landmarks)].filter((t) => Math.hypot(t.x - 1200, t.z - 2400) >= (TINY ? 6000 : 9000));
+  const c = await bin("m_city.bin"), roads = data.roads = m.roads; let o = 0; const cut = (bytes: number) => { const s = c.slice(o, o + bytes); o += bytes; return s; };
+  data.bCount = m.b; data.bBoxes = new Float32Array(cut(m.b * 24)); const N = new Float32Array(cut(m.n * 8)), E = new Int32Array(cut(m.e * 24)), len = new Uint32Array(cut(m.f * 4)), pts = new Float32Array(cut(m.p * 4));
+  data.bName = new Uint16Array(cut(m.b * 2)); data.bCls = new Uint8Array(cut(m.b)); tick("buildings");
+  roads.nodes = N; roads.edges = E; const foot: Float32Array[] = []; let q = 0; for (let k = 0; k < m.f; k++) { if (whole(pts[q], pts[q + 1])) foot.push(pts.slice(q, q + len[k])); q += len[k]; } roads.foot = foot;
+  if (TINY) { fewer(); thin(roads, N, E); }
+  tick("roads");
+}
+export const lite = { shore: null as Int16Array | null, sea: null as Uint8Array | null };
+/** small buildings far from the city are left out on phones */
+function fewer() {
+  const B = data.bBoxes, n = data.bCount; let m = 0;
+  for (let k = 0; k < n; k++) { const o = k * 6; if (B[o + 2] * B[o + 3] < 420 && !whole(B[o], B[o + 1])) continue; B.copyWithin(m * 6, o, o + 6); data.bName[m] = data.bName[k]; data.bCls[m++] = data.bCls[k]; }
+  data.bCount = m; data.bBoxes = B.slice(0, m * 6); data.bName = data.bName.slice(0, m); data.bCls = data.bCls.slice(0, m);
+}
+
 export async function loadWorldData(onPart?: (name: string) => void) {
+  if (LITE()) return loadLite((n) => onPart?.(n));
   const tick = (n: string) => <T>(v: T) => { onPart?.(n); return v; };
   const [hb, gp, pp, [roads, rb], world, bb] = await Promise.all([
     bin("height.bin").then(tick("terrain")), grid("ground.bin").then(tick("ground")), grid("parish.bin").then(tick("parishes")),
@@ -108,11 +138,7 @@ export async function loadWorldData(onPart?: (name: string) => void) {
   }
   data.bName = u16.slice(4 * n, 5 * n);
   data.bCls = new Uint8Array(bb.slice(8 + n * 18, 8 + n * 19)); // a copy, so the packed file can be freed
-  if (IS_TOUCH) {
-    let m = 0;
-    for (let k = 0; k < n; k++) { const o = k * 6; if (B[o + 2] * B[o + 3] < 420 && !whole(B[o], B[o + 1])) continue; B.copyWithin(m * 6, o, o + 6); data.bName[m] = data.bName[k]; data.bCls[m++] = data.bCls[k]; }
-    data.bCount = m; data.bBoxes = B.slice(0, m * 6); data.bName = data.bName.slice(0, m); data.bCls = data.bCls.slice(0, m);
-  }
+  if (IS_TOUCH) fewer();
   // LXR1: nodes x, z (zigzag deltas, dm); edges a (delta), b - a, kind, flags, width*10, name+1
   const rv = new DataView(rb), nn = rv.getUint32(4, true), ne = rv.getUint32(8, true);
   let o = 12;
@@ -133,6 +159,7 @@ export async function loadWorldData(onPart?: (name: string) => void) {
   if (IS_TOUCH) thin(roads, N, E);
   // footways as flat x,z float arrays (far smaller than arrays of pairs)
   roads.foot = (roads.foot as unknown as [number, number][][]).filter((pl) => whole(pl[0][0], pl[0][1])).map((pl) => { const f = new Float32Array(pl.length * 2); pl.forEach(([x, z], i) => { f[i * 2] = x; f[i * 2 + 1] = z; }); return f; });
+  if (import.meta.env.DEV) (window as any).__bake?.("load", { data });
 }
 
 /** drop the side streets far from the city and number the road points that are left afresh */

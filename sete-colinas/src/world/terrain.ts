@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CHUNK_SIZE, HEIGHT_RES, WORLD_D, WORLD_W, WORLD_X0, WORLD_X1, WORLD_Z0, WORLD_Z1 } from "../config";
-import { gridH, heights, HNX } from "./heightmap";
+import { gridH, heights, HS, HNX } from "./heightmap";
 import { nightUniform } from "./night";
 import { groundAt, districtAt, type DistrictId } from "./layout";
 import { matTex, MAT_GLSL } from "./materials";
@@ -278,7 +278,7 @@ export function makeTerrainMesh(ci: number, cj: number, step: number, material: 
 export function chunkHeightsForPhysics(ci: number, cj: number) {
   const n = CELLS + 1;
   const out = new Float32Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) out[i * n + j] = heights[(cj * CELLS + j) * HNX + (ci * CELLS + i)];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) out[i * n + j] = heights[(cj * CELLS + j) * HNX + (ci * CELLS + i)] * HS;
   return out;
 }
 

@@ -2,14 +2,15 @@ import { WONDERLAND } from "../world/wonderland";
 // The city map, drawn once into a canvas: hill-shaded land coloured by ground cover, the river, buildings,
 // roads, bridges and the tram line. Shared by the minimap and the full-screen map, which draw the roads near
 // the view as vectors on top so they stay sharp. Also road-graph routing for the GPS line.
+import { TINY } from "../core/settings";
 import { IS_TOUCH, HEIGHT_RES, WORLD_D, WORLD_W, WORLD_X0, WORLD_Z0 } from "../config";
-import { heights, HNX, HNZ } from "../world/heightmap";
+import { heights, HS, HNX, HNZ } from "../world/heightmap";
 import { nodes, edges, edgesNear, TRAM_ROUTE, RoadEdge } from "../world/roads";
 import { allBuildings } from "../world/cityGen";
-import { data, GROUND_RES } from "../world/data";
+import { cover, data, GROUND_RES } from "../world/data";
 import { LAND_COLORS } from "../world/raster";
 
-export const MAP_PX = IS_TOUCH ? 2048 : 4096;
+export const MAP_PX = TINY ? 1024 : IS_TOUCH ? 1536 : 4096;
 export const MAP_PZ = Math.round((MAP_PX * WORLD_D) / WORLD_W);
 const S = MAP_PX / WORLD_W;
 /** world → map pixel */
@@ -96,13 +97,13 @@ export function buildMapArt() {
   c.width = MAP_PX; c.height = MAP_PZ;
   const g = c.getContext("2d")!;
   // ---- land cover, hill-shaded, and water, at the ground raster's 5 m ----
-  const F = IS_TOUCH ? 2 : 1, GW = data.groundW, N = Math.floor(GW / F), NZ = Math.floor(data.groundH / F);
+  const F = TINY ? 4 : IS_TOUCH ? 3 : 1, GW = data.groundW, N = Math.floor(GW / F), NZ = Math.floor(data.groundH / F);
   const img = g.createImageData(N, NZ);
   const d = img.data;
   const pal = LAND_COLORS.map((col) => [col.r, col.g, col.b].map((v) => Math.round(Math.pow(v, 1 / 2.2) * 255)));
-  const hAt = (i: number, j: number) => heights[Math.min(HNZ - 1, Math.round((j * F * GROUND_RES) / HEIGHT_RES)) * HNX + Math.min(HNX - 1, Math.round((i * F * GROUND_RES) / HEIGHT_RES))];
+  const hAt = (i: number, j: number) => heights[Math.min(HNZ - 1, Math.round((j * F * GROUND_RES) / HEIGHT_RES)) * HNX + Math.min(HNX - 1, Math.round((i * F * GROUND_RES) / HEIGHT_RES))] * HS;
   for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
-    const k = (j * N + i) * 4, code = data.ground[j * F * GW + i * F];
+    const k = (j * N + i) * 4, code = cover(j * F * GW + i * F);
     const h = hAt(i, j);
     if (code === 1 || h < 0.2) {
       const depth = Math.min(1, Math.max(0, -h / 14));
@@ -240,12 +241,12 @@ function bspline(t: number, w: Float32Array) {
 
 function groundCode(i: number, j: number) {
   i = Math.max(0, Math.min(data.groundW - 1, i)); j = Math.max(0, Math.min(data.groundH - 1, j));
-  return data.ground[j * data.groundW + i];
+  return cover(j * data.groundW + i);
 }
 function heightBil(x: number, z: number) {
   const fx = Math.max(0, Math.min(HNX - 1.001, (x - WORLD_X0) / HEIGHT_RES)), fz = Math.max(0, Math.min(HNZ - 1.001, (z - WORLD_Z0) / HEIGHT_RES));
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * HNX + i;
-  return (heights[k] * (1 - u) + heights[k + 1] * u) * (1 - v) + (heights[k + HNX] * (1 - u) + heights[k + HNX + 1] * u) * v;
+  return ((heights[k] * (1 - u) + heights[k + 1] * u) * (1 - v) + (heights[k + HNX] * (1 - u) + heights[k + HNX + 1] * u) * v) * HS;
 }
 
 function renderTile(z: number, tx: number, tz: number) {

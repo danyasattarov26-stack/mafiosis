@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { WATER_LEVEL } from "../config";
 import { preset } from "../core/settings";
-import { HNX, HNZ } from "./heightmap";
-import { buildSea, route, sea, seaData, SEA_GLSL, SWELL, tsunami } from "./sea";
+import { SNX, SNZ, buildSea, route, sea, seaData, SEA_GLSL, SWELL, tsunami } from "./sea";
 import { SeaSpray } from "./seaSpray";
 
 const vert = () => `
@@ -128,7 +127,7 @@ export class Water {
   private step: number[]; private spray: SeaSpray; private none = new THREE.DataTexture(new Uint16Array([THREE.DataUtils.toHalfFloat(9000)]), 1, 1, THREE.RedFormat, THREE.HalfFloatType); private flood: THREE.DataTexture | null = null; private white = new THREE.Color();
   constructor(scene: THREE.Scene) {
     buildSea();
-    const tex = new THREE.DataTexture(seaData.px, HNX, HNZ, THREE.RGFormat, THREE.UnsignedByteType);
+    const tex = new THREE.DataTexture(seaData.px, SNX, SNZ, THREE.RGFormat, THREE.UnsignedByteType);
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
     for (let i = 0; i < 16; i++) this.wakes.push(new THREE.Vector4(0, 0, 0, 1));
     this.mat = new THREE.ShaderMaterial({

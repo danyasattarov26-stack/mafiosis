@@ -9,9 +9,11 @@ import { IS_TOUCH } from "../config";
 const BASE = import.meta.env.BASE_URL;
 export const ktx2 = new KTX2Loader().setTranscoderPath(BASE + "basis/");
 if (IS_TOUCH) ktx2.setWorkerLimit(1); // one unpacker at a time: phones have little memory to spare
-if (IS_TOUCH) { // once a picture is on the graphics card, let go of our copy
+if (IS_TOUCH) { // the unpacker holds on to all the memory it ever used: close it when there is nothing left to do (it starts again by itself)
+  let n = 0, w = 0; const rest = () => { n--; clearTimeout(w); w = window.setTimeout(() => { if (!n) (ktx2 as unknown as { workerPool: { dispose(): void } }).workerPool.dispose(); }, 1500); };
+  // once a picture is on the graphics card, let go of our copy
   const load = ktx2.load.bind(ktx2) as (u: string, ok: (t: THREE.CompressedTexture) => void, p?: (e: ProgressEvent) => void, bad?: (e: unknown) => void) => unknown;
-  (ktx2 as unknown as { load: unknown }).load = (u: string, ok: (t: THREE.CompressedTexture) => void, p?: (e: ProgressEvent) => void, bad?: (e: unknown) => void) => load(u, (t) => { t.onUpdate = () => { t.mipmaps = []; }; ok(t); }, p, bad);
+  (ktx2 as unknown as { load: unknown }).load = (u: string, ok: (t: THREE.CompressedTexture) => void, p?: (e: ProgressEvent) => void, bad?: (e: unknown) => void) => { n++; return load(u, (t) => { t.onUpdate = () => { t.mipmaps = []; }; rest(); ok(t); }, p, (e) => { rest(); bad?.(e); }); };
 }
 { // which compressed formats this graphics card reads (a throwaway context: the game's own is made later)
   const r = new THREE.WebGLRenderer({ canvas: document.createElement("canvas") });

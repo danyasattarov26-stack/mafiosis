@@ -5,7 +5,7 @@ import { chunkData } from "./cityGen";
 import * as THREE from "three";
 import { CHUNKS_X, CHUNKS_Z, CHUNK_SIZE, IS_TOUCH, WORLD_X0, WORLD_Z0 } from "../config";
 import { TINY } from "../core/settings";
-import { data, G, GROUND_RES } from "./data";
+import { cover, data, G, GROUND_RES } from "./data";
 import { edges, nodes, edgesNear, RoadEdge } from "./roads";
 
 const LAND_HEX = [0xa8a297, 0x6c6650, 0x7d8a55, 0x55653a, 0xe9d9a8, 0x687f4b, 0xd6d0c2, 0x8f8f8c, 0xb5aa6a, 0x8c9a70, 0xa29c92, 0x92986a];
@@ -23,7 +23,7 @@ export function buildLandTexture(maxAniso: number, maxSize = 16384) {
   const px = new Uint8Array(N * NZ * 4);
   const pal = LAND_COLORS.map((c) => [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)]);
   for (let k = 0; k < N * NZ; k++) {
-    const p = pal[data.ground[F === 1 ? k : ((k / N) | 0) * F * GW + (k % N) * F]] ?? pal[0];
+    const p = pal[cover(F === 1 ? k : ((k / N) | 0) * F * GW + (k % N) * F)] ?? pal[0];
     px[k * 4] = p[0]; px[k * 4 + 1] = p[1]; px[k * 4 + 2] = p[2]; px[k * 4 + 3] = 0;
   }
   // road coverage into alpha: draw the network at 5 m/px into a scratch canvas
@@ -99,7 +99,7 @@ export function buildChunkMask(ci: number, cj: number) {
   const town = (chunkData[cj * CPS + ci]?.buildings.length ?? 0) > 30, big = (x: number, z: number) => Math.hypot(x - 2045, z - 3030) < 105;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const gi = gi0 + i, gj = gj0 + j;
-    const code = gi < 0 || gj < 0 || gi >= GN || gj >= GNZ ? 0 : data.ground[gj * GN + gi];
+    const code = gi < 0 || gj < 0 || gi >= GN || gj >= GNZ ? 0 : cover(gj * GN + gi);
     const k = (j * n + i) * 4;
     img.data[k + 3] = 255;
     if (code === G.Plaza) { img.data[k + 1] = img.data[k + 2] = 255; // green + blue: a square, where the patterned paving goes

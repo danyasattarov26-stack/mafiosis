@@ -15,5 +15,7 @@ export const DAY_LENGTH_SECONDS = 24 * 60; // 24 in-game hours = 24 real minutes
 import { preset } from "./core/settings";
 export type Quality = "low" | "medium" | "high";
 /** a phone or tablet: touch controls, lighter graphics */
+/** phones get a map worked out beforehand (tools/lite.cjs): finished ground heights, coast and sea depth, and only the part of the city they keep */
+export const LITE = () => IS_TOUCH && !(import.meta.env.DEV && location.search.includes("full"));
 export const IS_TOUCH = typeof window !== "undefined" && (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 1 && !matchMedia("(pointer: fine)").matches));
 export function initialQuality(): Quality { return preset().quality; }

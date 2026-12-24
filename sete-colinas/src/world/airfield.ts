@@ -2,7 +2,7 @@
 // customs, a covered ramp) and a fence round the whole airfield, so on foot there is only the one way in.
 import * as THREE from "three";
 import { R, world, groups, G_STATIC } from "../core/physics";
-import { HEIGHT_RES, IS_TOUCH, WORLD_X0, WORLD_Z0 } from "../config";
+import { HEIGHT_RES, IS_TOUCH, LITE, WORLD_X0, WORLD_Z0 } from "../config";
 import { heightAt, heights, HNX, HNZ } from "./heightmap";
 import { allBuildings, reserve } from "./cityGen";
 import { addStaticBox } from "./chunks";
@@ -23,9 +23,10 @@ const PASS_V = -20, CUST_V = -29.5, SEC_V = 1, LANES = [-4, 4, 12];
 /** level the ground the hangars stand on, easing back into the hill around it. Before anything is built */
 export function levelApron() {
   // one clean apron from the terminal's gates to the grass
-  for (let j = 0; j < data.groundH; j++) { const z = WORLD_Z0 + (j + 0.5) * GROUND_RES; if (Math.abs(z - TERMINAL.center.z) > 420) continue; for (let i = 0; i < data.groundW; i++) { const x = WORLD_X0 + (i + 0.5) * GROUND_RES; if (Math.abs(x - TERMINAL.center.x) > 420) continue; const { u, v } = toHall(x, z); if (Math.abs(u) < 205 && v < -26 && v > -245) data.ground[j * data.groundW + i] = G.Apron; } }
+  if (!LITE()) for (let j = 0; j < data.groundH; j++) { const z = WORLD_Z0 + (j + 0.5) * GROUND_RES; if (Math.abs(z - TERMINAL.center.z) > 420) continue; for (let i = 0; i < data.groundW; i++) { const x = WORLD_X0 + (i + 0.5) * GROUND_RES; if (Math.abs(x - TERMINAL.center.x) > 420) continue; const { u, v } = toHall(x, z); if (Math.abs(u) < 205 && v < -26 && v > -245) data.ground[j * data.groundW + i] = G.Apron; } }
   // and the lanes the old map ran across it are gone
   { const R = data.roads, E = R.edges as unknown as number[], N = R.nodes as unknown as number[], keep: number[] = []; for (let k = 0; k < E.length; k += 6) { const a = toHall(N[E[k] * 2], N[E[k] * 2 + 1]), b = toHall(N[E[k + 1] * 2], N[E[k + 1] * 2 + 1]), on = (p: { u: number; v: number }) => Math.abs(p.u) < 200 && p.v < -26 && p.v > -245; if (!(on(a) || on(b) || on({ u: (a.u + b.u) / 2, v: (a.v + b.v) / 2 }))) for (let q = 0; q < 6; q++) keep.push(E[k + q]); } R.edges = Int32Array.from(keep) as unknown as typeof R.edges; }
+  if (LITE()) return;
   const ss = (d: number) => { const t = Math.min(1, Math.max(0, 1 - d / 70)); return t * t * (3 - 2 * t); };
   for (let j = 0; j < HNZ; j++) { const z = WORLD_Z0 + j * HEIGHT_RES; if (Math.abs(z - TERMINAL.center.z) > 420) continue; for (let i = 0; i < HNX; i++) { const x = WORLD_X0 + i * HEIGHT_RES; if (Math.abs(x - TERMINAL.center.x) > 420) continue; const { u, v } = toHall(x, z), w = ss(Math.max(Math.abs(u) - 150, v + 84, -232 - v, 0)); if (w > 0) { const k = j * HNX + i; heights[k] += (APRON_Y - heights[k]) * w; } } }
 }

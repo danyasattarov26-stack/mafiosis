@@ -222,3 +222,8 @@ body.phoning .touch-bar { visibility: hidden; }
 .mp-ask { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); width: min(360px, 88vw); box-sizing: border-box; padding: 14px 16px; border-radius: 16px; background: rgba(12,16,26,.93); color: #fff; font: 500 14px var(--ui); display: none; pointer-events: auto; z-index: 30; box-shadow: 0 14px 40px rgba(0,0,0,.5); } .mp-ask.on { display: grid; gap: 8px; } .mp-ask b { font-size: 16px; } .mp-ask span { opacity: .75; } .mp-ask div { display: flex; gap: 8px; }
 .mp-ask button { flex: 1; border: 0; border-radius: 11px; padding: 11px; font: 700 14px var(--ui); background: #2a3347; color: #fff; cursor: pointer; } .mp-ask button[data-y] { background: #f5b800; color: #14151a; } .titled .mp-ask, .titled .mp-board { display: none !important; }
 @media (max-width: 760px), (max-height: 460px) { .mp-board { width: 158px; padding: 7px 9px; font-size: 12px; gap: 3px; top: 76px; right: auto; left: 8px; } .mp-board i { width: 17px; height: 17px; font-size: 10px; } .mp-board small { display: none; } .mp-ask { top: 60px; } }
+
+.ld-again { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px max(24px, env(safe-area-inset-left)); text-align: center; background: rgba(8, 10, 16, .82); z-index: 3; }
+.ld-again p { max-width: 34em; font-size: 18px; line-height: 1.45; margin: 0; color: #f4efe3; }
+.ld-again button { font: inherit; font-weight: 700; font-size: 18px; min-height: 52px; padding: 0 34px; border: 0; border-radius: 12px; background: #f5b800; color: #14161c; pointer-events: auto; }
+.ld-again small { font-size: 14px; color: #cfc8b8; }

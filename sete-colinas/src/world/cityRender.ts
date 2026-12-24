@@ -2,7 +2,7 @@
 import { lampField } from "./lampfield";
 import { collapsed, felled, peak, ruin, runs } from "./ruin";
 import { facadeDetail } from "./facades";
-import { preset } from "../core/settings";
+import { preset, TINY } from "../core/settings";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Building, ChunkData, Lamp, Style, Tree } from "./cityGen";
@@ -318,10 +318,10 @@ export class CityRenderer {
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
           { float fd = 1.0 - smoothstep(40.0, 130.0, length(vViewPosition)); normal = normalize(normal + (vRT * gB.x + vRB * gB.y) * fd); }`);
     };
-    this.roofs = new Tier(hipRoof(), roofMat, 50000, scene, false);
+    this.roofs = new Tier(hipRoof(), roofMat, TINY ? 24000 : 50000, scene, false);
     this.roofs.mesh.castShadow = shadows; this.roofs.mesh.receiveShadow = true;
     const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
-    this.trees = treeGeometries().map((g, i) => { const t = new Tier(g, treeMat, i < 3 ? 1 : 24000, scene, false); t.mesh.castShadow = shadows; if (i < 3) t.mesh.visible = false; return t; });
+    this.trees = treeGeometries().map((g, i) => { const t = new Tier(g, treeMat, i < 3 ? 1 : TINY ? 9000 : 24000, scene, false); t.mesh.castShadow = shadows; if (i < 3) t.mesh.visible = false; return t; });
     this.arvores = new Arvores(scene, shadows);
     const fade = (m: THREE.MeshStandardMaterial) => { m.onBeforeCompile = (sh) => { sh.uniforms.uNearLamp = nearLamps; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uNearLamp;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (distance(instanceMatrix[3].xz, uNearLamp.xy) < uNearLamp.z) transformed *= 0.0;"); }; return m; };
     this.lamps = new Tier(lampGeometry(), fade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 })), 9000, scene, false);

@@ -49,6 +49,10 @@ export function defaults(preset: Preset): Settings {
 /** a phone that ran out of memory reloads the page without a word: the note left while loading is still there, so go lighter */
 const TRY = "glr7.loading";
 export let wentLighter = false;
+/** how far the game had got when the phone shut it down */
+const AT = "glr7.at", IOS = typeof navigator !== "undefined" && IS_TOUCH && /iPhone|iPad|iPod|Mac/.test(navigator.userAgent);
+export const stoppedAt = (() => { try { return localStorage.getItem(AT) ?? "?"; } catch { return "?"; } })();
+export const at = (s: string) => { if (IS_TOUCH) try { localStorage.setItem(AT, s); } catch { /* private mode */ } };
 function crashed() { const t = +(localStorage.getItem(TRY) || 0); localStorage.setItem(TRY, String(Date.now())); return (wentLighter = t > 0 && Date.now() - t < 5 * 60000); }
 const note = (on: boolean) => { try { if (on) localStorage.setItem(TRY, String(Date.now())); else localStorage.removeItem(TRY); } catch { /* private mode */ } };
 if (typeof window !== "undefined" && IS_TOUCH) { // leaving or switching away is no crash
@@ -58,7 +62,7 @@ if (typeof window !== "undefined" && IS_TOUCH) { // leaving or switching away is
 }
 
 function load(): Settings {
-  const first: Preset = (window as any).patch?.quality === "low" ? "low" : IS_TOUCH ? "low" : "high";
+  const first: Preset = (window as any).patch?.quality === "low" ? "low" : IOS ? "potato" : IS_TOUCH ? "low" : "high";
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (IS_TOUCH && crashed()) { const d = defaults("potato"); localStorage.setItem(KEY, JSON.stringify(d)); return d; }

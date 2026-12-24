@@ -12,7 +12,7 @@ const gzipBins = () => {
   apply: "build" as const,
   configResolved(c: { build: { outDir: string } }) { outDir = c.build.outDir; },
   closeBundle() {
-    for (const f of ["data/height.bin", "data/buildings.bin", "data/roads.bin", "data/ground.bin", "data/parish.bin", "data/isl_madeira.bin", "data/isl_azores.bin"]) {
+    for (const f of ["data/height.bin", "data/buildings.bin", "data/roads.bin", "data/ground.bin", "data/parish.bin", "data/m_height.bin", "data/m_ground.bin", "data/m_sea.bin", "data/m_city.bin", "data/isl_madeira.bin", "data/isl_azores.bin"]) {
       const p = join(outDir, f);
       if (!existsSync(p)) continue;
       writeFileSync(p + ".gz", gzipSync(readFileSync(p), { level: 9 }));

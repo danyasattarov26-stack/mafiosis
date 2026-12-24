@@ -1,3 +1,4 @@
+import { shed } from "./core/oneByOne";
 import { Wreckage } from "./game/ruin";
 import { StreetLife } from "./world/rua";
 import { Pavement } from "./world/passeio";
@@ -5,13 +6,13 @@ import { heightAt } from "./world/heightmap";
 import "./world/lampfield"; // first: it patches three's lighting before any material compiles
 import { loadMaterials } from "./world/materials";
 import * as THREE from "three";
-import { GAME_TITLE, initialQuality, IS_TOUCH, WORLD_X0 } from "./config";
+import { GAME_TITLE, initialQuality, IS_TOUCH, LITE, WORLD_X0 } from "./config";
 import { TouchControls } from "./ui/touch";
 import { rayStatic, initPhysics } from "./core/physics";
 import { loadAll, load, ModelKey } from "./core/assets";
 import { buildHeightGrid } from "./world/heightmap";
 import { buildRoads } from "./world/roads";
-import { loadWorldData, data as worldData } from "./world/data";
+import { lite, loadWorldData, data as worldData } from "./world/data";
 import { generateCity, populateAndBucket, allBuildings, chunkData, footprintFree, blockedZone, occAt } from "./world/cityGen";
 import * as roads from "./world/roads";
 import * as layout from "./world/layout";
@@ -63,7 +64,7 @@ import { Car, SPEC_FOR_TRAFFIC, CAR_SPECS } from "./vehicles/car";
 import { Craft, CRAFTS, waterSpot, cam as craftCam } from "./vehicles/craft";
 import { Surf } from "./player/surf";
 import { BIKE_PAINT, helmet } from "./vehicles/mota";
-import { forecast, sea, storm, swell, tsunami } from "./world/sea";
+import { forecast, sea, seaData, storm, swell, tsunami } from "./world/sea";
 import { solids } from "./game/ragdoll";
 import { Flood } from "./game/flood";
 import { Wrecks, downed } from "./vehicles/wreck";
@@ -87,7 +88,7 @@ import { readSave, writeSave, clearSave, type SaveGame } from "./game/save";
 import { loadArvores } from "./world/arvores";
 import { TimeCtl } from "./ui/timeCtl";
 import { SettingsPanel } from "./ui/settings";
-import { SETTINGS, TINY, preset, wentLighter } from "./core/settings";
+import { SETTINGS, TINY, preset, wentLighter, at, stoppedAt } from "./core/settings";
 import { WeaponWheel } from "./ui/wheel";
 import { Headlights, type LitCar } from "./game/headlights";
 import { Tram } from "./vehicles/tram";
@@ -99,17 +100,18 @@ const bar = loading.querySelector(".bar > i") as HTMLElement;
 const hint = loading.querySelector(".hint") as HTMLElement;
 let tStage = performance.now();
 const pct = loading.querySelector(".ld-pct") as HTMLElement, setBar = (f: number) => { bar.style.transform = `scaleX(${f})`; pct.textContent = `${Math.round(f * 100)}%`; };
-const progress = (f: number, msg: string) => { console.info(`[boot] ${(performance.now() - tStage).toFixed(0)} ms → ${msg}`); tStage = performance.now(); (window as any).__stage = msg; setBar(f); hint.textContent = msg; };
+const progress = (f: number, msg: string) => { console.info(`[boot] ${(performance.now() - tStage).toFixed(0)} ms → ${msg}`); tStage = performance.now(); (window as any).__stage = msg; at(`${Math.round(f * 100)}% ${msg}`); setBar(f); hint.textContent = msg; };
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 async function boot() {
   const t0 = performance.now();
-  const bigP = loadPesados().catch((e) => console.warn("lorries failed", e));
-  const carsP = loadCarros(TRAFFIC_CARS).then(() => { loadCarros(IS_TOUCH ? [CAR_SPECS.police.carro!] : Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
-  const matP = Promise.all([loadMaterials(), loadArvores()]).catch((e) => console.warn("materials", e));
-  const folkP = loadFolkAll(TINY ? ["bernardo", "f01", "m09", "psp1"] : IS_TOUCH ? ["bernardo", "m02", "f01", "f05", "m09", "f14", "bf1", "psp1", "entregas", "guarda"] : [...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]);
+  let go = () => {}; const turn = IS_TOUCH ? new Promise<void>((r) => { go = r; }) : Promise.resolve(); // phones: the map first, then everything else
+  const bigP = turn.then(() => loadPesados()).catch((e) => console.warn("lorries failed", e));
+  const carsP = turn.then(() => loadCarros(TRAFFIC_CARS)).then(() => { loadCarros(IS_TOUCH ? [CAR_SPECS.police.carro!] : Object.values(CAR_SPECS).flatMap((c) => c.carro ?? [])); });
+  const matP = turn.then(() => Promise.all([loadMaterials(), loadArvores()])).catch((e) => console.warn("materials", e));
+  const folkP = turn.then(() => loadFolkAll(TINY ? ["bernardo", "f01", "m09", "psp1"] : IS_TOUCH ? ["bernardo", "m02", "f01", "f05", "m09", "f14", "bf1", "psp1", "entregas", "guarda"] : [...OUTFITS, ...CIVILIANS, ...COPS, ...STAFF]));
   const models: ModelKey[] = ["sedan", "sports", "taxi", "police", "van", "suv", "speedboat", "speedboat2", "tug", "heli", "heliPolice", "propPlane", "jet", "airliner", "truck", "delivery", "garbage", "ambulance", "race", "raceFuture", "sedan70", "bus", "boxvan", "buoy", "fighterOrange", "fighterSand", "tram"];
-  const modelsP = loadAll(models);
+  const modelsP = turn.then(() => loadAll(models));
   const kitsP = Promise.all([loadKits(), loadRdCars()]);
   progress(0.05, "Starting physics…");
   await initPhysics();
@@ -118,10 +120,14 @@ async function boot() {
   await loadWorldData((n) => { parts++; setBar(0.08 + (parts / 6) * 0.14); hint.textContent = `Downloading the map of Lisbon… ${n}`; });
   progress(0.22, "Raising the seven hills…"); await nextFrame();
   buildHeightGrid();
-  levelApron(); levelStadium();
-  layout.smoothBeaches();
-  layout.smoothQuays();
-  layout.buildShore();
+  if (LITE()) { levelApron(); layout.setShore(lite.shore!); seaData.px = lite.sea as Uint8Array<ArrayBuffer>; lite.shore = lite.sea = null; } // the rest was done beforehand
+  else {
+    levelApron(); levelStadium();
+    layout.smoothBeaches();
+    layout.smoothQuays();
+    layout.buildShore();
+    if (import.meta.env.DEV) (window as any).__bake?.("ready", { heights: hm.heights, data: worldData, shore: layout.getShore() });
+  }
   progress(0.28, "Laying calçada and tram rails…"); await nextFrame();
   buildRoads();
   progress(0.34, "Fetching azulejos and façades…");
@@ -137,7 +143,7 @@ async function boot() {
   planTrains();
   planPraca();
   populateAndBucket();
-  progress(0.5, "Loading vehicles…"); await nextFrame();
+  progress(0.5, "Loading vehicles…"); go(); await nextFrame();
   await modelsP;
   await Promise.all([folkP, carsP, matP]);
   await loadWeapons();
@@ -152,6 +158,7 @@ async function boot() {
   (window as any).__term = TERMINAL;
   (window as any).__data = worldData;
   (window as any).__dbg = { allBuildings, chunkData, layout, raster, footprintFree, blockedZone, occAt, phys, hm, kits, roads };
+  shed(game.scene);
   // warm up shaders before showing the first frame
   game.renderer.compile(game.scene, game.camera);
   console.info('[boot] compiled');
@@ -1205,11 +1212,20 @@ async function boot() {
     game.onFrame.push(() => tc.update());
     game.preFrame.push(() => tc.update());
   }
-  progress(1, "Welcome to Lisbon"); ready = true; await nextFrame(); await nextFrame(); await nextFrame(); // the first real picture is up
-  loading.classList.add("done"); setTimeout(() => loading.remove(), 1000);
+  shed(game.scene); progress(1, "Welcome to Lisbon"); ready = true; await nextFrame(); await nextFrame(); await nextFrame(); // the first real picture is up
+  loading.classList.add("done"); setTimeout(() => loading.remove(), 1000); at("playing");
 }
 
-boot().catch((e) => {
+/** a phone that shut the game down opens the page again by itself: ask first, or it goes round until the browser gives up */
+const again = () => new Promise<void>((go) => {
+  if (!wentLighter) return go();
+  const b = document.createElement("div"); b.className = "ld-again";
+  b.innerHTML = `<p>Your phone closed the game, most likely because it ran out of memory. Close your other tabs and apps, then try again with the lightest graphics.</p><button>Try again</button><small>Stopped at: ${stoppedAt.replace(/[<&]/g, "")}</small>`;
+  loading.classList.add("asking"); loading.append(b);
+  b.querySelector("button")!.addEventListener("click", () => { b.remove(); loading.classList.remove("asking"); go(); });
+});
+
+again().then(boot).catch((e) => {
   console.error(e);
   hint.textContent = "Something went wrong while loading: " + (e?.message ?? e);
 });

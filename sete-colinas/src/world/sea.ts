@@ -5,9 +5,9 @@
 // along. The water shader draws it and boats, boards and swimmers ride it, so both halves (GLSL and TypeScript) must say
 // the same thing.
 import * as THREE from "three";
-import { WORLD_D, WORLD_W, WORLD_X0, WORLD_Z0 } from "../config";
+import { LITE, WORLD_D, WORLD_W, WORLD_X0, WORLD_Z0 } from "../config";
 import { preset } from "../core/settings";
-import { heights, HNX, HNZ } from "./heightmap";
+import { heights, HS, HNX, HNZ } from "./heightmap";
 
 const DX = 0.893, DZ = -0.45, GR = 9.81;
 /** deepest water the waves can feel, metres */
@@ -39,10 +39,12 @@ export const forecast = (h: number) => ({ h: calm(h), big: storm(h) });
 export const tallest = (f: { h: number; big: number }) => Math.min(20, Math.max(f.h, f.big) * 1.35);
 /** water this deep holds a wave this tall, and no taller */
 const HOLD = 0.62;
+/** the sea floor's grid: every 20 m, or every 40 m on phones */
+export const SQ = LITE() ? 2 : 1, SNX = Math.ceil(HNX / SQ), SNZ = Math.ceil(HNZ / SQ), SM = 20 * SQ;
 /** how big waves get at a place, metres from trough to crest */
 export function sizeAt(x: number, z: number) {
-  const i = Math.round((x - WORLD_X0) / 20), j = Math.round((z - WORLD_Z0) / 20); if (i < 0 || j < 0 || i >= HNX || j >= HNZ) return sea.h * 0.5;
-  const k = (j * HNX + i) * 2, d = seaData.px[k] / 255 * DEEP, w = Math.max(sea.h, sea.big) * seaData.px[k + 1] / 255, lim = HOLD * d + 0.02, st = ss(0.35, 0.95, w / lim); return Math.min(w * (1 + 0.35 * st), lim * 1.15, 20);
+  const i = Math.round((x - WORLD_X0) / SM), j = Math.round((z - WORLD_Z0) / SM); if (i < 0 || j < 0 || i >= SNX || j >= SNZ) return sea.h * 0.5;
+  const k = (j * SNX + i) * 2, d = seaData.px[k] / 255 * DEEP, w = Math.max(sea.h, sea.big) * seaData.px[k + 1] / 255, lim = HOLD * d + 0.02, st = ss(0.35, 0.95, w / lim); return Math.min(w * (1 + 0.35 * st), lim * 1.15, 20);
 }
 /** the wind sea that rides on the swell: direction, length, height, speed; peaked crests, crossing at all angles */
 const CHOP = [[0.98, 0.18, 41, 0.42], [0.62, -0.78, 27, 0.30], [0.9, 0.44, 17, 0.20], [0.3, -0.95, 10.5, 0.125], [0.995, -0.1, 6.7, 0.075]].map(([x, z, l, h], i) => ({ x, z, k: Math.PI * 2 / l, h, w: Math.round(Math.sqrt(9.81 * Math.PI * 2 / l) * 5300 / (Math.PI * 2)) * Math.PI * 2 / 5300, p: i * 1.7 }));
@@ -67,6 +69,7 @@ export const arriveAt = (x: number, z: number) => { if (!tsunami.field) return I
 export const arrival = (x: number, z: number) => { if (!tsunami.field) return Infinity; const ta = sample(tsunami.field, 1, 0, x, z); return ta > 4000 ? Infinity : ta - tsunami.t; };
 
 /** depth (R, DEEP metres = 255) and how open the water is to the ocean swell (G) */
+/** SQ: how many 20 m steps between its points (phones 2) */
 export const seaData = { px: new Uint8Array(0) };
 /** how much later than over deep water each swell gets there, seconds (R, G), and which way it is heading (B, A); half floats on a coarser grid */
 export const route = { px: new Uint16Array(0), nx: 0, nz: 0, step: 40 };
@@ -83,7 +86,7 @@ function solve(T: Float32Array, cost: Float32Array, nx: number, nz: number, step
   }
 }
 const half = THREE.DataUtils.toHalfFloat, unhalf = THREE.DataUtils.fromHalfFloat;
-export function buildSea() {
+function floor() {
   // metres to the nearest land: the sea bed the waves feel slopes away gently, so they stand up a few hundred metres out
   const D = new Float32Array(HNX * HNZ), S1 = 20, S2 = 28.3;
   for (let k = 0; k < D.length; k++) D[k] = heights[k] > 0.3 ? 0 : 1e4;
@@ -100,12 +103,16 @@ export function buildSea() {
     }
     [prev, cur] = [cur, prev];
   }
+}
+export function buildSea() {
+  if (!LITE()) floor();
+  const px = seaData.px;
   // travel times of both swells
   const M = preset().quality === "low" ? 4 : 2, nx = Math.ceil(HNX / M), nz = Math.ceil(HNZ / M), n = nx * nz, step = M * 20; Object.assign(route, { nx, nz, step });
   const out = route.px = new Uint16Array(n * 4), cost = new Float32Array(n), T = new Float32Array(n), dir = new Float32Array(n * 2);
   for (let w = 0; w < 2; w++) {
     const c0 = TRAINS[w].speed; T.fill(1e9);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, o = (Math.min(HNZ - 1, j * M) * HNX + Math.min(HNX - 1, i * M)) * 2; cost[k] = px[o + 1] ? 1 / speedAt(w, px[o] / 255 * DEEP) : 0; if (cost[k] && (i === 0 || j === nz - 1)) T[k] = ((WORLD_X0 + i * step) * DX + (WORLD_Z0 + j * step) * DZ) / c0; }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, o = (Math.min(SNZ - 1, j * M / SQ) * SNX + Math.min(SNX - 1, i * M / SQ)) * 2; cost[k] = px[o + 1] ? 1 / speedAt(w, px[o] / 255 * DEEP) : 0; if (cost[k] && (i === 0 || j === nz - 1)) T[k] = ((WORLD_X0 + i * step) * DX + (WORLD_Z0 + j * step) * DZ) / c0; }
     solve(T, cost, nx, nz, step, 2);
     if (!w) for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i; if (T[k] > 1e8) continue; const g = (a: number, b: number) => (T[a] > 1e8 ? (T[b] > 1e8 ? 0 : T[b] - T[k]) : T[b] > 1e8 ? T[k] - T[a] : (T[b] - T[a]) / 2), x = g(k - 1, k + 1), z = g(k - nx, k + nx), l = Math.hypot(x, z) || 1; dir[k * 2] = x / l; dir[k * 2 + 1] = z / l;
@@ -120,7 +127,7 @@ export function buildSea() {
 /** when a tsunami from the west would reach every place it can get to, streets included (it runs up to about ten metres above the sea) */
 export function buildTsunami() {
   if (tsunami.field) return; const { nx, nz, step } = route, M = step / 20, n = nx * nz, cost = new Float32Array(n), T = new Float32Array(n).fill(1e9);
-  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const o = Math.min(HNZ - 1, j * M) * HNX + Math.min(HNX - 1, i * M), h = heights[o]; cost[k] = h > 10 ? 0 : h > 0.3 ? 1 / (9 - h * 0.45) : 1 / Math.max(17, 2.2 * Math.sqrt(GR * Math.min(DEEP, seaData.px[o * 2] / 255 * DEEP + 2))); if (cost[k] && i === 0) T[k] = 0; }
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) { const o = Math.min(HNZ - 1, j * M) * HNX + Math.min(HNX - 1, i * M), h = heights[o] * HS, so = (Math.min(SNZ - 1, j * M / SQ) * SNX + Math.min(SNX - 1, i * M / SQ)) * 2; cost[k] = h > 10 ? 0 : h > 0.3 ? 1 / (9 - h * 0.45) : 1 / Math.max(17, 2.2 * Math.sqrt(GR * Math.min(DEEP, seaData.px[so] / 255 * DEEP + 2))); if (cost[k] && i === 0) T[k] = 0; }
   solve(T, cost, nx, nz, step, 4); let min = 1e9; for (let j = 0; j < nz; j++) { const k = j * nx + Math.floor((-9000 - WORLD_X0) / step); min = Math.min(min, T[k]); }
   // the clock starts when it is a minute and a half from the coast at Cascais
   const f = tsunami.field = new Uint16Array(n); for (let k = 0; k < n; k++) f[k] = half(T[k] > 1e8 ? 9000 : Math.max(0, T[k] - min + 90));
@@ -141,7 +148,7 @@ const O: Wave = { y: 0, push: 0, steep: 0, broken: 0, crest: 0, c: 0, speed: 0, 
 function wave(x: number, z: number, t: number): Wave {
   let d = DEEP, e = 0.5, d0 = 0, d1 = 0; const px = seaData.px; O.dx = DX; O.dz = DZ;
   if (px.length && x > WORLD_X0 && z > WORLD_Z0 && x < WORLD_X0 + WORLD_W && z < WORLD_Z0 + WORLD_D) {
-    const u = Math.min(HNX - 1.001, Math.max(0, (x - WORLD_X0) / 20)), v = Math.min(HNZ - 1.001, Math.max(0, (z - WORLD_Z0) / 20)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = (j * HNX + i) * 2, m = HNX * 2, g = (o: number) => (px[k + o] * (1 - a) + px[k + 2 + o] * a) * (1 - b) + (px[k + m + o] * (1 - a) + px[k + m + 2 + o] * a) * b;
+    const u = Math.min(SNX - 1.001, Math.max(0, (x - WORLD_X0) / SM)), v = Math.min(SNZ - 1.001, Math.max(0, (z - WORLD_Z0) / SM)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = (j * SNX + i) * 2, m = SNX * 2, g = (o: number) => (px[k + o] * (1 - a) + px[k + 2 + o] * a) * (1 - b) + (px[k + m + o] * (1 - a) + px[k + m + 2 + o] * a) * b;
     d = g(0) / 255 * DEEP; e = g(1) / 255;
     if (e > 0.01) { d0 = sample(route.px, 4, 0, x, z); d1 = sea.big > 0.05 ? sample(route.px, 4, 1, x, z) : 0; O.dx = sample(route.px, 4, 2, x, z); O.dz = sample(route.px, 4, 3, x, z); const l = Math.hypot(O.dx, O.dz) || 1; O.dx /= l; O.dz /= l; }
   }
@@ -176,7 +183,7 @@ uniform sampler2D uDepth, uRoute, uTide; uniform float uTime, uSwell, uBig, uWin
 float soft(float s){ return sqrt(s*s + 0.03); }
 float seaChop(vec2 p, float far){ float y = 0.0;
 ${"".concat(...CHOP.map((c) => `  y += ${f(c.h)}*(1.08 - 1.7*soft(sin((${f(c.k)}*dot(p, vec2(${f(c.x)},${f(c.z)})) - ${f(c.w)}*uTime)*0.5 + ${f(c.p)}))) * (1.0 - smoothstep(${f(Math.PI * 2 / c.k * 7)}, ${f(Math.PI * 2 / c.k * 16)}, far));\n`))}  return y; }
-vec2 seaFloor(vec2 p){ vec2 g = (p - vec2(${f(WORLD_X0)}, ${f(WORLD_Z0)})) / 20.0, uv = (g + 0.5) / vec2(${f(HNX)}, ${f(HNZ)}); return (uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0) ? vec2(1.0, 0.5) : texture2D(uDepth, uv).rg; }
+vec2 seaFloor(vec2 p){ vec2 g = (p - vec2(${f(WORLD_X0)}, ${f(WORLD_Z0)})) / ${f(SM)}, uv = (g + 0.5) / vec2(${f(SNX)}, ${f(SNZ)}); return (uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0) ? vec2(1.0, 0.5) : texture2D(uDepth, uv).rg; }
 vec4 seaRoute(vec2 p){ vec2 uv = ((p - vec2(${f(WORLD_X0)}, ${f(WORLD_Z0)})) / ${f(route.step)} + 0.5) / vec2(${f(route.nx)}, ${f(route.nz)}); return (uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0) ? vec4(0.0, 0.0, ${f(DX)}, ${f(DZ)}) : texture2D(uRoute, uv); }
 float tall(float n, float q){ return 0.6 + 0.2*cos(n*${f(TAU / SET)} + 1.1*sin(q*0.0017)) + 0.13*sin(n*${f(TAU * 0.3)} + q*0.0165 + 1.4*sin(q*0.0041)) + 0.07*sin(n*${f(TAU * 0.7)} - q*0.041); }
 float surge(float a){ return -0.42*smoothstep(${f(EDGES[0])}, ${f(EDGES[1])}, a)*(1.0 - smoothstep(-3.0, 5.0, a)) + 0.5*smoothstep(${f(EDGES[2])}, ${f(EDGES[3])}, a) + 0.5*smoothstep(${f(EDGES[3])}, ${f(EDGES[4])}, a) - 0.72*smoothstep(${f(EDGES[5])}, ${f(EDGES[6])}, a) + 0.3*smoothstep(${f(EDGES[7])}, ${f(EDGES[8])}, a) - 0.58*smoothstep(${f(EDGES[8])}, ${f(EDGES[9])}, a); }
