@@ -105,7 +105,7 @@ export function districtName(x: number, z: number) {
 }
 
 // ---------- water: signed distance to the shore (m), + on land ----------
-let shore: Float32Array | null = null;
+let shore: Int16Array | null = null;
 /** Chamfer distance transform over the height grid; water is ground below 0.3 m. */
 /** sand runs down into the sea in a slope, not in 20 m steps */
 export function smoothBeaches() {
@@ -152,14 +152,14 @@ export function buildShore() {
     }
   };
   pass(din); pass(dout);
-  shore = new Float32Array(N * NZ);
-  for (let k = 0; k < N * NZ; k++) shore[k] = (din[k] > 0 ? din[k] - 0.5 : -(dout[k] - 0.5)) * HEIGHT_RES;
+  shore = new Int16Array(N * NZ); // quarter metres
+  for (let k = 0; k < N * NZ; k++) shore[k] = Math.max(-32000, Math.min(32000, (din[k] > 0 ? din[k] - 0.5 : -(dout[k] - 0.5)) * HEIGHT_RES * 4));
 }
 export function landDistance(x: number, z: number) {
   if (!shore) return heights.length ? 1 : 1;
   const fx = clamp((x - WORLD_X0) / HEIGHT_RES, 0, HNX - 1.001), fz = clamp((z - WORLD_Z0) / HEIGHT_RES, 0, HNZ - 1.001);
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * HNX + i;
-  return (shore[k] * (1 - u) + shore[k + 1] * u) * (1 - v) + (shore[k + HNX] * (1 - u) + shore[k + HNX + 1] * u) * v;
+  return ((shore[k] * (1 - u) + shore[k + 1] * u) * (1 - v) + (shore[k + HNX] * (1 - u) + shore[k + HNX + 1] * u) * v) / 4;
 }
 export const isBeach = (x: number, z: number) => groundAt(x, z) === G.Sand;
 

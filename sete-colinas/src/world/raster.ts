@@ -18,7 +18,7 @@ export const SIDEWALK: Record<string, number> = { motorway: 1.5, avenue: 3.2, st
 
 export function buildLandTexture(maxAniso: number, maxSize = 16384) {
   // phones (and GPUs with small textures) get it at half resolution
-  const F = TINY ? 4 : IS_TOUCH || data.groundW > maxSize ? 2 : 1;
+  const F = TINY ? 4 : IS_TOUCH ? 3 : data.groundW > maxSize ? 2 : 1;
   const GW = data.groundW, N = Math.floor(GW / F), NZ = Math.floor(data.groundH / F);
   const px = new Uint8Array(N * NZ * 4);
   const pal = LAND_COLORS.map((c) => [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)]);

@@ -1,5 +1,6 @@
 // A fighter of our own, no real type: one big engine, cheek intakes, cropped delta wing, all-moving tail, two canted
 // fins. Built from cross-sections, with every control surface on its own hinge. Nose +z, wheels on y = 0, 15.6 m long.
+import { IS_TOUCH } from "../config";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -33,7 +34,7 @@ const rod = (a: P3, b: P3, r: number, r2 = r, seg = 10) => { const A = V(a), B =
 const LOOK = [{ a: "#8a949c", b: "#6c7780", c: "#a0a9af", accent: "#c4501c", n: "07" }, { a: "#a8926f", b: "#80694a", c: "#bca985", accent: "#22384a", n: "21" }];
 /** painted panels: two-tone, seams, rivets, streaks of use. Also returns the grooves as a bump map */
 function sheet(kind: number) {
-  const N = 2048, L = LOOK[kind], c = document.createElement("canvas"), b = document.createElement("canvas"); c.width = c.height = b.width = b.height = N; const g = c.getContext("2d")!, h = b.getContext("2d")!; let s = 7 + kind; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const N = 2048, L = LOOK[kind], c = document.createElement("canvas"), b = document.createElement("canvas"); c.width = c.height = b.width = b.height = IS_TOUCH ? 512 : N; const g = c.getContext("2d")!, h = b.getContext("2d")!; g.scale(c.width / N, c.width / N); h.scale(c.width / N, c.width / N); let s = 7 + kind; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   g.fillStyle = L.a; g.fillRect(0, 0, N, N); g.filter = "blur(26px)"; for (const col of [L.b, L.c, L.b]) for (let i = 0; i < 9; i++) { g.fillStyle = col; const x = R() * N, y = R() * N; for (const [ox, oy] of [[0, 0], [N, 0], [-N, 0], [0, N], [0, -N]]) { g.beginPath(); g.ellipse(x + ox, y + oy, 120 + R() * 40, 60 + R() * 60, 0.5, 0, 7); g.fill(); g.beginPath(); g.ellipse(x + ox + 130, y + oy + 60, 110, 80, -0.4, 0, 7); g.fill(); } } g.filter = "none";
   h.fillStyle = "#808080"; h.fillRect(0, 0, N, N); const box = (x: number, y: number, w: number, k: number, d = 0) => {
     if (w > 150 && (d < 2 || R() < 0.75) || k > 150 && d < 5 && R() < 0.8) { if (w > k) { const m = Math.round(w * (0.35 + R() * 0.3)); box(x, y, m, k, d + 1); box(x + m, y, w - m, k, d + 1); } else { const m = Math.round(k * (0.35 + R() * 0.3)); box(x, y, w, m, d + 1); box(x, y + m, w, k - m, d + 1); } return; }

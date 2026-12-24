@@ -2,7 +2,7 @@
 // customs, a covered ramp) and a fence round the whole airfield, so on foot there is only the one way in.
 import * as THREE from "three";
 import { R, world, groups, G_STATIC } from "../core/physics";
-import { HEIGHT_RES, WORLD_X0, WORLD_Z0 } from "../config";
+import { HEIGHT_RES, IS_TOUCH, WORLD_X0, WORLD_Z0 } from "../config";
 import { heightAt, heights, HNX, HNZ } from "./heightmap";
 import { allBuildings, reserve } from "./cityGen";
 import { addStaticBox } from "./chunks";
@@ -62,7 +62,7 @@ function outline() {
   return loops = raw.map((L) => { const h = L.length >> 1, keep = new Set([0, h]); dp(L, 0, h, keep); dp(L, h, L.length, keep); return [...keep].sort((a, b) => a - b).map((i) => L[i]); });
 }
 
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")!); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = true) { const c = document.createElement("canvas"), k = IS_TOUCH && Math.max(w, h) > 1024 ? 0.5 : 1; c.width = w * k; c.height = h * k; const g = c.getContext("2d")!; g.scale(k, k); draw(g); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 const sign = (text: string, bg: string, fg: string, w = 1024, h = 128) => new THREE.MeshBasicMaterial({ map: canvasTex(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = `800 ${Math.round(h * 0.5)}px 'Space Grotesk', sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, w / 2, h / 2 + 3, w * 0.94); }) });
 
 function buildFence(group: THREE.Group) {

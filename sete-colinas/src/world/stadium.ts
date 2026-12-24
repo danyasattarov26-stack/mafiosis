@@ -1,7 +1,7 @@
 // The stadium in the east of the city: a levelled plateau, one deep bowl of seats round the pitch with a gate in the
 // middle of each long side, a roof on raking columns, four lighting towers, goals with nets, boards and two scoreboards.
 import * as THREE from "three";
-import { HEIGHT_RES, WORLD_X0, WORLD_Z0 } from "../config";
+import { HEIGHT_RES, IS_TOUCH, WORLD_X0, WORLD_Z0 } from "../config";
 import { G_STATIC, groups, R, world } from "../core/physics";
 import { preset } from "../core/settings";
 import { reserve } from "./cityGen";
@@ -71,7 +71,7 @@ export class Stadium {
     this.seats = Float32Array.from(seats); this.crowd = this.people(); g.add(this.crowd);
   }
   private pitch() {
-    const S = STADIUM, W = 2048, H = Math.round(W * 78 / 116), k = W / 116, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d")!; g.fillStyle = "#3d7a34"; g.fillRect(0, 0, W, H); g.translate(W / 2, H / 2); g.scale(k, k);
+    const S = STADIUM, W = IS_TOUCH ? 1024 : 2048, H = Math.round(W * 78 / 116), k = W / 116, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d")!; g.fillStyle = "#3d7a34"; g.fillRect(0, 0, W, H); g.translate(W / 2, H / 2); g.scale(k, k);
     for (let i = -11; i < 11; i++) { g.fillStyle = i % 2 ? "#4b8f3c" : "#417f36"; g.fillRect(i * 5.25, -39, 5.3, 78); } for (let j = -8; j < 8; j++) if (j % 2) { g.fillStyle = "rgba(20,60,20,.10)"; g.fillRect(-58, j * 5, 116, 5); }
     for (let i = 0; i < 26000; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(20,50,14,.09)" : "rgba(150,190,90,.07)"; g.fillRect(Math.random() * 116 - 58, Math.random() * 78 - 39, 0.07, 0.12 + Math.random() * 0.1); } for (const e of [-1, 1]) { const q = g.createRadialGradient(e * 50.5, 0, 0.5, e * 50.5, 0, 5); q.addColorStop(0, "rgba(130,110,60,.5)"); q.addColorStop(1, "rgba(130,110,60,0)"); g.fillStyle = q; g.fillRect(e * 50.5 - 5, -5, 10, 10); }
     g.strokeStyle = "rgba(255,255,255,.92)"; g.fillStyle = "rgba(255,255,255,.92)"; g.lineWidth = 0.13; const L = S.L / 2, D = S.W / 2, arc = (x: number, y: number, r: number, a: number, b: number) => { g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); };

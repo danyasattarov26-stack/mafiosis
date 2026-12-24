@@ -94,14 +94,12 @@ import { Tram } from "./vehicles/tram";
 import { CAM } from "./player/camera";
 
 const ui = document.getElementById("ui")!;
-const loading = document.createElement("div");
-loading.className = "screen loading";
-loading.innerHTML = `<div class="title-word">GLR7</div><div class="title-sub">${GAME_TITLE}</div><div class="bar"><i></i></div><div class="hint">Building the city…</div><div class="tiles"></div>`;
-ui.appendChild(loading);
+const loading = document.querySelector<HTMLElement>(".loading")!; // in index.html, with its pictures
 const bar = loading.querySelector(".bar > i") as HTMLElement;
 const hint = loading.querySelector(".hint") as HTMLElement;
 let tStage = performance.now();
-const progress = (f: number, msg: string) => { console.info(`[boot] ${(performance.now() - tStage).toFixed(0)} ms → ${msg}`); tStage = performance.now(); (window as any).__stage = msg; bar.style.width = `${Math.round(f * 100)}%`; hint.textContent = msg; };
+const pct = loading.querySelector(".ld-pct") as HTMLElement, setBar = (f: number) => { bar.style.transform = `scaleX(${f})`; pct.textContent = `${Math.round(f * 100)}%`; };
+const progress = (f: number, msg: string) => { console.info(`[boot] ${(performance.now() - tStage).toFixed(0)} ms → ${msg}`); tStage = performance.now(); (window as any).__stage = msg; setBar(f); hint.textContent = msg; };
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 async function boot() {
@@ -117,18 +115,18 @@ async function boot() {
   await initPhysics();
   progress(0.08, "Downloading the map of Lisbon…");
   let parts = 0;
-  await loadWorldData((n) => { parts++; bar.style.width = `${Math.round((0.08 + (parts / 6) * 0.17) * 100)}%`; hint.textContent = `Downloading the map of Lisbon… ${n}`; });
-  progress(0.25, "Raising the seven hills…"); await nextFrame();
+  await loadWorldData((n) => { parts++; setBar(0.08 + (parts / 6) * 0.14); hint.textContent = `Downloading the map of Lisbon… ${n}`; });
+  progress(0.22, "Raising the seven hills…"); await nextFrame();
   buildHeightGrid();
   levelApron(); levelStadium();
   layout.smoothBeaches();
   layout.smoothQuays();
   layout.buildShore();
-  progress(0.35, "Laying calçada and tram rails…"); await nextFrame();
+  progress(0.28, "Laying calçada and tram rails…"); await nextFrame();
   buildRoads();
-  progress(0.45, "Fetching azulejos and façades…");
+  progress(0.34, "Fetching azulejos and façades…");
   await kitsP;
-  progress(0.5, `Building ${Math.round(worldData.bCount / 1000)},000 buildings…`); await nextFrame();
+  progress(0.38, `Building ${Math.round(worldData.bCount / 1000)},000 buildings…`); await nextFrame();
   generateCity();
   const monuments = buildMonuments();
   const terminal = buildTerminal(), airfield = new Airfield(), stadium = new Stadium(); Festas.plan();
@@ -139,11 +137,11 @@ async function boot() {
   planTrains();
   planPraca();
   populateAndBucket();
-  progress(0.7, "Loading vehicles…"); await nextFrame();
+  progress(0.5, "Loading vehicles…"); await nextFrame();
   await modelsP;
   await Promise.all([folkP, carsP, matP]);
   await loadWeapons();
-  progress(0.85, "Lighting the city…"); await nextFrame();
+  progress(0.6, "Lighting the city…"); await nextFrame();
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const game = new Game(canvas, initialQuality(), monuments);
   buildPraca(game.scene, preset().quality !== "low");
@@ -159,14 +157,14 @@ async function boot() {
   console.info('[boot] compiled');
   game.frame();
   console.info('[boot] first frame');
-  progress(1, `Ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  progress(0.72, "Opening the metro…"); await nextFrame();
   (window as any).__bootMs = performance.now() - t0;
   console.info(`[boot] first frame after ${((performance.now() - t0) / 1000).toFixed(2)} s`);
-  loading.remove();
+  let ready = false; // nothing is drawn behind the loading screen until everything is in place: phones need the memory
   // frame-rate cap: skip display refreshes until the next frame is due
   let nextAt = 0;
   const loop = (t: number) => {
-    requestAnimationFrame(loop);
+    requestAnimationFrame(loop); if (!ready) return;
     const cap = SETTINGS.fps;
     if (cap > 0) {
       const iv = 1000 / cap;
@@ -197,7 +195,7 @@ async function boot() {
     for (const k of islands.loaded.keys()) flights.ensureHall(k);
   });
   (window as any).metro = metro; metro.clock = () => game.sky.clock; game.preFrame.push(() => { game.sky.under = metro.below; });
-  await bigP;
+  progress(0.8, "Filling the streets…"); await nextFrame(); await bigP;
   const traffic = new Traffic(game.scene, preset().traffic, shadows, preset().parked);
   { const q = preset().quality; traffic.addShowroom("bus", q === "low" ? 1 : 3); traffic.addShowroom("truck", q === "low" ? 1 : 2); traffic.addShowroom("garbage", 1); }
   game.onFrame.push(lightPesados);
@@ -324,7 +322,7 @@ async function boot() {
   };
   const shops = new Shops(game.scene, player, combat, rig);
   shops.ensure = (x, z) => game.chunks.ensurePhysics(x, z);
-  await shops.load();
+  progress(0.88, "Opening the shops…"); await nextFrame(); await shops.load();
   // cars that are wrecked burn for a few seconds, then blow up
   const burning = new Map<Car, number>();
   const exploded = new WeakSet<Car>();
@@ -1207,6 +1205,8 @@ async function boot() {
     game.onFrame.push(() => tc.update());
     game.preFrame.push(() => tc.update());
   }
+  progress(1, "Welcome to Lisbon"); ready = true; await nextFrame(); await nextFrame(); await nextFrame(); // the first real picture is up
+  loading.classList.add("done"); setTimeout(() => loading.remove(), 1000);
 }
 
 boot().catch((e) => {

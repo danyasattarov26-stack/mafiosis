@@ -9,6 +9,10 @@ import { IS_TOUCH } from "../config";
 const BASE = import.meta.env.BASE_URL;
 export const ktx2 = new KTX2Loader().setTranscoderPath(BASE + "basis/");
 if (IS_TOUCH) ktx2.setWorkerLimit(1); // one unpacker at a time: phones have little memory to spare
+if (IS_TOUCH) { // once a picture is on the graphics card, let go of our copy
+  const load = ktx2.load.bind(ktx2) as (u: string, ok: (t: THREE.CompressedTexture) => void, p?: (e: ProgressEvent) => void, bad?: (e: unknown) => void) => unknown;
+  (ktx2 as unknown as { load: unknown }).load = (u: string, ok: (t: THREE.CompressedTexture) => void, p?: (e: ProgressEvent) => void, bad?: (e: unknown) => void) => load(u, (t) => { t.onUpdate = () => { t.mipmaps = []; }; ok(t); }, p, bad);
+}
 { // which compressed formats this graphics card reads (a throwaway context: the game's own is made later)
   const r = new THREE.WebGLRenderer({ canvas: document.createElement("canvas") });
   ktx2.detectSupport(r); r.dispose(); r.forceContextLoss();

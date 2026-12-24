@@ -57,6 +57,7 @@
         "Graphics settings from potato to max"
       ],
       "news": [
+        {"date": "2026-12-24", "text": "0.14.1: a new loading screen with pictures from the game and tips. It stays up until Lisbon is ready, so you never see the city half built. Loading is faster, and phones need less memory."},
         {"date": "2026-12-24", "text": "0.14.0: heists with your friends! Pick a heist in your phone, under Jobs, while friends are in your room, and everybody gets an invite. You're all in the same building with the same guards, alarm and loot. Smash cases together, drill the vault twice as fast with two of you, and help each other up when somebody goes down. The police come after all of you, you can see and shoot at each other's, and the job isn't over until everyone has lost them. The money is split equally."},
         {"date": "2026-12-23", "text": "0.13.0: games with your friends! Start a room from the title screen (Play with friends), send the link, then open the phone, Friends, and pick one. Race: your car, a fresh route through the real streets every time, or to the place you marked on the map. Catch: someone is “it” and has to touch somebody to pass it on. Shootout: first to 7, and no hospital bills. The winner gets €250."},
         {"date": "2026-12-23", "text": "0.12.0: Tsunamis now destroy things. Low buildings near the shore come down in dust, trees snap, cars and street furniture are carried off, shops are gutted, and mud and wreckage stay behind. When the sea goes back you see how many buildings were lost, and by the next day the crews have cleaned up. Drivers turn back from flooded streets."},
@@ -83,7 +84,7 @@
           "text": "Grand Lisbon Recreation 7 is here: all of Lisbon to drive, fly, sail, surf and explore, in your browser."
         }
       ],
-      "version": "0.14.0",
+      "version": "0.14.1",
       "icon": "img/glr7-icon.png",
       "image": "img/glr7.jpg",
       "price": "Free",
