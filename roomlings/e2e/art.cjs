@@ -19,5 +19,6 @@ const { open, wait, OUT } = require('./lib.cjs'); const fs = require('fs');
   const take = async (name, ...v) => fs.writeFileSync(OUT + '/' + name, Buffer.from((await page.evaluate(v => window.__shot(...v), v)).split(',')[1], 'base64'));
   await take('art-title.png', 1920, 1080, 48, [1.0, 1.5, 11], [0.6, 2.4, 0]);
   await take('art-icon.png', 1024, 1024, 30, [1.0, 2.0, 8.6], [1.85, 1.85, 5.2]);
+  await take('art-cover.png', 800, 1200, 48, [1.6, 1.7, 9.6], [2.3, 2.9, 3]);
   await browser.close();
 })();

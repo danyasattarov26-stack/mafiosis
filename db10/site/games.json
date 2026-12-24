@@ -57,13 +57,34 @@
         "Graphics settings from potato to max"
       ],
       "news": [
-        {"date": "2026-12-24", "text": "0.14.2: much lighter on phones. The phone version of the map is now prepared beforehand, so it loads faster and needs far less memory. If your phone still closes the game, you get a Try again button that shows where it stopped."},
-        {"date": "2026-12-24", "text": "0.14.1: a new loading screen with pictures from the game and tips. It stays up until Lisbon is ready, so you never see the city half built. Loading is faster, and phones need less memory."},
-        {"date": "2026-12-24", "text": "0.14.0: heists with your friends! Pick a heist in your phone, under Jobs, while friends are in your room, and everybody gets an invite. You're all in the same building with the same guards, alarm and loot. Smash cases together, drill the vault twice as fast with two of you, and help each other up when somebody goes down. The police come after all of you, you can see and shoot at each other's, and the job isn't over until everyone has lost them. The money is split equally."},
-        {"date": "2026-12-23", "text": "0.13.0: games with your friends! Start a room from the title screen (Play with friends), send the link, then open the phone, Friends, and pick one. Race: your car, a fresh route through the real streets every time, or to the place you marked on the map. Catch: someone is “it” and has to touch somebody to pass it on. Shootout: first to 7, and no hospital bills. The winner gets €250."},
-        {"date": "2026-12-23", "text": "0.12.0: Tsunamis now destroy things. Low buildings near the shore come down in dust, trees snap, cars and street furniture are carried off, shops are gutted, and mud and wreckage stay behind. When the sea goes back you see how many buildings were lost, and by the next day the crews have cleaned up. Drivers turn back from flooded streets."},
-        {"date": "2026-12-23", "text": "0.11.0: heists! Hit the jeweller's, sneak through the tile museum past guards and lasers, or crack the bank vault, all from the Jobs app. A livelier city: football matches at the stadium (you can join in), a night market, a street party with dancing, fishing and karaoke, all in the new Going out app. The sea is rebuilt, with waves that really rise, curl and break, rare storms, and very rarely a tsunami, so get to high ground. Car hits, falls and knocks now have real weight, traffic drives real curves, and thousands of road and building mistakes on the map are fixed."},
-        {"date": "2026-12-23", "text": "0.10.0: play with friends! Up to four of you in the same Lisbon: open the phone, tap Friends, send the link. Also new: rain and thunderstorms with umbrellas and slippery roads, people who talk (quieter the further away they are), pigeons, gulls, dogs you can pet and cats, your own flat, cafés and a fado house to walk into, and workshops where you paint, lower and tune your car."},
+        {
+          "date": "2026-12-24",
+          "text": "0.14.2: much lighter on phones. The phone version of the map is now prepared beforehand, so it loads faster and needs far less memory. If your phone still closes the game, you get a Try again button that shows where it stopped."
+        },
+        {
+          "date": "2026-12-24",
+          "text": "0.14.1: a new loading screen with pictures from the game and tips. It stays up until Lisbon is ready, so you never see the city half built. Loading is faster, and phones need less memory."
+        },
+        {
+          "date": "2026-12-24",
+          "text": "0.14.0: heists with your friends! Pick a heist in your phone, under Jobs, while friends are in your room, and everybody gets an invite. You're all in the same building with the same guards, alarm and loot. Smash cases together, drill the vault twice as fast with two of you, and help each other up when somebody goes down. The police come after all of you, you can see and shoot at each other's, and the job isn't over until everyone has lost them. The money is split equally."
+        },
+        {
+          "date": "2026-12-23",
+          "text": "0.13.0: games with your friends! Start a room from the title screen (Play with friends), send the link, then open the phone, Friends, and pick one. Race: your car, a fresh route through the real streets every time, or to the place you marked on the map. Catch: someone is “it” and has to touch somebody to pass it on. Shootout: first to 7, and no hospital bills. The winner gets €250."
+        },
+        {
+          "date": "2026-12-23",
+          "text": "0.12.0: Tsunamis now destroy things. Low buildings near the shore come down in dust, trees snap, cars and street furniture are carried off, shops are gutted, and mud and wreckage stay behind. When the sea goes back you see how many buildings were lost, and by the next day the crews have cleaned up. Drivers turn back from flooded streets."
+        },
+        {
+          "date": "2026-12-23",
+          "text": "0.11.0: heists! Hit the jeweller's, sneak through the tile museum past guards and lasers, or crack the bank vault, all from the Jobs app. A livelier city: football matches at the stadium (you can join in), a night market, a street party with dancing, fishing and karaoke, all in the new Going out app. The sea is rebuilt, with waves that really rise, curl and break, rare storms, and very rarely a tsunami, so get to high ground. Car hits, falls and knocks now have real weight, traffic drives real curves, and thousands of road and building mistakes on the map are fixed."
+        },
+        {
+          "date": "2026-12-23",
+          "text": "0.10.0: play with friends! Up to four of you in the same Lisbon: open the phone, tap Friends, send the link. Also new: rain and thunderstorms with umbrellas and slippery roads, people who talk (quieter the further away they are), pigeons, gulls, dogs you can pet and cats, your own flat, cafés and a fado house to walk into, and workshops where you paint, lower and tune your car."
+        },
         {
           "date": "2026-12-23",
           "text": "Jobs wait for you now. Nothing starts by itself: open your phone, go to Jobs and pick one when you feel like it. Tap it again to drop it."
@@ -972,6 +993,36 @@
           "order": "asc"
         }
       ]
+    },
+    {
+      "id": "roomlings",
+      "name": "Roomlings",
+      "url": "https://roomlings.vercel.app/",
+      "tagline": "Shrink to toy size and swing around your own room.",
+      "genre": "Adventure · VR · Multiplayer",
+      "color": "#ff9d4a",
+      "bg": "#2a1a12",
+      "description": "On a Meta Quest headset, scan your real room, press Shrink, and you're about 20 cm tall inside it. Crawl under the couch, grapple to the ceiling and hang zip lines between the shelves. Bring friends in with a room code: they can play in VR, on a computer or on a phone. No headset or no scan? Play in the ready-made bedroom.",
+      "features": [
+        "Scan your real room and shrink into it (Meta Quest)",
+        "Grapple from anything you can see",
+        "Hang zip lines between any two spots and ride them",
+        "Crawl with your hands, or walk with the stick",
+        "Up to 10 players with a room code, in VR, on PC and on phones",
+        "Go back to real size and look like a giant to your friends",
+        "A ready-made bedroom to play in without a scan"
+      ],
+      "news": [
+        {
+          "date": "2026-12-24",
+          "text": "Roomlings is here: scan your room, shrink, and swing around it with friends."
+        }
+      ],
+      "version": "1.0.0",
+      "icon": "img/roomlings-icon.png",
+      "image": "img/roomlings.jpg",
+      "price": "Free",
+      "cover": "img/roomlings-cover.jpg"
     }
   ],
   "external": [
