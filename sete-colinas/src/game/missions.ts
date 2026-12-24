@@ -103,7 +103,9 @@ export interface MissionDeps {
   scene: THREE.Scene; pos(): THREE.Vector3; mode(): string; car(): Car | null; boating(): boolean; height(): number; busy(): boolean;
   spawn(key: string, x: number, z: number, yaw: number): Car; boat(x: number, z: number): void; dive(x: number, z: number): void;
   stars(): number; addHeat(n: number): void; clearHeat(): void; earn(n: number): void; setHour(h: number): void;
-  door(k: "joias" | "museu" | "banco"): { x: number; z: number; yaw: number } | null; rob: { enter(key: string, door: { x: number; z: number; yaw: number }): void; clear(): void; readonly on: boolean; out: boolean; take: number; alarm: boolean; line: string };
+  door(k: "joias" | "museu" | "banco"): { x: number; z: number; yaw: number } | null; rob: { enter(key: string, door: { x: number; z: number; yaw: number }, role?: "solo" | "host" | "mate"): void; clear(): void; readonly on: boolean; out: boolean; take: number; alarm: boolean; line: string };
+  /** friends on the job: how many of you, who still has the police on them, and how it ended */
+  crew: { size(): number; hot(): string; end(ok: boolean, share: number): void };
   waypoint(x: number, z: number): void; noWaypoint(): void; notify(t: string, s?: number): void; saved(): void;
 }
 
@@ -139,9 +141,26 @@ export class Missions {
   /** the job you took in the phone's Jobs app; with nothing picked there is no marker and nothing can begin */
   offer(pick?: string) { this.next = MISSIONS.find((m) => m.id === pick) ?? null; if (this.next) this.start = onRoad(this.next.at); }
   unlocked(m: Mission) { if (m.after) return this.done.has(m.id) || this.done.has(m.after); const i = MISSIONS.indexOf(m); return this.done.has(m.id) || i === 0 || this.done.has(MISSIONS[i - 1].id); }
-  pick(id: string) { if (this.active) return false; if (this.next?.id === id) { this.offer(); this.d.noWaypoint(); return true; } this.offer(id); this.d.waypoint(this.start.x, this.start.z); return true; }
+  pick(id: string) { if (this.active || this.guest) return false; if (this.next?.id === id) { this.offer(); this.d.noWaypoint(); return true; } this.offer(id); this.d.waypoint(this.start.x, this.start.z); return true; }
   get picked() { return this.next?.id ?? ""; }
   blip() { const p = this.active ? (this.showing ? this.at : null) : this.next ? this.start : null; return p ? { x: p.x, z: p.z, color: "#f5b800", label: this.active ? "◆" : this.next!.who[0], size: 1 } : null; }
+  // ---- somebody else's heist: their game runs it, this one shows the way
+  private guest: { m: Mission; step: number; x: number; z: number; on: boolean; boss: string; wait: string } | null = null;
+  /** where a heist you started is up to, for your friends */
+  get shared() { const m = this.active; return m?.id.startsWith("h-") ? { id: m.id, step: this.step, x: this.at.x, z: this.at.z, yaw: this.at.yaw, on: this.showing && !this.inRob, key: this.inRob ? m.steps[this.step].heist! : "" } : null; }
+  static heist(id: unknown, step: unknown) { const m = MISSIONS.find((q) => q.id === id && q.id.startsWith("h-")); return m && typeof step === "number" && m.steps[step] ? m : null; }
+  follow(m: Mission, step: number, x: number, z: number, on: boolean, boss: string, wait: string) {
+    const g = this.guest, now = !g || g.m !== m || g.step !== step; if (!g) { this.offer(); this.big(m.name, m.brief, "start"); sfx.mission(0); } this.guest = { m, step, x, z, on, boss, wait }; const s = m.steps[step];
+    if (now && s.say) this.say(...s.say); if (now && g) sfx.mission(3); if (on && (now || Math.hypot(g!.x - x, g!.z - z) > 4)) this.d.waypoint(x, z); else if (!on && (now || g!.on)) this.d.noWaypoint();
+  }
+  /** it's over, one way or the other */
+  unfollow(end: "pass" | "fail" | "", pay = 0) { const g = this.guest; if (!g) return; this.guest = null; this.obj.classList.remove("on"); this.beam.visible = this.gem.visible = false; this.d.noWaypoint(); if (end === "pass") { if (this.unlocked(g.m)) this.done.add(g.m.id); this.d.earn(pay); this.big("Mission passed", `${g.m.name} · +€${pay.toLocaleString("en")} each`, "good"); sfx.mission(1); this.d.saved(); } else if (end === "fail") { this.big("Mission failed", "The job went wrong", "bad"); sfx.mission(2); } }
+  private along(P: THREE.Vector3) {
+    const g = this.guest!, s = g.m.steps[g.step], R = this.d.rob; this.ring.visible = this.ring2.visible = false; this.clock.classList.remove("on");
+    const on = g.on && !R.on && Math.hypot(P.x - g.x, P.z - g.z) < 1500; this.beam.visible = this.gem.visible = on; if (on) this.place(g, s.r ?? 6);
+    const line = R.on ? R.line : g.wait || (s.lose ? (this.d.stars() ? s.t : `You're clear. Wait for <b>${g.boss}</b>`) : s.until ? `<b>${g.boss}</b> gets the car. Press <b>F</b> by it to ride along, or take your own` : `${s.t} <i>with ${g.boss}</i>`);
+    if (line && this.obj.innerHTML !== line) this.obj.innerHTML = line; this.obj.classList.add("on");
+  }
   private showing = false; private inRob = false; private loot = 0; private quiet = false;
   say(who: string, line: string) { storyLine(line); this.talk.innerHTML = `<b>${who}</b>${line}`; this.talk.classList.add("on"); this.talkT = 3 + line.length * 0.055; }
   private big(title: string, sub: string, cls: string) { this.card.className = `ms-card on ${cls}`; this.card.innerHTML = `${title}<small>${sub}</small>`; this.cardT = 5; }
@@ -162,14 +181,15 @@ export class Missions {
   }
   private aim(p: Pt, s: Step) { this.at = s.exact ? { x: p[0], z: p[1], yaw: 0, side: 0 } : onRoad(p); this.d.waypoint(this.at.x, this.at.z); }
   private pass() {
-    const m = this.active!, first = !this.done.has(m.id), full = m.after ? Math.round(this.loot * (this.quiet ? 1.25 : 1)) : m.pay, pay = first ? full : Math.round(full * 0.4); this.done.add(m.id); this.d.earn(pay); this.active = null; this.showing = false; this.d.noWaypoint();
-    this.big("Mission passed", `${m.name}${this.quiet ? " · Nobody saw a thing" : ""} · +€${pay.toLocaleString("en")}`, "good"); sfx.mission(1); this.offer(); this.d.saved();
+    const m = this.active!, first = !this.done.has(m.id), full = m.after ? Math.round(this.loot * (this.quiet ? 1.25 : 1)) : m.pay, pay = first ? full : Math.round(full * 0.4); this.done.add(m.id); this.d.earn(Math.round(pay / this.d.crew.size())); const share = Math.round(pay / this.d.crew.size()), crew = this.d.crew.size(); this.d.crew.end(true, share); this.active = null; this.showing = false; this.d.noWaypoint();
+    this.big("Mission passed", `${m.name}${this.quiet ? " · Nobody saw a thing" : ""} · +€${share.toLocaleString("en")}${crew > 1 ? " each" : ""}`, "good"); sfx.mission(1); this.offer(); this.d.saved();
     const n = MISSIONS.find((x) => !x.after && !this.done.has(x.id)); if (n) this.d.notify(`<b>${n.who}</b> has a job for you. It's in your phone, under <b>Jobs</b>`, 7); else this.d.notify("That was the whole story. Every job is still in your phone, under <b>Jobs</b>", 9);
   }
-  fail(why: string) { if (!this.active) return; if (this.d.rob.on) this.d.rob.clear(); const m = this.active; this.active = null; this.showing = false; this.d.noWaypoint(); this.big("Mission failed", why, "bad"); sfx.mission(2); this.offer(); this.d.notify(`Want another go at <b>${m.name}</b>? It's in your phone, under <b>Jobs</b>`, 7); }
+  fail(why: string) { if (!this.active) return; if (this.d.rob.on) this.d.rob.clear(); this.d.crew.end(false, 0); const m = this.active; this.active = null; this.showing = false; this.d.noWaypoint(); this.big("Mission failed", why, "bad"); sfx.mission(2); this.offer(); this.d.notify(`Want another go at <b>${m.name}</b>? It's in your phone, under <b>Jobs</b>`, 7); }
   update(dt: number) {
     this.t += dt; const P = this.d.pos();
     if ((this.talkT -= dt) < 0) this.talk.classList.remove("on"); if ((this.cardT -= dt) < 0) this.card.classList.remove("on");
+    if (this.guest) { this.along(P); return; }
     if (!this.active) {
       const n = this.next; this.obj.classList.remove("on"); this.clock.classList.remove("on"); this.ring.visible = this.ring2.visible = false;
       this.beam.visible = this.gem.visible = !!n && Math.hypot(P.x - this.start.x, P.z - this.start.z) < 700; if (!n) return;
@@ -199,14 +219,15 @@ export class Missions {
       if (ok && d < R && h < R) this.nextGate(s);
     } else {
       this.ring.visible = this.ring2.visible = false; const on = this.showing && d < 1500; this.beam.visible = this.gem.visible = on; const r = s.r ?? (s.gates ? (s.need === "boat" ? 16 : 9) : 6); if (on) { if (s.run && !s.go) { this.place(this.at, 1.2); this.beam.visible = false; if (this.mine) this.gem.position.set(this.mine.position.x, this.mine.position.y + this.mine.size.y + 1.1 + Math.sin(this.t * 3) * 0.12, this.mine.position.z); } else this.place(this.at, r); }
-      if (target && ok && d < r && s.heist && !this.d.busy()) { this.inRob = true; this.d.rob.enter(s.heist, { x: this.at.x, z: this.at.z, yaw: this.at.yaw }); return; }
+      if (target && ok && d < r && s.heist && !this.d.busy()) { this.inRob = true; this.d.rob.enter(s.heist, { x: this.at.x, z: this.at.z, yaw: this.at.yaw }, this.d.crew.size() > 1 ? "host" : "solo"); return; }
       if (target && ok && d < r && !s.until && !s.heist) {
         if (s.stop) { const v = this.d.car()?.speed ?? 0; line = "Stop here"; this.still = v < 0.8 ? this.still + dt : 0; if (this.still > s.stop) { sfx.mission(3); return this.enter(this.step + 1); } }
         else if (s.gates) this.nextGate(s); else { sfx.mission(3); return this.enter(this.step + 1); }
       }
     }
     if (s.until?.(this)) { sfx.mission(3); return this.enter(this.step + 1); }
-    if (s.lose && this.wait > 3 && this.d.stars() === 0) { sfx.mission(3); return this.enter(this.step + 1); }
+    if (s.lose && this.wait > 3 && this.d.stars() === 0 && this.d.crew.hot()) line = `You're clear. <b>${this.d.crew.hot()}</b> still has the police on them`;
+    else if (s.lose && this.wait > 3 && this.d.stars() === 0) { sfx.mission(3); return this.enter(this.step + 1); }
     if (this.active) { if (this.obj.innerHTML !== line) this.obj.innerHTML = line; this.obj.classList.add("on"); }
   }
   private nextGate(s: Step) { sfx.mission(3); if (++this.gate >= s.gates!.length) return this.enter(this.step + 1); this.aim(s.gates![this.gate], s); }

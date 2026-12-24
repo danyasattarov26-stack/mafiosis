@@ -35,7 +35,7 @@ export class Games {
   private it = { who: "", n: 0, at: 0 }; private dealt: Record<string, number> = {}; private taken: Record<string, number> = {}; private kills: Record<string, number> = {}; private last = "";
   private theirs = new Map<string, Theirs>(); private offer: { i: string; k: Kind; host: string; t0: number; pts: Pt[]; yaw: number } | null = null; private seen = new Set<string>();
   private box: HTMLElement; private ask: HTMLElement; private html = ""; private beam: THREE.Mesh; private crown: THREE.Mesh; private arch = new THREE.Group(); private t = 0; private was = 0;
-  constructor(private d: GamesDeps) {
+  constructor(readonly d: GamesDeps) {
     const ui = document.getElementById("ui")!, el = (c: string) => { const e = document.createElement("div"); e.className = c; ui.append(e); return e; }; this.box = el("mp-board"); this.ask = el("mp-ask");
     for (const e of ["pointerdown", "mousedown", "click", "touchstart"]) this.ask.addEventListener(e, (x) => x.stopPropagation(), { passive: true });
     const glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } }, vertexShader: "varying float h; void main(){ h = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying float h; uniform float t; void main(){ float a = pow(1.0 - clamp(h, 0.0, 1.0), 1.8) * (0.8 + 0.2 * sin(h * 16.0 - t * 5.0)); gl_FragColor = vec4(vec3(1.0, 0.72, 0.12) * a, a * 0.85); }" });

@@ -19,13 +19,14 @@ import { sfx, Siren, Loop } from "./audio";
 export type Crime = "shot" | "aim" | "assault" | "kill" | "copHurt" | "copKill" | "carjack" | "copCar";
 
 interface Cop {
+  id: number;
   person: Person; collider: RAPIER.Collider;
   x: number; y: number; z: number; yaw: number;
   health: number; dead: boolean; deadT: number; down: number;
   fireT: number; stuckT: number; lastX: number; lastZ: number;
   s: Shootable;
 }
-interface Unit { car: Car; stuckT: number; reverseT: number; out: boolean; siren: Siren }
+interface Unit { id: number; car: Car; stuckT: number; reverseT: number; out: boolean; siren: Siren }
 
 /** a fake controller for the AI drivers (the subset of Input that Car reads) */
 class Drive { throttle = 0; brake = 0; steer = 0; handbrake = false; }
@@ -71,6 +72,15 @@ export class Police {
     this.ctrl.enableAutostep(0.5, 0.2, true);
   }
 
+  /** how many of you the police are after, close together: they share out the officers */
+  share = 1;
+  /** riding in a friend's car: their police are after you both, so none of your own */
+  idle = false;
+  /** what a friend's game needs to draw the officers after you */
+  tell() { return { c: this.cops.map((c) => [c.id, Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10, Math.round(c.person.root.rotation.y * 100) / 100, c.dead ? 2 : c.person.pose.aiming ? 1 : 0]), u: this.units.map((u) => { const p = u.car.root.position, q = u.car.root.quaternion; return [u.id, ...[p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 100) / 100)]; }) }; }
+  /** a friend shot one of yours */
+  wound(id: number, dmg: number, x: number, z: number) { const c = this.cops.find((q) => q.id === id); if (c) this.hurtCop(c, dmg, _d.set(x, 0, z), false); }
+  private ids = 0;
   /** the player is somewhere the police can't see (inside a shop) */
   hidden = false;
 
@@ -136,7 +146,7 @@ export class Police {
     this.scene.add(person.root);
     const y = heightAt(x, z);
     const collider = world.createCollider(R.ColliderDesc.capsule(0.45, 0.32).setTranslation(x, y + 0.95, z).setCollisionGroups(groups(G_PED, G_STATIC | G_VEHICLE)));
-    const cop: Cop = { person, collider, x, y, z, yaw, health: 100, dead: false, deadT: 0, down: 0, fireT: 1 + Math.random(), stuckT: 0, lastX: x, lastZ: z, s: null! };
+    const cop: Cop = { id: ++this.ids, person, collider, x, y, z, yaw, health: 100, dead: false, deadT: 0, down: 0, fireT: 1 + Math.random(), stuckT: 0, lastX: x, lastZ: z, s: null! };
     cop.s = {
       get x() { return cop.x; }, get y() { return cop.y; }, get z() { return cop.z; }, h: 1.78,
       hurt: (dmg, dir, _at, _head, melee) => this.hurtCop(cop, dmg, dir, melee),
@@ -185,7 +195,7 @@ export class Police {
     this.ensure(sp.x, sp.z);
     const car = new Car(this.scene, "police", sp.x, heightAt(sp.x, sp.z) + 0.8, sp.z, yaw);
     car.driven = true; car.sirenOn = true;
-    this.units.push({ car, stuckT: 0, reverseT: 0, out: false, siren: new Siren() });
+    this.units.push({ id: ++this.ids, car, stuckT: 0, reverseT: 0, out: false, siren: new Siren() });
   }
   private removeUnit(u: Unit, dispose: boolean) {
     u.siren.set(false);
@@ -218,6 +228,7 @@ export class Police {
 
   update(dt: number, camYaw: number, focus: THREE.Vector3, inCar: Car | null) {
     const pl = this.player, pp = inCar ? inCar.position : pl.pos;
+    if (this.idle) { this.unseenT = 0; for (const c of [...this.cops]) this.removeCop(c); for (const u of [...this.units]) this.removeUnit(u, true); if (this.heli) { this.heli.dispose(this.scene); this.heli = null; this.rotor.set(0); } return; }
     const stars = this.stars;
     // ---- sight: any officer close enough with a clear line
     let seen = false;
@@ -258,13 +269,13 @@ export class Police {
     this.spawnT -= dt;
     if (stars > 0 && this.spawnT <= 0 && !pl.underground && !this.hidden) {
       this.spawnT = 3.5 - stars * 0.4;
-      const wantCops = Math.min(MAX_COPS, 1 + stars * 2);
+      const wantCops = Math.ceil(Math.min(MAX_COPS, 1 + stars * 2) / this.share);
       const live = this.cops.filter((c) => !c.dead).length;
       if (live < wantCops && !inCar) {
         const sp = this.spawnPoint(pp.x, pp.z, camYaw);
         if (sp) { this.addCop(sp.x, sp.z); if (stars >= 2 && Math.random() < 0.6) this.addCop(sp.x + 1.2, sp.z + 0.8); }
       }
-      const wantUnits = stars >= 2 ? Math.min(3, stars - 1) : 0;
+      const wantUnits = stars >= 2 ? Math.ceil(Math.min(3, stars - 1) / this.share) : 0;
       if (this.units.filter((u) => !u.out).length < wantUnits) this.addUnit(pp.x, pp.z, camYaw);
     }
     // ---- patrol cars

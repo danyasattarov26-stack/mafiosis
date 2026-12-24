@@ -57,6 +57,8 @@ export class Friends {
   onArrive: ((f: Friend) => void) | null = null;
   /** what the games between friends add to every message, and what they read from one */
   extra: () => Record<string, unknown> = () => ({}); onExtra: (m: Record<string, unknown>, f: Friend) => void = () => {};
+  /** on a job together, whoever started it sets the clock (their id) */
+  boss = "";
   private room: FamilyRoom | null = null; private sendT = 0; private since = Date.now(); private say = ""; private sayN = 0; private clockT = 0; private seenSay = new Map<string, number>(); private leads = new Map<string, number>();
   private id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); private tmp = new THREE.Vector3(); private E = new THREE.Euler(0, 0, 0, "YXZ");
   constructor(private scene: THREE.Scene) { window.addEventListener("pagehide", () => this.room?.leave()); }
@@ -101,7 +103,7 @@ export class Friends {
     this.onExtra(m, f);
     // clock and weather from whoever has been here longest
     const from = num(m.j, 1e14); if (!Number.isNaN(from)) this.leads.set(id, from);
-    if ([...this.leads].every(([i, j]) => i === id || from <= j) && (from < this.since || (from === this.since && id < this.id))) { const hr = num(m.h, 24), d = num(m.d, 1e5), w = String(m.wx); if (!Number.isNaN(hr) && !Number.isNaN(d) && now - this.clockT > 900 && /^(auto|dry|rain|storm)$/.test(w)) { this.clockT = now; this.onClock(d, hr, w, Math.max(0, Math.min(20, num(m.sw, 20) || 0))); } }
+    if (this.boss ? this.boss === id : [...this.leads].every(([i, j]) => i === id || from <= j) && (from < this.since || (from === this.since && id < this.id))) { const hr = num(m.h, 24), d = num(m.d, 1e5), w = String(m.wx); if (!Number.isNaN(hr) && !Number.isNaN(d) && now - this.clockT > 900 && /^(auto|dry|rain|storm)$/.test(w)) { this.clockT = now; this.onClock(d, hr, w, Math.max(0, Math.min(20, num(m.sw, 20) || 0))); } }
   }
   /** true if somebody else's clock is the one that counts */
   get follows() { return [...this.leads.values()].some((j) => j < this.since); }
