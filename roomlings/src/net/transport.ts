@@ -20,7 +20,7 @@ export async function connect(appId: string, name: string, password?: string, lo
 
 async function trysteroTransport(appId: string, name: string, password?: string): Promise<Transport> {
   const { joinRoom } = await import('trystero');
-  const room: any = joinRoom({ appId, relayUrls: RELAYS, relayRedundancy: 4, ...(password ? { password } : {}) } as any, name);
+  const room: any = joinRoom({ appId, relayConfig: { urls: RELAYS }, ...(password ? { password } : {}) } as any, name);
   const self = await room.getSelf();
   const actions = new Map<string, any>();
   const act = (k: string) => { let a = actions.get(k); if (!a) actions.set(k, (a = room.makeAction(k))); return a; };
