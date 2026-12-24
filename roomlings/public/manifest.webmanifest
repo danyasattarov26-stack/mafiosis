@@ -1,0 +1,16 @@
+{
+  "name": "Roomlings",
+  "short_name": "Roomlings",
+  "description": "Scan your room in VR, shrink to toy size, and grapple and zip-line around it with friends.",
+  "start_url": "/?app=1",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#f6c98a",
+  "theme_color": "#f6c98a",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

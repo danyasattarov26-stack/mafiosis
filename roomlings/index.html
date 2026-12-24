@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Roomlings</title>
+<meta name="description" content="Scan your room in VR, shrink to toy size, and grapple and zip-line around it with friends." />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" href="/icons/icon-192.png" />
+<meta name="theme-color" content="#f6c98a" />
+<style>
+  html,body{margin:0;height:100%;background:#f6c98a;color:#33223d;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body.playing{overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #ui{position:fixed;inset:0;pointer-events:none} #ui>*{pointer-events:auto}
+  #title{position:fixed;inset:0;overflow:auto;background:url(/title.webp) 72% 50%/cover #f6c98a;display:flex;align-items:center}
+  .card{margin:24px auto 24px clamp(16px,7vw,110px);width:min(400px,calc(100vw - 32px));box-sizing:border-box;background:#fff8ecf2;border-radius:28px;padding:28px;box-shadow:0 18px 60px #3a1d3a55}
+  h1{font-size:54px;line-height:1;letter-spacing:-2px;margin:0 0 8px;font-weight:900;color:#e2622e} .card p{margin:0 0 18px;font-size:17px;line-height:1.4}
+  button{font:800 19px system-ui;border:0;border-radius:16px;padding:16px 20px;cursor:pointer;background:#e9dcef;color:#33223d} button:disabled{opacity:.5;cursor:default}
+  button:focus-visible,input:focus-visible{outline:3px solid #33223d;outline-offset:2px}
+  #play{width:100%;background:#e2622e;color:#fff;font-size:23px;padding:20px} #flat{width:100%;margin-top:10px}
+  label{display:block;font-weight:700;font-size:14px;margin:18px 0 6px} .row{display:flex;gap:8px}
+  input{font:700 19px system-ui;padding:13px 14px;border:2px solid #d9c6dc;border-radius:14px;width:100%;box-sizing:border-box;min-width:0;background:#fff;color:#33223d} #code{text-transform:uppercase;letter-spacing:3px} #code::placeholder{letter-spacing:0;text-transform:none;font-weight:500}
+  .card #by{margin:8px 0 0;font-size:14px} #by a{color:#7a4a2a}
+  .card #msg{min-height:1.4em;margin:12px 0 0;font-size:15px;font-weight:600}
+  body:not(.ready) .card button{visibility:hidden}
+  body.playing::after{content:"";position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 4px #000a;pointer-events:none}
+  #menuBtn{position:absolute;right:16px;top:16px;padding:11px 18px;font-size:16px;background:#33223dcc;color:#fff}
+  #menu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:#fff8ec;border-radius:26px;padding:24px;box-shadow:0 18px 60px #0007;z-index:2;user-select:text;-webkit-user-select:text;touch-action:auto}
+  #menu h2{margin:0 0 10px;font-size:30px;font-weight:900;color:#e2622e} #menu p{margin:0 0 10px;line-height:1.4} #menu button{width:100%;margin-top:8px} #menu .go{background:#e2622e;color:#fff}
+  #say{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);background:#33223dd9;color:#fff;font-weight:700;padding:11px 20px;border-radius:30px;transition:opacity .3s;pointer-events:none!important;text-align:center;max-width:80vw}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"></div>
+<main id="title"><div class="card">
+  <h1>Roomlings</h1>
+  <p>Scan your room, shrink to toy size, and swing around it with friends.</p>
+  <button id="play">Play</button><button id="flat" hidden>Play on this screen</button>
+  <label for="code">Join a friend</label>
+  <div class="row"><input id="code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" /><button id="join">Join</button></div>
+  <label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off" spellcheck="false" />
+  <p id="msg" role="status"></p>
+  <p id="by"><a href="/credits.html">Credits</a></p>
+</div></main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
