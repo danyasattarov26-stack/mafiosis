@@ -167,8 +167,8 @@
       "destination": "/p/ape-outbreak.html"
     },
     {
-      "source": "/roomlings/:path*",
-      "destination": "https://roomlings.vercel.app/:path*"
+      "source": "/roomlings/(.*)",
+      "destination": "https://roomlings.vercel.app/$1"
     }
   ],
   "redirects": [

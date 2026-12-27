@@ -26,7 +26,7 @@ for (const g of games) {
   for (const s of new Set([g.id, ...short.filter(([, id]) => id === g.id).map(([k]) => k)])) rewrites.push({ source: '/' + s, destination: `/p/${g.id}.html` });
 }
 // Roomlings is served straight from its own site under db10.fun: iPhones block the camera inside a frame from another site
-rewrites.push({ source: '/roomlings/:path*', destination: 'https://roomlings.vercel.app/:path*' });
+rewrites.push({ source: '/roomlings/(.*)', destination: 'https://roomlings.vercel.app/$1' });
 v.rewrites = rewrites;
 v.redirects = [['/glr', '/glr7/'], ['/lisbon', '/glr7/'], ['/gta7', '/glr7/'], ['/gta7/:path*', '/glr7/'], ['/sete-colinas', '/glr7/'], ['/roomlings', '/roomlings/']].map(([source, destination]) => ({ source, destination, permanent: false }));
 v.headers = [...v.headers.filter(h => !h.source.startsWith('/glr7')), { source: '/glr7/assets/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] }, { source: '/glr7/(models|data|sounds)/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] }];
