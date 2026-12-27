@@ -974,7 +974,7 @@
       "bg": "#2a1a12",
       "description": "Scan your real room with a Meta Quest headset or just your phone, shrink, and you're about 20 cm tall inside it. Crawl under the couch, grapple to the ceiling and hang zip lines between the shelves. Bring friends in with a room code: they can play in VR, on a computer or on a phone. No scan? Play in the ready-made bedroom.",
       "features": [
-        "Scan your real room with a Meta Quest or your phone and shrink into it",
+        "Scan your real room and shrink into it, with real furniture, windows and doors where yours are",
         "Phone scans keep the real colours of your room",
         "Grapple from anything you can see",
         "Hang zip lines between any two spots and ride them",
@@ -986,6 +986,10 @@
       "news": [
         {
           "date": "2026-12-27",
+          "text": "Scanned rooms look real now: proper couches, tables, windows and doors in place of lumps. Zip lines are steel cables with a trolley to hang from. In VR, press A to jump and B to hang a zip line."
+        },
+        {
+          "date": "2026-12-27",
           "text": "Now made for phones: scan your room with your phone camera, see it in its real colours, and swing around it with new thumb controls."
         },
         {
@@ -993,7 +997,7 @@
           "text": "Roomlings is here: scan your room, shrink, and swing around it with friends."
         }
       ],
-      "version": "1.1.0",
+      "version": "1.2.0",
       "icon": "img/roomlings-icon.png",
       "image": "img/roomlings.jpg",
       "price": "Free",

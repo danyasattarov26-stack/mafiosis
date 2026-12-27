@@ -10,6 +10,7 @@ Scan your real room in a Meta Quest headset, shrink to toy size (about 20 cm), a
 
 - `src/room/scan.ts` reads the headset's room scan (`mesh-detection` and `plane-detection`) and turns it into a clean, closed room. `build.ts` gives it materials, light and collision. The scan holds shapes and labels, not colours.
 - `src/game.ts` runs the stages: `scan` and `big` in passthrough, `shrinking`, then `tiny`. It is one passthrough session throughout; an opaque dome hides the real room while tiny.
+- `src/room/scan.ts` turns a headset scan into flat walls plus a list of things; `fit.ts` picks the furniture model, turn and size that match each scanned thing best, and `furnish.ts` puts them in the room. `node e2e/room.cjs` takes pictures of the result.
 - `src/sim/` is movement, grapple and zip-line physics (one tiny unit is 1/8 of a metre in the real room).
 - `src/net/online.ts` shares the room's shape, only after you press Invite friends, straight to the people who have the code.
 

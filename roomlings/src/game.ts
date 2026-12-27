@@ -8,8 +8,9 @@ import { Avatar } from './render/avatar';
 import { Aim, Rope, ZipView } from './render/lines';
 import { Vignette } from './render/vignette';
 import { bedroom } from './room/bedroom';
-import { buildRoom3D, Room3D } from './room/build';
+import { Room3D } from './room/build';
 import { K, RoomData } from './room/data';
+import { furnished } from './room/furnish';
 import { openPhoto } from './room/photo';
 import { buildRoom, hasRoom, readScan, Scan, thingsIn } from './room/scan';
 import { Grapple } from './sim/grapple';
@@ -64,7 +65,7 @@ export class Game {
   private scan: Scan | null = null; private scanStamp = ''; private scanT = 0; private anchor: { space: any; m: THREE.Matrix4 } | null = null;
   private stageT = 0; private asked = false; private busy = false;
   private anim: { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null = null;
-  private menuAt = 0; private helped = false; private stuck = 0; private hue: number; private wasSlip = false;
+  private menuAt = 0; private helped = false; private tipped = false; private stuck = 0; private hue: number; private wasSlip = false; private footing = 0;
 
   constructor(public mode: 'vr' | 'flat', canvas: HTMLCanvasElement, private ui: HTMLElement, hue: number, startStage: Stage) {
     this.hue = hue;
@@ -110,7 +111,7 @@ export class Game {
 
   // ——— rooms ———
   async setSource(s: Source) {
-    const room = s.kind === 'bedroom' ? await bedroom() : buildRoom3D(s.data);
+    const room = s.kind === 'bedroom' ? await bedroom() : await furnished(s.data);
     if (s.kind === 'scan' && s.data.photo) try { room.dress(await openPhoto(s.data.photo, room.world)); } catch (e) { console.warn('no room pictures', e); }
     if (this.room) { this.scene.remove(this.room.group); }
     if (this.occluder) this.scene.remove(this.occluder);
@@ -179,7 +180,7 @@ export class Game {
   // ——— zip lines ———
   addZip(z: Zip, mine: boolean) {
     if (this.zips.has(z.id) || this.zips.size >= ZIP.limit * 4) return;
-    const view = new ZipView(z); this.scene.add(view.group);
+    const view = new ZipView(z, this.room?.world); this.scene.add(view.group);
     this.zips.set(z.id, { zip: z, view, mine });
   }
   removeZip(id: string) { const z = this.zips.get(id); if (!z) return; z.view.dispose(); this.zips.delete(id); if (this.ride?.zip.id === id) this.ride = null; }
@@ -251,10 +252,10 @@ export class Game {
       if (this.stageT < 3) return { title: 'Looking at your room…', lines: ['If your headset asks about room data, choose Allow.'], items: [{ id: 'toy', label: 'Use the toy bedroom' }] };
       return { title: 'Scan your room', lines: ["I can't see a room scan yet. Scan it once and your headset remembers it.", this.asked ? "If nothing opened: headset Settings, then Environment setup, then Space setup. Then come back here." : 'Walk around slowly while it scans.'], items: [{ id: 'capture', label: 'Scan my room', primary: true }, { id: 'toy', label: 'Use the toy bedroom' }] };
     }
-    if (this.stage === 'big') return { title: 'Real size', lines: ['Your friends and zip lines are in your real room. Press A to pin a zip line between two spots.', ...(on?.status() || [])], items: [{ id: 'shrink', label: 'SHRINK ME', primary: true }, ...(on?.items() || []), { id: 'close', label: 'Close' }] };
+    if (this.stage === 'big') return { title: 'Real size', lines: ['Your friends and zip lines are in your real room. Press B to pin a zip line between two spots.', ...(on?.status() || [])], items: [{ id: 'shrink', label: 'SHRINK ME', primary: true }, ...(on?.items() || []), { id: 'close', label: 'Close' }] };
     const vr = this.mode === 'vr';
     const help = vr
-      ? ['Crawl: push off surfaces with your hands. Or left stick.', 'Grapple: hold trigger. Swing, then let go.', 'Zip line: A (or X) at each end. B removes it.', 'Ride a zip line: hold grip near it. Menu: Y.']
+      ? ['A: jump. Left stick: walk. Or push off things with your hands to crawl and climb.', 'Trigger: hold to grapple and swing.', 'B: put up a zip line, once at each end. X removes it.', 'Grip: hold near a zip line to ride. Y: menu.']
       : this.controls?.touch ? ['Left thumb walks, right thumb looks. Hold Grapple to swing, and slide your thumb to aim.', 'Press Zip line at each end to hang one. Go near it and press Ride.'] : ['WASD and Space. Hold left click to grapple. Q (or right click) at each end hangs a zip line, E rides it, Z removes it.'];
     if (this.source?.kind === 'scan' && this.source.data.photo && !on?.status().length) help.push('Friends you invite will see the pictures of your room.');
     const items = [...(on?.items() || [])];
@@ -275,7 +276,7 @@ export class Game {
     if (id === 'grow') this.grow();
     if (id === 'respawn') { this.respawn(); this.closeMenu(); }
     if (id === 'comfort') { this.vignette.enabled = !this.vignette.enabled; store.set('comfort', this.vignette.enabled ? 'on' : 'off'); }
-    if (id === 'close') this.closeMenu();
+    if (id === 'close') { this.closeMenu(); if (this.mode === 'vr' && this.stage === 'tiny' && !this.tipped) { this.tipped = true; this.say('Press A to jump', 5); } }
     if (id === 'title') location.reload();
     this.refresh();
   }
@@ -319,6 +320,7 @@ export class Game {
     if (this.mode === 'vr') this.frameVR(dt, xf); else if (this.room) this.frameFlat(dt);
     if (this.room && this.stage !== 'shrinking') this.room.bake(this.mode === 'vr' ? 2.5 : 6);
     for (let i = 0; i < 2; i++) { const g = this.grapples[i]; this.ropes[i].show(g.state === 'idle' ? null : this.me.muzzle[i], g.hook); }
+    for (const { zip, view } of this.zips.values()) if (this.ride?.zip === zip) view.ride(this.ride.t); else view.step(dt);
     this.onFrame(dt);
     if (this.mode === 'flat') this.pace(dt);
     this.sky.position.copy(this.head);
@@ -411,6 +413,15 @@ export class Game {
     if (this.ride && !vr.grip[this.rideHand]) { this.ride = null; this.rideCool = 0.3; }
     if (!this.ride && this.rideCool <= 0) for (let i = 0; i < 2; i++) if (vr.grip[i] && this.tryRide(i, this.hands[i], ZIP.reach, L.vel)) break;
     for (let i = 0; i < 2; i++) if (this.grapples[i].state !== 'idle' && !vr.trigger[i]) this.grapples[i].release();
+    // A jumps: off the floor, off a wall you're holding, or out of a ride or a swing
+    this.footing = L.grounded || L.touching[0] || L.touching[1] ? 0.2 : this.footing - dt;
+    const hung = !!this.ride || this.grapples.some(g => g.state === 'on'), jumped = vr.hit.lower[1] && (hung || this.footing > 0);
+    if (jumped) {
+      const wall = L.touching[1] ? L.normals[1] : L.touching[0] ? L.normals[0] : null;
+      if (hung) { this.drop(); this.rideCool = 0.5; }
+      L.vel.y = Math.max(L.vel.y, 0) * 0.5 + (hung ? 4 : 6); if (wall) { L.vel.x += wall.x * 3; L.vel.z += wall.z * 3; }
+      this.footing = 0; vr.buzz(1, 0.5, 30); sound.play('jump', this.head);
+    }
     const on = this.swing(dt, L.vel, i => this.hands[i]);
     const walking = !on && vr.walk.length() > 0.15;
     if (walking) {
@@ -418,7 +429,7 @@ export class Game {
       const f = 1 - Math.exp(-(L.grounded ? 12 : 3) * dt); L.vel.x += (w.x - L.vel.x) * f; L.vel.z += (w.z - L.vel.z) * f;
     }
     // with a rope or the stick, hands slide instead of holding you to the ground
-    L.slip = on || walking || (this.wasSlip && !L.grounded && L.vel.y > 1); this.wasSlip = L.slip;
+    L.slip = on || walking || jumped || (this.wasSlip && !L.grounded && L.vel.y > 1); this.wasSlip = L.slip;
     if (this.ride) L.vel.y += L.opts.gravity * dt; // a zip line carries your weight
     L.step(dt, hl, hh);
     this.rig.position.copy(L.origin); this.rig.quaternion.copy(rq);
@@ -458,11 +469,11 @@ export class Game {
           const ok = this.grapples[i].fire(this.room!.world, this.hands[i], this.aims[i]);
           sound.play('shoot', this.hands[i]); vr.buzz(i, 0.7, 35); if (!ok) sound.play('no');
         }
-        if (vr.hit.lower[i]) this.zipPoint(i);
+        if (i === 1 && vr.hit.upper[1]) this.zipPoint(1);
       } else aim.hide();
     }
     this.panel.setHover(hover);
-    if (can && vr.hit.upper[1]) this.undoZip();
+    if (can && vr.hit.lower[0]) this.undoZip();
     if (can && vr.hit.upper[0]) { if (this.panel.open) this.closeMenu(); else this.openMenu(); }
     this.preview(vr.connected(1) ? 1 : 0);
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tex } from '../assets';
 import { MeshWorld } from '../sim/meshworld';
 import { K, KIND, RoomData } from './data';
@@ -15,19 +16,20 @@ export interface Room3D {
   dress: (look: Look) => void;
 }
 
-// tints for scanned things: a toy box of warm, readable colours
-const PALETTE = ['#e9e2d6', '#e8785a', '#4f9d94', '#f0b64a', '#6c84c4', '#c9695f', '#8fae5d', '#d99a6c', '#7a6aa8', '#e6a3a0', '#5a8fb0', '#c7b07a', '#a65f4c'].map(c => new THREE.Color(c));
-const WALL = new THREE.Color('#f3e6d2'), CEIL = new THREE.Color('#fbf6ec'), WHITE = new THREE.Color('#ffffff'), GLASS = new THREE.Color('#2b3a4c');
+// tints for scanned things: cloth and paint colours from a real home (the wall texture is a mid beige, so white is above 1)
+const PALETTE = ['#d8d2c6', '#8a8f96', '#a89880', '#5d6b7c', '#b9b3a6', '#7c6a58', '#6f7a68', '#c9c2b4', '#4f5661', '#9c8a74', '#8795a1', '#a7a08f', '#6b5d52'].map(c => new THREE.Color(c));
+const WALL = new THREE.Color(1.28, 1.27, 1.27), CEIL = new THREE.Color(1.4, 1.42, 1.46), TRIM = new THREE.Color(1.42, 1.46, 1.55), WHITE = new THREE.Color('#ffffff'), GLASS = new THREE.Color('#2b3a4c');
 
 type Mat = { map: string; size: number; rough: number };
 const MATS: Record<number, Mat> = {
   [KIND.floor]: { map: 'wood', size: 1.1, rough: 0.6 },
-  [KIND.wall]: { map: 'wall', size: 1.2, rough: 0.95 },
-  [KIND.ceiling]: { map: 'wall', size: 1.6, rough: 1 },
-  [KIND.soft]: { map: 'fabric', size: 0.35, rough: 1 },
+  [KIND.wall]: { map: 'paint', size: 1.4, rough: 0.92 },
+  [KIND.ceiling]: { map: 'paint', size: 1.8, rough: 1 },
+  [KIND.soft]: { map: 'linen', size: 0.6, rough: 1 },
   [KIND.wood]: { map: 'veneer', size: 0.9, rough: 0.55 },
-  [KIND.other]: { map: 'fabric', size: 0.5, rough: 0.8 },
-  [KIND.glass]: { map: 'wall', size: 1, rough: 0.15 },
+  [KIND.other]: { map: 'linen', size: 0.8, rough: 0.9 },
+  [KIND.glass]: { map: 'paint', size: 1, rough: 0.15 },
+  [KIND.trim]: { map: 'paint', size: 1, rough: 0.45 },
 };
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
@@ -37,15 +39,22 @@ function material(kind: number) {
   if (!x) mats.set(key, (x = new THREE.MeshStandardMaterial({ map: tex(m.map, true), normalMap: tex(m.map + '_n'), roughness: m.rough, vertexColors: true, side: THREE.DoubleSide })));
   return x;
 }
-const colour = (kind: number, tint: number) => kind === KIND.floor ? WHITE : kind === KIND.wall ? WALL : kind === KIND.ceiling ? CEIL : kind === KIND.glass ? GLASS : kind === KIND.wood ? WHITE : PALETTE[tint % PALETTE.length];
+const colour = (kind: number, tint: number) => kind === KIND.floor ? WHITE : kind === KIND.wall ? WALL : kind === KIND.ceiling ? CEIL : kind === KIND.trim ? TRIM : kind === KIND.glass ? GLASS : kind === KIND.wood ? WHITE : PALETTE[tint % PALETTE.length];
 
 const DIRS = Array.from({ length: 14 }, (_, i) => { // points spread over a hemisphere around +z, more of them near the pole
   const u = (i + 0.5) / 14, r = Math.sqrt(u), a = i * 2.39996;
   return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - u));
 });
 
+/** just the triangles of a mesh, in the given place */
+export function bare(g: THREE.BufferGeometry, m?: THREE.Matrix4): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g, p = src.getAttribute('position'), out = new Float32Array(p.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (m) v.applyMatrix4(m); v.toArray(out, i * 3); }
+  const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.BufferAttribute(out, 3)); return r;
+}
+
 /** triangles to a lit, textured, solid room */
-export function buildRoom3D(d: RoomData): Room3D {
+export function buildRoom3D(d: RoomData, more: THREE.BufferGeometry[] = []): Room3D {
   const group = new THREE.Group();
   const nv = d.pos.length / 3, nt = d.idx.length / 3;
   const pos = new Float32Array(d.pos.length);
@@ -56,7 +65,8 @@ export function buildRoom3D(d: RoomData): Room3D {
   solid.setIndex(new THREE.BufferAttribute(d.idx.slice(), 1));
   solid.computeVertexNormals();
   const nrm = solid.getAttribute('normal').array as Float32Array;
-  const world = new MeshWorld(solid);
+  // whatever else is solid (furniture) counts for bumping into and for soft shadows
+  const world = new MeshWorld(more.length ? mergeGeometries([bare(solid), ...more], false)! : solid);
 
   // one mesh per material, each corner with its own texture spot (projected from the side it faces)
   const by = new Map<number, number[]>();

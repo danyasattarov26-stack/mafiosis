@@ -27,7 +27,7 @@ describe('zip lines', () => {
   it('carries you downhill to the end and lets go', () => {
     const p = V(1, 11, 0.3), v = V(0, 0, 0), r = new Ride(zip, p, V(-1, 0, 0), v); let on = true, n = 0;
     while (on && n++ < 1000) { on = r.step(1 / 72, p, v); if (on) p.addScaledVector(v, 1 / 72); }
-    expect(n).toBeLessThan(400); expect(p.x).toBeGreaterThan(18); expect(nearest(zip, p).d).toBeLessThan(0.5);
+    expect(n).toBeLessThan(400); expect(p.x).toBeGreaterThan(18); expect(nearest(zip, p).d).toBeLessThan(0.5); expect(p.y).toBeLessThan(6.6); // hanging from the bar
   });
   it('lets go when something blocks you', () => {
     const p = V(1, 11.7, 0), v = V(0, 0, 0), r = new Ride(zip, p, V(1, 0, 0), v); let n = 0;

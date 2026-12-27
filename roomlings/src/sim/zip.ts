@@ -5,11 +5,19 @@ export interface Zip { id: string; a: THREE.Vector3; b: THREE.Vector3; hue: numb
 export const ZIP = { reach: 0.95, min: 4, max: 13, gravity: 8, minLen: 2, maxLen: 70, limit: 24 };
 const _p = new THREE.Vector3(), _ab = new THREE.Vector3();
 
-/** where on a line p is nearest: t 0..1 and the distance */
+/** how far the middle of a cable hangs below a straight line */
+export const sag = (z: { a: THREE.Vector3; b: THREE.Vector3 }) => Math.min(0.9, z.a.distanceTo(z.b) * 0.028);
+/** the cable at t, 0 to 1 */
+export function along(z: { a: THREE.Vector3; b: THREE.Vector3 }, t: number, out: THREE.Vector3): THREE.Vector3 { out.lerpVectors(z.a, z.b, t); out.y -= sag(z) * 4 * t * (1 - t); return out; }
+/** how far below the cable the trolley's bar hangs, where your hand goes */
+export const HANG = 0.46;
+
+/** where on a line p is nearest: t 0..1 and the distance to the cable, or to a trolley's bar there */
 export function nearest(z: { a: THREE.Vector3; b: THREE.Vector3 }, p: THREE.Vector3): { t: number; d: number } {
   _ab.subVectors(z.b, z.a);
   const t = THREE.MathUtils.clamp(_p.subVectors(p, z.a).dot(_ab) / _ab.lengthSq(), 0, 1);
-  return { t, d: _p.copy(z.a).addScaledVector(_ab, t).distanceTo(p) };
+  along(z, t, _p); const d = _p.distanceTo(p); _p.y -= HANG;
+  return { t, d: Math.min(d, _p.distanceTo(p)) };
 }
 
 /** why a line can't go here, or null when it can */
@@ -38,7 +46,8 @@ export class Ride {
     this.speed = Math.max(ZIP.min, vel.dot(this.dir) * this.sign);
   }
 
-  point(out: THREE.Vector3) { return out.copy(this.zip.a).addScaledVector(this.dir, this.t * this.len); }
+  /** where the riding hand is: on the bar */
+  point(out: THREE.Vector3) { along(this.zip, this.t, out); out.y -= HANG; return out; }
 
   /** sets vel so the hand follows the line; false when the ride is over (vel is then the exit speed) */
   step(dt: number, hand: THREE.Vector3, vel: THREE.Vector3): boolean {

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { model } from '../assets';
 import { MeshWorld } from '../sim/meshworld';
-import { buildRoom3D, Room3D } from './build';
+import { bare, buildRoom3D, Room3D } from './build';
 import { K, KIND, Tris } from './data';
+import { outside } from './furnish';
 
 const X = 2.4, Z = 2.2, H = 2.5; // half width, half depth, height, in real metres
 
@@ -29,13 +30,7 @@ export async function bedroom(): Promise<Room3D> {
   const shell = buildRoom3D(T.done(new THREE.Vector3(0.1, 0, 0.75)));
   const group = shell.group;
   const geos: THREE.BufferGeometry[] = [];
-  const plain = (g: THREE.BufferGeometry, m: THREE.Matrix4) => {
-    const src = g.index ? g.toNonIndexed() : g, p = src.getAttribute('position');
-    const out = new Float32Array(p.count * 3), v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(out, i * 3);
-    const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.BufferAttribute(out, 3)); return r;
-  };
-  geos.push(plain(shell.world.geometry, new THREE.Matrix4()));
+  geos.push(bare(shell.world.geometry));
   const place = (src: THREE.Object3D, x: number, y: number, z: number, deg: number, s = 1, hit = true) => {
     const o = new THREE.Group(); o.add(src.clone(true)); // wrapped: compressed models carry their own scale
     o.position.set(x * K, y * K, z * K);
@@ -43,7 +38,7 @@ export async function bedroom(): Promise<Room3D> {
     o.scale.setScalar(s * K);
     group.add(o);
     o.updateMatrixWorld(true);
-    o.traverse((m: any) => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (hit) geos.push(plain(m.geometry, m.matrixWorld)); });
+    o.traverse((m: any) => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (hit) geos.push(bare(m.geometry, m.matrixWorld)); });
     return o;
   };
   const [blocks, ...all] = await Promise.all([model('blocks'), ...PUT.map(p => model(p[0]))]);
@@ -55,21 +50,11 @@ export async function bedroom(): Promise<Room3D> {
   for (const [l, x, st, z, r] of spots) { const b = blocks.getObjectByName(l); if (b) place(b, x, 0.045 + st * 0.0702, z, r); }
 
   // daylight outside the window, and a warm bulb in the lamps
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2 * K, 1.4 * K), new THREE.MeshBasicMaterial({ map: skyTex() }));
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2 * K, 1.4 * K), outside());
   sky.position.set((X - 0.012) * K, 1.45 * K, 0.35 * K); sky.rotation.y = -Math.PI / 2;
   group.add(sky);
   const bulb = new THREE.PointLight('#ffb066', 90, 1.6 * K, 1.8); bulb.position.set(0.42 * K, 0.95 * K, -1.9 * K); group.add(bulb);
 
   const world = new MeshWorld(mergeGeometries(geos, false)!);
   return { group, world, spawn: world.freeSpot(shell.spawn), bake: shell.bake, dress: shell.dress };
-}
-
-function skyTex() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-  const g = c.getContext('2d')!, l = g.createLinearGradient(0, 0, 0, 128);
-  l.addColorStop(0, '#7fb8ea'); l.addColorStop(0.65, '#d8ecf6'); l.addColorStop(0.7, '#a9c48a'); l.addColorStop(1, '#6d9a5c');
-  g.fillStyle = l; g.fillRect(0, 0, 256, 128);
-  g.fillStyle = 'rgba(255,255,255,.8)';
-  for (const [x, y, r] of [[50, 34, 12], [66, 30, 16], [84, 36, 11], [170, 50, 10], [184, 46, 14], [200, 51, 9]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

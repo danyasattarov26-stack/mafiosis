@@ -3,21 +3,30 @@ import { describe, expect, it } from 'vitest';
 import { fakeScan } from '../dev/fakeRoom';
 import { MeshWorld } from '../sim/meshworld';
 import { K, KIND, pack, unpack, fromB64, toB64 } from './data';
+import { readThings } from './fit';
 import { buildRoom, Scan } from './scan';
 
-const scan = (): Scan => ({ meshes: fakeScan().meshes.map(m => ({ ...m, m: new THREE.Matrix4() })), planes: [] });
+const scan = (turn = 0, walls = false): Scan => { const f = fakeScan(turn, walls); return { meshes: f.meshes.map(m => ({ ...m, m: new THREE.Matrix4() })), planes: f.planes }; };
 const solid = (d: any) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos.map((v: number) => v * K), 3)); g.setIndex(new THREE.BufferAttribute(d.idx.slice(), 1)); return new MeshWorld(g); };
 
 describe('scanned rooms', () => {
-  it('becomes a closed room with its furniture labelled', () => {
-    const d = buildRoom(scan(), new THREE.Vector3(0.8, 0, 1));
-    const kinds = new Set(d.kind);
-    for (const k of [KIND.floor, KIND.wall, KIND.ceiling, KIND.soft, KIND.wood]) expect(kinds.has(k)).toBe(true);
+  for (const [turn, walls] of [[0, true], [0.42, false], [-1.1, false]] as [number, boolean][]) it(`becomes a closed room with real furniture (turned ${turn}, walls named: ${walls})`, () => {
+    const at = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+    const d = buildRoom(scan(turn, walls), at(0.8, 1)), got = d.things!.map(t => t.m).sort();
+    expect(got).toEqual(['art', 'chaise', 'coffee', 'door', 'dresser', 'floorLamp', 'plant', 'shelf', 'tv', 'window', 'window']);
     const w = solid(d);
     // from the middle, every direction hits something: nobody can fall out
-    for (let i = 0; i < 400; i++) { const v = new THREE.Vector3().randomDirection(); expect(w.raycast(new THREE.Vector3(0.8 * K, 1.2 * K, 1.2 * K), v, 60)).not.toBeNull(); }
-    const down = new THREE.Vector3(0, -1, 0);
-    expect(w.raycast(new THREE.Vector3(-0.5 * K, 1.5 * K, -1.4 * K), down, 60)!.dist).toBeCloseTo((1.5 - 0.42) * K, 0); // the couch seat
+    for (let i = 0; i < 400; i++) { const v = new THREE.Vector3().randomDirection(); expect(w.raycast(at(0.8, 1.2).setY(1.2).multiplyScalar(K), v, 60)).not.toBeNull(); }
+    // walls sit where the real ones are, and are clean paint, not leftover scan
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) expect(w.raycast(at(0, 0.6).setY(2.2).multiplyScalar(K), at(x, z), 60)!.dist / K).toBeCloseTo(2 - 0.6 * z, 0.8);
+    let left = 0; for (let t = 0; t < d.kind.length; t++) if (d.kind[t] === KIND.other) left++;
+    expect(left / d.kind.length).toBeLessThan(0.2); expect(left).toBeGreaterThan(20); // the box and the ball are still there
+    const local = (t: any) => new THREE.Vector3(...(t.p as [number, number, number])).applyAxisAngle(new THREE.Vector3(0, 1, 0), -turn);
+    const faces = (t: any) => new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), t.r - turn);
+    const couch = d.things!.find(t => t.m === 'chaise')!, shelf = d.things!.find(t => t.m === 'shelf')!, tv = d.things!.find(t => t.m === 'tv')!;
+    expect(faces(couch).z).toBeGreaterThan(0.95); expect(couch.f).toBe(true); expect(couch.s[0]).toBeCloseTo(2.3, 1); // back to the wall, long seat on the left
+    expect(faces(shelf).x).toBeLessThan(-0.95); expect(faces(tv).z).toBeLessThan(-0.95);
+    for (const t of d.things!.filter(t => t.m === 'window')) { const p = local(t), f = faces(t); expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeCloseTo(2, 1); expect(p.x * f.x + p.z * f.z).toBeLessThan(-1.5); }
   });
   it('stands the player on open floor even when the start is inside furniture', () => {
     const w = solid(buildRoom(scan(), new THREE.Vector3()));
@@ -28,11 +37,16 @@ describe('scanned rooms', () => {
   it('works from flat planes alone, and from furniture boxes alone', () => {
     const m = new THREE.Matrix4(), poly = (w: number, h: number) => [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, z]) => ({ x, y: 0, z }));
     const planes = [{ label: 'floor', m, polygon: poly(2, 2) }, { label: 'table', m: new THREE.Matrix4().makeTranslation(0, 0.7, 0), polygon: poly(0.5, 0.4) }];
-    const w = solid(buildRoom({ meshes: [], planes }, new THREE.Vector3(1, 0, 1)));
-    expect(w.raycast(new THREE.Vector3(0, 2 * K, 0), new THREE.Vector3(0, -1, 0), 60)!.dist).toBeCloseTo(1.3 * K, 1);
+    const r = buildRoom({ meshes: [], planes }, new THREE.Vector3(1, 0, 1)), w = solid(r);
+    expect(r.things!.map(t => [/table|desk/.test(t.m), +(t.p[1] + t.s[1]).toFixed(2)])).toEqual([[true, 0.7]]);
     expect(w.raycast(new THREE.Vector3(1 * K, K, 0), new THREE.Vector3(1, 0, 0), 60)).not.toBeNull();
     const s = scan(); s.meshes.shift();
-    expect(new Set(buildRoom(s, new THREE.Vector3()).kind).has(KIND.soft)).toBe(true);
+    expect(buildRoom(s, new THREE.Vector3()).things!.length).toBeGreaterThan(8);
+  });
+  it('refuses furniture lists that make no sense', () => {
+    const d = buildRoom(scan(), new THREE.Vector3()); expect(readThings(JSON.parse(JSON.stringify(d.things)))).toEqual(d.things);
+    for (const bad of [{ m: 'constructor' }, { m: 'sofa', r: 0, p: [0, 0, NaN], s: [1, 1, 1] }, { m: 'sofa', r: 0, p: [0, 0, 0], s: [1, 99, 1] }, null]) expect(readThings([bad])).toBeNull();
+    expect(readThings(new Array(999).fill(d.things![0]))).toBeNull();
   });
   it('survives being sent to a friend, and refuses junk', async () => {
     const d = buildRoom(scan(), new THREE.Vector3(0.8, 0, 1)), z = await pack(d), e = await unpack(fromB64(toB64(z)));

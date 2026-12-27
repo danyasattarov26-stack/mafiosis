@@ -20,6 +20,7 @@ const R: Record<string, Recipe> = {
   shoot: (c, o, t) => { burst(c, t, 0.16, 'bandpass', 1500, 1.2, env(c, o, t, 0.5, 0.002, 0.14)); osc(c, 'triangle', 700, 180, t, 0.14, env(c, o, t, 0.3, 0.002, 0.13)); },
   bite: (c, o, t) => { osc(c, 'square', 420, 300, t, 0.05, env(c, o, t, 0.2, 0.001, 0.05)); osc(c, 'sine', 1300, 1250, t, 0.12, env(c, o, t, 0.18, 0.001, 0.12)); },
   place: (c, o, t) => { osc(c, 'sine', 520, 520, t, 0.09, env(c, o, t, 0.3, 0.002, 0.1)); },
+  jump: (c, o, t) => { burst(c, t, 0.12, 'bandpass', 600, 0.8, env(c, o, t, 0.35, 0.01, 0.11)); },
   zip: (c, o, t) => [523, 659, 988].forEach((f, i) => osc(c, 'triangle', f, f, t + i * 0.06, 0.16, env(c, o, t + i * 0.06, 0.28, 0.003, 0.15))),
   no: (c, o, t) => { osc(c, 'square', 170, 120, t, 0.16, env(c, o, t, 0.14, 0.003, 0.15)); },
   click: (c, o, t) => { burst(c, t, 0.02, 'highpass', 2500, 0.7, env(c, o, t, 0.35, 0.001, 0.02)); },

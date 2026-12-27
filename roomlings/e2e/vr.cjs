@@ -34,16 +34,19 @@ const { open, wait, check, OUT } = require('./lib.cjs');
   // stick walking
   const w0 = await G(() => window.__game.head.toArray()); await G(() => window.__xr.controllers.left.updateAxes('thumbstick', 0, -1)); await play(1.2); await G(() => window.__xr.controllers.left.updateAxes('thumbstick', 0, 0));
   const w1 = await G(() => window.__game.head.toArray()); check(w0[2] - w1[2] > 1.2, `stick walks forward ${(w0[2] - w1[2]).toFixed(1)}`);
+  // A jumps, once per landing
+  await G(() => window.__game.respawn()); await play(0.6); const j0 = await G(() => window.__game.head.y); let top = j0; await hold(1, 'a-button', 1); for (let i = 0; i < 14; i++) { await play(0.07); top = Math.max(top, await G(() => window.__game.head.y)); } await hold(1, 'a-button', 0); await play(1);
+  check(top - j0 > 1 && top - j0 < 3 && Math.abs((await G(() => window.__game.head.y)) - j0) < 0.3, `A jumps ${(top - j0).toFixed(1)} and lands`);
   // grapple the ceiling
   await G(() => window.__game.respawn()); await play(0.5);
   const up = await G(() => { const h = window.__game.head; return [h.x + 1, 20, h.z - 4]; }); await aimAt(up); await hold(1, 'trigger', 1); await play(3.5);
   const c = await G(() => [window.__game.head.y, window.__game.grapples[1].state]); check(c[0] > 10 && c[1] === 'on', 'grapple lifts to ' + c); await page.screenshot({ path: OUT + '/vr-grapple.png' });
   await hold(1, 'trigger', 0); await play(2.5);
   const d = await G(() => window.__game.head.y); check(d < 6, 'lets go and lands at ' + d.toFixed(1));
-  // hang a zip line with A at both ends, then ride it
+  // hang a zip line with B at both ends, then ride it
   await G(() => window.__game.respawn()); await play(0.4);
   const pts = await G(() => { const g = window.__game, b = g.room.world.bounds; return [[b.max.x, 11, g.head.z + 3], [b.min.x, 5, g.head.z - 1]]; });
-  await aimAt(pts[0]); await press(1, 'a-button'); await aimAt(pts[1]); await page.screenshot({ path: OUT + '/vr-pending.png' }); await press(1, 'a-button');
+  await aimAt(pts[0]); await press(1, 'b-button'); await aimAt(pts[1]); await page.screenshot({ path: OUT + '/vr-pending.png' }); await press(1, 'b-button');
   check((await G(() => window.__game.zips.size)) === 1, 'zip line hangs');
   await G(() => { const g = window.__game, z = [...g.zips.values()][0].zip, V = g.head.constructor, t = z.a.clone().lerp(z.b, 0.2); const off = g.hands[1].clone().sub(g.loco.origin); g.loco.teleport(t.sub(off)); });
   await hold(1, 'squeeze', 1); await play(0.25); const r0 = await G(() => [...window.__game.head.toArray(), !!window.__game.ride]); await play(0.7); const r1 = await G(() => window.__game.head.toArray());

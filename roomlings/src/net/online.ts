@@ -4,6 +4,7 @@ import type { Game, Source } from '../game';
 import { Avatar } from '../render/avatar';
 import { Rope } from '../render/lines';
 import { fromB64, pack, toB64, unpack } from '../room/data';
+import { readThings } from '../room/fit';
 import { goodPhoto, MAX_JPG } from '../room/photo';
 import type { Zip } from '../sim/zip';
 import { Room, roomName } from './room';
@@ -22,7 +23,7 @@ export function readZip(d: any): Zip | null {
   return { id: d.id, a: new THREE.Vector3(...a), b: new THREE.Vector3(...b), hue: Number.isFinite(d.hue) ? d.hue : 0 };
 }
 
-interface Peer { av: Avatar; ropes: Rope[]; head: THREE.Vector3; q: THREE.Quaternion; hands: THREE.Vector3[]; aims: THREE.Vector3[]; hooks: (THREE.Vector3 | null)[]; size: number; now: { head: THREE.Vector3; q: THREE.Quaternion; hands: THREE.Vector3[]; aims: THREE.Vector3[]; size: number } | null }
+interface Peer { av: Avatar; ropes: Rope[]; head: THREE.Vector3; q: THREE.Quaternion; hands: THREE.Vector3[]; aims: THREE.Vector3[]; hooks: (THREE.Vector3 | null)[]; size: number; ride: [string, number] | null; now: { head: THREE.Vector3; q: THREE.Quaternion; hands: THREE.Vector3[]; aims: THREE.Vector3[]; size: number } | null }
 
 export class Online {
   room: Room; voice: Voice; code = '';
@@ -43,6 +44,7 @@ export class Online {
       try {
         const s: Source = d.k === 'bedroom' ? { kind: 'bedroom' } : { kind: 'scan', data: await unpack(fromB64(String(d.d))) };
         if (s.kind === 'scan' && typeof d.ph?.d === 'string' && d.ph.d.length < MAX_JPG * 1.4) s.data.photo = goodPhoto({ jpg: fromB64(d.ph.d), eye: d.ph.e }) || undefined;
+        if (s.kind === 'scan' && d.th) s.data.things = readThings(d.th) || undefined;
         this.creatorId = typeof d.by === 'string' ? d.by : from;
         this.blob = d;
         const f = this.waiting; this.waiting = null; f?.(s);
@@ -112,7 +114,7 @@ export class Online {
     const first = [this.room.selfId, ...this.room.peers.keys()].filter(id => id !== to).sort()[0];
     if (!this.creator && (this.room.peers.has(this.creatorId) || first !== this.room.selfId)) return;
     this.sent.set(to, Date.now());
-    if (!this.blob) this.blob = g.source.kind === 'bedroom' ? { k: 'bedroom', by: this.room.selfId } : { k: 'scan', by: this.room.selfId, d: toB64(await pack(g.source.data)), ...(g.source.data.photo ? { ph: { d: toB64(g.source.data.photo.jpg), e: g.source.data.photo.eye } } : {}) };
+    if (!this.blob) this.blob = g.source.kind === 'bedroom' ? { k: 'bedroom', by: this.room.selfId } : { k: 'scan', by: this.room.selfId, d: toB64(await pack(g.source.data)), th: g.source.data.things?.map(t => ({ ...t, p: t.p.map(v => +v.toFixed(3)), s: t.s.map(v => +v.toFixed(3)), r: +t.r.toFixed(4) })), ...(g.source.data.photo ? { ph: { d: toB64(g.source.data.photo.jpg), e: g.source.data.photo.eye } } : {}) };
     this.room.send('world', this.blob, to);
     this.room.send('zips', [...g.zips.values()].map(({ zip: z }) => ({ id: z.id, a: r3(z.a), b: r3(z.b), hue: z.hue })), to);
   }
@@ -126,7 +128,7 @@ export class Online {
     if (!h || !q || !l || !a) return;
     let p = this.peers.get(from);
     if (!p) {
-      p = { av: new Avatar(info.look.hue, false), ropes: [new Rope(35), new Rope(190)], head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], aims: [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -1)], hooks: [null, null], size: 1, now: null };
+      p = { av: new Avatar(info.look.hue, false), ropes: [new Rope(35), new Rope(190)], head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], aims: [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -1)], hooks: [null, null], size: 1, ride: null, now: null };
       g.scene.add(p.av.group, ...p.ropes.map(r => r.group));
       this.peers.set(from, p);
       sound.play('join'); g.say(`${info.name} is here!`); g.refresh();
@@ -134,6 +136,7 @@ export class Online {
     p.av.setName(info.name);
     p.head.set(h[0], h[1], h[2]); p.q.set(q[0], q[1], q[2], q[3]).normalize();
     for (let i = 0; i < 2; i++) { p.hands[i].fromArray(l, i * 3); p.aims[i].fromArray(a, i * 3); if (p.aims[i].lengthSq() < 0.01) p.aims[i].set(0, 0, -1); p.aims[i].normalize(); const k = nums(d.g?.[i], 3); p.hooks[i] = k ? new THREE.Vector3(...k) : null; }
+    p.ride = Array.isArray(d.z) && typeof d.z[0] === 'string' && d.z[1] >= 0 && d.z[1] <= 1 ? [d.z[0], d.z[1]] : null;
     p.size = d.s > 0.5 && d.s <= 8 ? d.s : 1;
   }
 
@@ -149,6 +152,7 @@ export class Online {
       const n = p.now;
       n.head.lerp(p.head, f); n.q.slerp(p.q, f); n.size += (p.size - n.size) * f;
       for (let i = 0; i < 2; i++) { n.hands[i].lerp(p.hands[i], f); n.aims[i].lerp(p.aims[i], f).normalize(); }
+      if (p.ride) g.zips.get(p.ride[0])?.view.ride(p.ride[1]);
       p.av.pose(n.head, n.q, n.hands, n.aims, n.size);
       for (let i = 0; i < 2; i++) p.ropes[i].show(p.hooks[i] ? p.av.muzzle[i] : null, p.hooks[i] || undefined);
     }
@@ -157,6 +161,6 @@ export class Online {
     this.sendT -= dt;
     if (this.sendT > 0 || !this.room.peers.size || !g.room || g.stage === 'scan') return;
     this.sendT = RATE;
-    this.room.send('p', { h: r3(g.head), q: g.headQ.toArray().map((x: number) => +x.toFixed(3)), l: [...r3(g.hands[0]), ...r3(g.hands[1])], a: [...r3(g.aims[0]), ...r3(g.aims[1])], s: +g.size.toFixed(2), g: g.grapples.map(x => (x.state === 'idle' ? null : r3(x.hook))) });
+    this.room.send('p', { h: r3(g.head), q: g.headQ.toArray().map((x: number) => +x.toFixed(3)), l: [...r3(g.hands[0]), ...r3(g.hands[1])], a: [...r3(g.aims[0]), ...r3(g.aims[1])], s: +g.size.toFixed(2), z: g.ride ? [g.ride.zip.id, +g.ride.t.toFixed(4)] : 0, g: g.grapples.map(x => (x.state === 'idle' ? null : r3(x.hook))) });
   }
 }
