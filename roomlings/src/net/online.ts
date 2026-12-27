@@ -4,6 +4,7 @@ import type { Game, Source } from '../game';
 import { Avatar } from '../render/avatar';
 import { Rope } from '../render/lines';
 import { fromB64, pack, toB64, unpack } from '../room/data';
+import { goodPhoto, MAX_JPG } from '../room/photo';
 import type { Zip } from '../sim/zip';
 import { Room, roomName } from './room';
 import { Voice } from './voice';
@@ -41,6 +42,7 @@ export class Online {
       if (!this.waiting) return;
       try {
         const s: Source = d.k === 'bedroom' ? { kind: 'bedroom' } : { kind: 'scan', data: await unpack(fromB64(String(d.d))) };
+        if (s.kind === 'scan' && typeof d.ph?.d === 'string' && d.ph.d.length < MAX_JPG * 1.4) s.data.photo = goodPhoto({ jpg: fromB64(d.ph.d), eye: d.ph.e }) || undefined;
         this.creatorId = typeof d.by === 'string' ? d.by : from;
         this.blob = d;
         const f = this.waiting; this.waiting = null; f?.(s);
@@ -83,7 +85,7 @@ export class Online {
     if (this.code) return;
     this.creator = true; this.blob = null; this.code = newCode();
     this.game?.refresh();
-    try { await this.room.join(roomName('private', this.code), this.code); this.creatorId = this.room.selfId; this.talk(); this.game?.say(`Room code ${this.code}. Friends can see your room's shape.`, 7); }
+    try { await this.room.join(roomName('private', this.code), this.code); this.creatorId = this.room.selfId; this.talk(); this.game?.say(`Room code ${this.code}. Friends can see ${this.game.source?.kind === 'scan' ? (this.game.source.data.photo ? 'the pictures of your room' : "your room's shape") : 'this room'}.`, 7); }
     catch (e) { console.warn(e); this.code = ''; this.creator = false; this.game?.say("Couldn't get online. Check your internet."); }
     this.game?.refresh();
   }
@@ -110,7 +112,7 @@ export class Online {
     const first = [this.room.selfId, ...this.room.peers.keys()].filter(id => id !== to).sort()[0];
     if (!this.creator && (this.room.peers.has(this.creatorId) || first !== this.room.selfId)) return;
     this.sent.set(to, Date.now());
-    if (!this.blob) this.blob = g.source.kind === 'bedroom' ? { k: 'bedroom', by: this.room.selfId } : { k: 'scan', by: this.room.selfId, d: toB64(await pack(g.source.data)) };
+    if (!this.blob) this.blob = g.source.kind === 'bedroom' ? { k: 'bedroom', by: this.room.selfId } : { k: 'scan', by: this.room.selfId, d: toB64(await pack(g.source.data)), ...(g.source.data.photo ? { ph: { d: toB64(g.source.data.photo.jpg), e: g.source.data.photo.eye } } : {}) };
     this.room.send('world', this.blob, to);
     this.room.send('zips', [...g.zips.values()].map(({ zip: z }) => ({ id: z.id, a: r3(z.a), b: r3(z.b), hue: z.hue })), to);
   }

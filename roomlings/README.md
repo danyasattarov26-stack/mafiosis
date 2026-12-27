@@ -14,3 +14,14 @@ Scan your real room in a Meta Quest headset, shrink to toy size (about 20 cm), a
 - `src/net/online.ts` shares the room's shape, only after you press Invite friends, straight to the people who have the code.
 
 Models and textures: see `CREDITS.md`.
+
+## On phones
+
+- Phones get their own start screen (`src/phone/`), also Android ones that report VR support.
+- `scanner.ts` scans a room without AR, so it works in Safari: you turn on the spot, and the motion sensors plus your
+  height give the floor corners, the ceiling and the big furniture. The camera pictures are blended into one panorama
+  (`paint.ts`) and projected back onto the room (`room/photo.ts`). `FocalFinder` works out the camera's zoom.
+- The room is saved on the phone (IndexedDB). It only leaves the phone when you invite a friend, straight to them.
+- The camera and motion sensors don't work in a cross-site frame on iPhone, so db10.fun/roomlings/ serves this site
+  directly (a rewrite in `db10/site/vercel.json`, made by `db10/tools/pages.mjs`), not in DB10's game frame.
+- Tests: `node e2e/phone.cjs` (scans the toy bedroom with a pretend phone, about 90 s) and `node e2e/touch.cjs`.

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const KIND = { other: 0, floor: 1, wall: 2, ceiling: 3, soft: 4, wood: 5, glass: 6 } as const;
 
 /** a room as plain triangles, in real metres; small enough to send to a friend */
-export interface RoomData { pos: Float32Array; idx: Uint32Array; /** per triangle */ kind: Uint8Array; tint: Uint8Array; spawn: [number, number, number] }
+export interface RoomData { pos: Float32Array; idx: Uint32Array; /** per triangle */ kind: Uint8Array; tint: Uint8Array; spawn: [number, number, number]; /** what it really looks like, from a phone scan */ photo?: import('./photo').Photo }
 
 export const K = 8; // one real metre is 8 game metres: a 1.7 m player is about 21 cm tall
 

@@ -61,7 +61,7 @@ export async function bedroom(): Promise<Room3D> {
   const bulb = new THREE.PointLight('#ffb066', 90, 1.6 * K, 1.8); bulb.position.set(0.42 * K, 0.95 * K, -1.9 * K); group.add(bulb);
 
   const world = new MeshWorld(mergeGeometries(geos, false)!);
-  return { group, world, spawn: world.freeSpot(shell.spawn), bake: shell.bake };
+  return { group, world, spawn: world.freeSpot(shell.spawn), bake: shell.bake, dress: shell.dress };
 }
 
 function skyTex() {

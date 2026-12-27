@@ -10,13 +10,14 @@ import { Vignette } from './render/vignette';
 import { bedroom } from './room/bedroom';
 import { buildRoom3D, Room3D } from './room/build';
 import { K, RoomData } from './room/data';
+import { openPhoto } from './room/photo';
 import { buildRoom, hasRoom, readScan, Scan, thingsIn } from './room/scan';
 import { Grapple } from './sim/grapple';
 import { Locomotion, nextStanding } from './sim/locomotion';
 import { checkLine, nearest, Ride, Zip, ZIP } from './sim/zip';
 import { Page, Panel } from './ui/panel';
 
-const SNAP = Math.PI / 6, UP = new THREE.Vector3(0, 1, 0);
+const REACH = 2.6, SNAP = Math.PI / 6, UP = new THREE.Vector3(0, 1, 0);
 export type Source = { kind: 'bedroom' } | { kind: 'scan'; data: RoomData };
 type Stage = 'scan' | 'big' | 'shrinking' | 'tiny';
 
@@ -69,7 +70,7 @@ export class Game {
     this.hue = hue;
     this.stage = startStage;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }));
-    r.setPixelRatio(mode === 'vr' ? 1 : Math.min(devicePixelRatio, Number(new URLSearchParams(location.search).get('res')) || 1.5));
+    r.setPixelRatio(mode === 'vr' ? 1 : Math.min(devicePixelRatio, Number(new URLSearchParams(location.search).get('res')) || (mode === 'flat' && matchMedia('(pointer: coarse)').matches ? 2 : 1.5)));
     r.setSize(innerWidth, innerHeight, false);
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;
@@ -110,6 +111,7 @@ export class Game {
   // ——— rooms ———
   async setSource(s: Source) {
     const room = s.kind === 'bedroom' ? await bedroom() : buildRoom3D(s.data);
+    if (s.kind === 'scan' && s.data.photo) try { room.dress(await openPhoto(s.data.photo, room.world)); } catch (e) { console.warn('no room pictures', e); }
     if (this.room) { this.scene.remove(this.room.group); }
     if (this.occluder) this.scene.remove(this.occluder);
     this.source = s; this.room = room; this.ownScan = false;
@@ -197,7 +199,7 @@ export class Game {
     if ([...this.zips.values()].filter(z => z.mine).length >= ZIP.limit) { this.say("That's all your zip lines. Undo one first."); sound.play('no'); return; }
     const z: Zip = { id: Math.random().toString(36).slice(2, 10), a: this.pending, b: p, hue: this.hue };
     this.pending = null; this.addZip(z, true); this.onZip(z); sound.play('zip', p);
-    this.say(this.mode === 'vr' ? 'Zip line up! Hold grip near it to ride' : 'Zip line up! Press ' + (this.controls!.touch ? 'RIDE' : 'E') + ' near it to ride');
+    this.say(this.mode === 'vr' ? 'Zip line up! Hold grip near it to ride' : 'Zip line up! Press ' + (this.controls!.touch ? 'Ride' : 'E') + ' near it to ride');
   }
   undoZip() {
     if (this.pending) { this.pending = null; return; }
@@ -253,10 +255,12 @@ export class Game {
     const vr = this.mode === 'vr';
     const help = vr
       ? ['Crawl: push off surfaces with your hands. Or left stick.', 'Grapple: hold trigger. Swing, then let go.', 'Zip line: A (or X) at each end. B removes it.', 'Ride a zip line: hold grip near it. Menu: Y.']
-      : this.controls?.touch ? ['Hold GRAPPLE to swing. Press ZIP at each end to hang a zip line, and RIDE near it.'] : ['WASD and Space. Hold left click to grapple. Q (or right click) at each end hangs a zip line, E rides it, Z removes it.'];
+      : this.controls?.touch ? ['Left thumb walks, right thumb looks. Hold Grapple to swing, and slide your thumb to aim.', 'Press Zip line at each end to hang one. Go near it and press Ride.'] : ['WASD and Space. Hold left click to grapple. Q (or right click) at each end hangs a zip line, E rides it, Z removes it.'];
+    if (this.source?.kind === 'scan' && this.source.data.photo && !on?.status().length) help.push('Friends you invite will see the pictures of your room.');
     const items = [...(on?.items() || [])];
     if (this.ar && this.ownScan) items.push({ id: 'grow', label: 'Back to real size' });
     items.push({ id: 'respawn', label: 'Back to start' });
+    if (!vr) items.push({ id: 'title', label: 'Leave this room' });
     if (vr) items.push({ id: 'comfort', label: this.vignette.enabled ? 'Comfort: on' : 'Comfort: off' });
     items.push({ id: 'close', label: 'Play', primary: true });
     return { title: 'Roomlings', lines: [...help, ...(on?.status() || [])], items };
@@ -272,6 +276,7 @@ export class Game {
     if (id === 'respawn') { this.respawn(); this.closeMenu(); }
     if (id === 'comfort') { this.vignette.enabled = !this.vignette.enabled; store.set('comfort', this.vignette.enabled ? 'on' : 'off'); }
     if (id === 'close') this.closeMenu();
+    if (id === 'title') location.reload();
     this.refresh();
   }
 
@@ -294,7 +299,8 @@ export class Game {
     const p = this.page(), d = document.createElement('div'); d.id = 'menu';
     const h = document.createElement('h2'); h.textContent = p.title; d.appendChild(h);
     for (const l of p.lines) { const x = document.createElement('p'); x.textContent = l; d.appendChild(x); }
-    for (const it of p.items) { const b = document.createElement('button'); b.textContent = it.label; b.className = it.primary ? 'go' : ''; b.onclick = () => this.act(it.id); d.appendChild(b); }
+    const row = document.createElement('div'); row.className = 'btns'; d.appendChild(row);
+    for (const it of p.items) { const b = document.createElement('button'); b.textContent = it.label; b.className = it.primary ? 'go' : ''; b.onclick = () => this.act(it.id); row.appendChild(b); }
     this.ui.appendChild(d);
   }
   private placePanel() {
@@ -314,8 +320,19 @@ export class Game {
     if (this.room && this.stage !== 'shrinking') this.room.bake(this.mode === 'vr' ? 2.5 : 6);
     for (let i = 0; i < 2; i++) { const g = this.grapples[i]; this.ropes[i].show(g.state === 'idle' ? null : this.me.muzzle[i], g.hook); }
     this.onFrame(dt);
+    if (this.mode === 'flat') this.pace(dt);
     this.sky.position.copy(this.head);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private slow = 0; private paceT = 0; private paceN = 0;
+  /** a phone that can't keep up draws fewer pixels */
+  private pace(dt: number) {
+    this.paceT += dt; this.paceN++;
+    if (this.paceT < 2) return;
+    this.slow = this.paceN / this.paceT < 45 && this.t > 5 ? this.slow + 1 : 0; this.paceT = this.paceN = 0;
+    const r = this.renderer.getPixelRatio();
+    if (this.controls!.touch && this.slow > 1 && r > 0.8) { this.slow = 0; this.renderer.setPixelRatio(Math.max(0.8, r * 0.8)); this.renderer.setSize(innerWidth, innerHeight, false); }
   }
 
   private readRoom(xf: any) {
@@ -465,8 +482,9 @@ export class Game {
       if (this.menuOpen) continue;
       if (a === 'zip') this.zipPoint(1);
       if (a === 'undo') this.undoZip();
-      if (a === 'ride') { if (this.ride) this.ride = null; else if (!this.tryRide(1, f.pos.clone().setY(f.pos.y + 0.9), 2.6, f.vel)) this.say('Get closer to a zip line to ride it'); }
+      if (a === 'ride') { if (this.ride) this.ride = null; else if (!this.tryRide(1, f.pos.clone().setY(f.pos.y + 0.9), REACH, f.vel)) this.say('Get closer to a zip line to ride it'); }
     }
+    if (c.touch) { const h = f.pos.clone().setY(f.pos.y + 0.9), z = [...this.zips.values()]; c.hint({ near: z.some(x => nearest(x.zip, h).d < REACH), riding: !!this.ride, pending: !!this.pending, mine: z.some(x => x.mine), hidden: this.menuOpen }); }
     const g = this.grapples[1];
     if (c.fire && !this.menuOpen) {
       if (g.state === 'idle' && !this.held) { this.ride = null; const ok = g.fire(this.room!.world, this.head, this.aims[1]); sound.play('shoot'); if (!ok) sound.play('no'); }

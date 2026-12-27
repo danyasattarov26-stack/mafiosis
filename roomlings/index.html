@@ -4,8 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Roomlings</title>
-<meta name="description" content="Scan your room in VR, shrink to toy size, and grapple and zip-line around it with friends." />
+<meta name="description" content="Scan your room, shrink to toy size, and grapple and zip-line around it with friends." />
 <link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icons/icon-180.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Roomlings" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="icon" href="/icons/icon-192.png" />
 <meta name="theme-color" content="#f6c98a" />
 <style>
@@ -18,7 +23,7 @@
   h1{font-size:54px;line-height:1;letter-spacing:-2px;margin:0 0 8px;font-weight:900;color:#e2622e} .card p{margin:0 0 18px;font-size:17px;line-height:1.4}
   button{font:800 19px system-ui;border:0;border-radius:16px;padding:16px 20px;cursor:pointer;background:#e9dcef;color:#33223d} button:disabled{opacity:.5;cursor:default}
   button:focus-visible,input:focus-visible{outline:3px solid #33223d;outline-offset:2px}
-  #play{width:100%;background:#e2622e;color:#fff;font-size:23px;padding:20px} #flat{width:100%;margin-top:10px}
+  #play{width:100%;background:#e2622e;color:#fff;font-size:23px;padding:20px} #flat,#again{width:100%;margin-top:10px} .card #app{margin:12px 0 0;font-size:14px}
   label{display:block;font-weight:700;font-size:14px;margin:18px 0 6px} .row{display:flex;gap:8px}
   input{font:700 19px system-ui;padding:13px 14px;border:2px solid #d9c6dc;border-radius:14px;width:100%;box-sizing:border-box;min-width:0;background:#fff;color:#33223d} #code{text-transform:uppercase;letter-spacing:3px} #code::placeholder{letter-spacing:0;text-transform:none;font-weight:500}
   .card #by{margin:8px 0 0;font-size:14px} #by a{color:#7a4a2a}
@@ -29,6 +34,24 @@
   #menu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:#fff8ec;border-radius:26px;padding:24px;box-shadow:0 18px 60px #0007;z-index:2;user-select:text;-webkit-user-select:text;touch-action:auto}
   #menu h2{margin:0 0 10px;font-size:30px;font-weight:900;color:#e2622e} #menu p{margin:0 0 10px;line-height:1.4} #menu button{width:100%;margin-top:8px} #menu .go{background:#e2622e;color:#fff}
   #say{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);background:#33223dd9;color:#fff;font-weight:700;padding:11px 20px;border-radius:30px;transition:opacity .3s;pointer-events:none!important;text-align:center;max-width:80vw}
+  .btns{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px} #menu .btns button{margin:0}
+  #pad.off,.tb.off{opacity:0;pointer-events:none!important}
+  .tb{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;width:74px;height:74px;border-radius:50%;background:#33223dc4;color:#fff;border:2px solid #fff8ecb0;font:700 12px system-ui;touch-action:none;transition:opacity .15s,background .1s;-webkit-tap-highlight-color:transparent}
+  .tb svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round} .tb.on{background:#5c4470}
+  #pad{--r:calc(18px + env(safe-area-inset-right));--b:calc(18px + env(safe-area-inset-bottom));pointer-events:none!important} .tb{pointer-events:auto}
+  #b-grapple{width:104px;height:104px;font-size:14px;background:#e2622ee0;right:calc(var(--r) + 84px);bottom:calc(var(--b) + 6px)} #b-grapple svg{width:40px;height:40px} #b-grapple.on{background:#b8451a}
+  #b-jump{right:var(--r);bottom:var(--b)} #b-zip{right:var(--r);bottom:calc(var(--b) + 86px)} #b-undo{width:58px;height:58px;right:calc(var(--r) + 84px);bottom:calc(var(--b) + 122px)} #b-undo svg{width:20px;height:20px} #b-ride{right:calc(var(--r) + 200px);bottom:var(--b);background:#1f7f72e6}
+  #stick{position:absolute;left:calc(86px + env(safe-area-inset-left));top:calc(100% - 86px - env(safe-area-inset-bottom));width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid #fff8ec90;background:#33223d50;pointer-events:none!important;opacity:.55} #stick.on{opacity:1} #stick div{position:absolute;left:33px;top:33px;width:54px;height:54px;border-radius:50%;background:#fff8ecd0}
+  #turn{display:none;position:fixed;inset:0;z-index:5;background:#33223df2;color:#fff;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:8px} #turn b{font-size:26px} #turn p{margin:0 0 14px;font-size:17px;line-height:1.4}
+  #scan{position:fixed;inset:0;z-index:4;background:#1c1424;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none} #scan video,#scan canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #scan .top{position:absolute;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));display:flex;gap:10px;align-items:flex-start;pointer-events:none} #scan .top button{pointer-events:auto;font-size:16px;padding:12px 16px;background:#33223dd9;color:#fff}
+  #scansay{margin:0 auto;background:#33223dd9;color:#fff;font:700 17px/1.35 system-ui;padding:11px 18px;border-radius:22px;text-align:center}
+  #scan .side{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-end;gap:10px} #scan .go{background:#e2622e;color:#fff}
+  #scan .mark{width:104px;height:104px;border-radius:50%;background:#fff8ec;border:6px solid #e2622e;padding:0;font-size:21px} .things{display:grid;grid-template-columns:auto auto;gap:8px}
+  #scan .sheet{position:absolute;inset:0;margin:auto;width:min(460px,calc(100vw - 32px));height:fit-content;max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;background:#fff8ec;border-radius:26px;padding:22px;touch-action:auto} .sheet h2{margin:0 0 8px;font-size:28px;font-weight:900;color:#e2622e} .sheet p{margin:0 0 10px;font-size:16px;line-height:1.4} .sheet>button{width:100%;margin-top:8px}
+  .tall{display:flex;align-items:center;justify-content:space-between;margin:12px 0} .tall b{font-size:21px} .tall button{width:64px;font-size:24px;padding:12px 0}
+  @media (max-height:480px){ #menu{padding:16px 20px;width:min(560px,calc(100vw - 200px))} #menu h2{font-size:24px;margin-bottom:4px} #menu p{font-size:15px;margin-bottom:4px} #menu .btns{grid-template-columns:1fr 1fr;margin-top:10px} #menu button{padding:13px 12px;font-size:17px} #scan .sheet{padding:14px 20px} .sheet h2{font-size:23px} .sheet>button{padding:12px} .tall{margin:6px 0} #menuBtn{right:auto;left:calc(16px + env(safe-area-inset-left))} #say{bottom:auto;top:16px} .card{padding:16px 20px;margin-block:12px} h1{font-size:38px;margin-bottom:10px} h1+p{display:none} #play{padding:14px;font-size:20px} #flat,#again{margin-top:8px;padding:12px;font-size:17px} label{margin:12px 0 4px} input{padding:10px 12px} }
+  @media (orientation:portrait){ body.phone.playing:not(.upright) #turn{display:flex} #b-ride{right:var(--r);bottom:calc(var(--b) + 172px)} #menuBtn{top:calc(16px + env(safe-area-inset-top))} }
 </style>
 </head>
 <body>
@@ -37,13 +60,15 @@
 <main id="title"><div class="card">
   <h1>Roomlings</h1>
   <p>Scan your room, shrink to toy size, and swing around it with friends.</p>
-  <button id="play">Play</button><button id="flat" hidden>Play on this screen</button>
+  <button id="play">Play</button><button id="again" hidden>Scan my room again</button><button id="flat" hidden>Play on this screen</button>
   <label for="code">Join a friend</label>
   <div class="row"><input id="code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" /><button id="join">Join</button></div>
   <label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off" spellcheck="false" />
   <p id="msg" role="status"></p>
-  <p id="by"><a href="/credits.html">Credits</a></p>
+  <p id="app" hidden>Want it like an app? Open your browser menu and choose Add to Home screen.</p>
+  <p id="by"><a href="credits.html">Credits</a></p>
 </div></main>
+<div id="turn"><b>Turn your phone sideways</b><p>Nothing happening? Switch off your phone’s rotation lock.</p><button id="upright">Play upright</button></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

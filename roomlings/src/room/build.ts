@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { tex } from '../assets';
 import { MeshWorld } from '../sim/meshworld';
 import { K, KIND, RoomData } from './data';
+import { Look, seenColour, wear } from './photo';
 
 export interface Room3D {
   group: THREE.Group;
@@ -10,6 +11,8 @@ export interface Room3D {
   spawn: THREE.Vector3;
   /** seconds of light baking per frame; call each frame until it returns true */
   bake: (ms: number) => boolean;
+  /** put the real room's picture on its surfaces */
+  dress: (look: Look) => void;
 }
 
 // tints for scanned things: a toy box of warm, readable colours
@@ -58,7 +61,7 @@ export function buildRoom3D(d: RoomData): Room3D {
   // one mesh per material, each corner with its own texture spot (projected from the side it faces)
   const by = new Map<number, number[]>();
   for (let t = 0; t < nt; t++) (by.get(d.kind[t]) || by.set(d.kind[t], []).get(d.kind[t])!).push(t);
-  const parts: { col: THREE.BufferAttribute; base: Float32Array; src: Uint32Array }[] = [];
+  const parts: { col: THREE.BufferAttribute; base: Float32Array; src: Uint32Array; mesh: THREE.Mesh; kind: number; list: number[] }[] = [];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
   for (const [kind, list] of by) {
     const m = MATS[kind] || MATS[0], s = 1 / (m.size * K), N = list.length * 3;
@@ -88,7 +91,7 @@ export function buildRoom3D(d: RoomData): Room3D {
     const shell = kind === KIND.wall || kind === KIND.ceiling || kind === KIND.floor;
     mesh.castShadow = !shell; mesh.receiveShadow = true;
     group.add(mesh);
-    parts.push({ col: ca, base: C.slice(), src });
+    parts.push({ col: ca, base: C.slice(), src, mesh, kind, list });
   }
 
   // soft contact shadows: how much of the space around each point is blocked, worked out a little each frame
@@ -124,5 +127,18 @@ export function buildRoom3D(d: RoomData): Room3D {
     }
     return true;
   };
-  return { group, world, spawn: world.freeSpot(new THREE.Vector3(...d.spawn).multiplyScalar(K)), bake };
+  const dress = (look: Look) => {
+    for (const p of parts) {
+      p.mesh.material = wear(material(p.kind), look);
+      const by = new Map<number, number[]>();
+      p.list.forEach((t, i) => (by.get(d.tint[t]) || by.set(d.tint[t], []).get(d.tint[t])!).push(i));
+      const C = p.col.array as Float32Array;
+      for (const at of by.values()) {
+        const col = seenColour(look, pos, at.flatMap(i => [p.src[i * 3], p.src[i * 3 + 1], p.src[i * 3 + 2]])); if (!col) continue;
+        for (const i of at) for (let k = i * 3; k < i * 3 + 3; k++) { col.toArray(p.base, k * 3); col.toArray(C, k * 3); }
+      }
+      p.col.needsUpdate = true;
+    }
+  };
+  return { group, world, dress, spawn: world.freeSpot(new THREE.Vector3(...d.spawn).multiplyScalar(K)), bake };
 }
