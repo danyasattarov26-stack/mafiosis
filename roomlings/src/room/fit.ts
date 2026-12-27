@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** a real piece of furniture standing in for something the headset scanned; metres */
-export interface Thing { m: string; /** middle of its underside */ p: [number, number, number]; /** width, height, depth */ s: [number, number, number]; /** turn around the up axis */ r: number; /** mirrored left to right */ f?: boolean }
+export interface Thing { m: string; /** middle of its underside */ p: [number, number, number]; /** width, height, depth */ s: [number, number, number]; /** turn around the up axis */ r: number; /** mirrored left to right */ f?: boolean; /** a shelf's boards: heights above its underside */ b?: number[]; /** a window set into a hole in its wall */ h?: boolean }
 
 /** each model's own size, and an 8x8 picture of its height from above (0-9, back row first) */
 export const MODELS: Record<string, { size: [number, number, number]; top: string }> = {
@@ -31,7 +31,7 @@ function choices(label: string): string[] {
   if (/art|picture|painting/.test(l)) return ['art'];
   if (/screen|tv|monitor/.test(l)) return ['tv'];
   if (/table|desk/.test(l)) return ['coffee', 'table', 'desk'];
-  if (/shelf/.test(l)) return ['shelf', 'dresser'];
+  if (/shelf|bookcase/.test(l)) return ['shelf']; // whatever its size, a shelf looks like a shelf
   if (/storage|cabinet/.test(l)) return ['shelf', 'dresser', 'nightstand', 'wardrobe'];
   if (/lamp|light/.test(l)) return ['floorLamp', 'tableLamp', 'pendant'];
   if (/plant/.test(l)) return ['plant'];
@@ -70,9 +70,10 @@ function heights(pts: THREE.Vector3[], c: THREE.Vector3, r: number, w: number, d
 export interface Wall { n: THREE.Vector3; at: THREE.Vector3; /** ends, for how far it reaches */ pts: THREE.Vector3[] }
 
 /** the model, turn and mirroring that match a scanned thing best; seen is the scanned surface near it */
-export function fit(label: string, box: Upright, seen: THREE.Vector3[], walls: Wall[], floorY: number, mid: THREE.Vector3): Thing | null {
-  const all = choices(label); if (!all.length || box.hi - box.lo < 0.03) return null;
-  const lo = box.lo - floorY < 0.12 ? floorY : box.lo, h = box.hi - lo, c = box.c.clone();
+export function fit(label: string, box: Upright, seen: THREE.Vector3[], walls: Wall[], floorY: number, mid: THREE.Vector3, boards: number[] = []): Thing | null {
+  let all = choices(label); if (!all.length || (box.hi - box.lo < 0.03 && all[0] !== 'shelf')) return null;
+  if (all.includes('shelf') && boards.length > 1) all = ['shelf']; // the scan shows its boards
+  const lo = box.lo - floorY < 0.12 ? floorY : box.lo, h = Math.max(0.02, box.hi - lo), c = box.c.clone();
   if (FLAT_THINGS.includes(all[0]) || all[0] === 'tv') {
     const tv = all[0] === 'tv';
     let { r, w, d } = box; if (d > w) { r += Math.PI / 2; [w, d] = [d, w]; }
@@ -104,6 +105,7 @@ export function fit(label: string, box: Upright, seen: THREE.Vector3[], walls: W
       }
     }
   }
+  if (best?.m === 'shelf' && boards.length) best.b = boards.map(y => y - lo).filter(y => y > 0.1 && y < h - 0.1).slice(0, 12);
   // lamps and plants keep their shape
   if (best && /lamp|plant|pendant/i.test(best.m)) { const M = MODELS[best.m].size, k = best.m === 'pendant' ? 1 : h / M[1]; const top = lo + h; best.s = [M[0] * k, M[1] * k, M[2] * k]; if (best.m === 'pendant') best.p[1] = top - M[1]; }
   return best;
@@ -115,7 +117,7 @@ export function readThings(d: any): Thing[] | null {
   const n = (x: any, k: number) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= k, out: Thing[] = [];
   for (const t of d) {
     if (!t || !Object.hasOwn(MODELS, t.m) || !n(t.r, 20) || !Array.isArray(t.p) || !Array.isArray(t.s) || t.p.length !== 3 || t.s.length !== 3 || !t.p.every((x: any) => n(x, 100)) || !t.s.every((x: any) => n(x, 12) && x > 0.005)) return null;
-    out.push({ m: t.m, p: [t.p[0], t.p[1], t.p[2]], s: [t.s[0], t.s[1], t.s[2]], r: t.r, ...(t.f === true ? { f: true } : {}) });
+    out.push({ m: t.m, p: [t.p[0], t.p[1], t.p[2]], s: [t.s[0], t.s[1], t.s[2]], r: t.r, ...(t.f === true ? { f: true } : {}), ...(t.h === true ? { h: true } : {}), ...(Array.isArray(t.b) && t.b.length <= 12 && t.b.every((x: any) => n(x, 12) && x > 0) ? { b: [...t.b] } : {}) });
   }
   return out;
 }

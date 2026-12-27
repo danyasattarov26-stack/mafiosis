@@ -1006,6 +1006,8 @@
       "features": [
         "Scan your real room and shrink into it, with real furniture, windows and doors where yours are",
         "Phone scans keep the real colours of your room",
+        "Any size from half of real life to a hundredth, and friends too",
+        "A toy box: cars to drive, balls to throw, all shared with friends",
         "Grapple from anything you can see",
         "Hang zip lines between any two spots and ride them",
         "Crawl with your hands, or walk with the stick",
@@ -1014,6 +1016,10 @@
         "A ready-made bedroom to play in without a scan"
       ],
       "news": [
+        {
+          "date": "2026-12-27",
+          "text": "Pick your size, from 0.5x down to 0.01x, and share it with friends. New toy box: drive buggies and cars, ride a skateboard, throw balls. Real light and shadows, real shelves with books, and no more flickering walls."
+        },
         {
           "date": "2026-12-27",
           "text": "Scanned rooms look real now: proper couches, tables, windows and doors in place of lumps. Zip lines are steel cables with a trolley to hang from. In VR, press A to jump and B to hang a zip line."
@@ -1027,7 +1033,7 @@
           "text": "Roomlings is here: scan your room, shrink, and swing around it with friends."
         }
       ],
-      "version": "1.2.0",
+      "version": "1.3.0",
       "icon": "img/roomlings-icon.png",
       "image": "img/roomlings.jpg",
       "price": "Free",

@@ -31,18 +31,18 @@ export async function bedroom(): Promise<Room3D> {
   const group = shell.group;
   const geos: THREE.BufferGeometry[] = [];
   geos.push(bare(shell.world.geometry));
-  const place = (src: THREE.Object3D, x: number, y: number, z: number, deg: number, s = 1, hit = true) => {
+  const place = (src: THREE.Object3D, x: number, y: number, z: number, deg: number, s = 1, hit = true, soft = false, ghost = false) => {
     const o = new THREE.Group(); o.add(src.clone(true)); // wrapped: compressed models carry their own scale
     o.position.set(x * K, y * K, z * K);
     o.rotation.y = THREE.MathUtils.degToRad(deg);
     o.scale.setScalar(s * K);
     group.add(o);
     o.updateMatrixWorld(true);
-    o.traverse((m: any) => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (hit) geos.push(bare(m.geometry, m.matrixWorld)); });
+    o.traverse((m: any) => { if (!m.isMesh) return; m.userData = { ...m.userData, kind: soft ? KIND.soft : KIND.wood, ghost }; if (hit) geos.push(bare(m.geometry, m.matrixWorld)); });
     return o;
   };
   const [blocks, ...all] = await Promise.all([model('blocks'), ...PUT.map(p => model(p[0]))]);
-  PUT.forEach(([, x, y, z, r, s], i) => place(all[i], x, y, z, r, s));
+  PUT.forEach(([, x, y, z, r, s], i) => place(all[i], x, y, z, r, s, true, /bed|pillows|rug/.test(PUT[i][0]), PUT[i][0] === 'lamp'));
   // ROOMLINGS in alphabet blocks on the rug: a ready-made climbing course
   const spots: [string, number, number, number, number][] = [
     ['R', -0.55, 0, 0.1, 8], ['O', -0.46, 0, 0.08, -4], ['O', -0.37, 0, 0.09, 12], ['M', -0.28, 0, 0.07, 3], ['L', -0.5, 1, 0.09, -10], ['I', -0.41, 1, 0.09, 6], ['N', -0.33, 1, 0.08, 20], ['G', -0.45, 2, 0.09, 0], ['S', -0.12, 0, 0.3, 38],
@@ -51,10 +51,10 @@ export async function bedroom(): Promise<Room3D> {
 
   // daylight outside the window, and a warm bulb in the lamps
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(2 * K, 1.4 * K), outside());
-  sky.position.set((X - 0.012) * K, 1.45 * K, 0.35 * K); sky.rotation.y = -Math.PI / 2;
+  sky.position.set((X - 0.012) * K, 1.45 * K, 0.35 * K); sky.rotation.y = -Math.PI / 2; sky.userData.sky = true;
   group.add(sky);
-  const bulb = new THREE.PointLight('#ffb066', 90, 1.6 * K, 1.8); bulb.position.set(0.42 * K, 0.95 * K, -1.9 * K); group.add(bulb);
+  const bulb = new THREE.PointLight('#ffb066', 90, 1.6 * K, 1.8); bulb.position.set(0.42 * K, 0.95 * K, -1.9 * K); bulb.userData.bulb = true; group.add(bulb);
 
   const world = new MeshWorld(mergeGeometries(geos, false)!);
-  return { group, world, spawn: world.freeSpot(shell.spawn), bake: shell.bake, dress: shell.dress };
+  return { group, world, floor: shell.floor, spawn: world.freeSpot(shell.spawn), bake: shell.bake, dress: shell.dress };
 }

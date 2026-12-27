@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Collider } from '../sim/collider';
+import { sized } from '../sim/scale';
 
-export interface FlatInput { move: THREE.Vector2; yaw: number; pitch: number; jump: boolean }
+export interface FlatInput { move: THREE.Vector2; yaw: number; pitch: number; jump: boolean; /** 1 while the grow key is held, -1 for shrink */ grow?: number }
 
 export const FLAT = { run: 6, jump: 5, climb: 3, wallJump: 4.5, gravity: 9.8, r: 0.4, eye: 0.6, accel: 12, airAccel: 3 };
 
@@ -19,6 +20,10 @@ export class FlatMover {
   tether = false;
   /** world normal of the wall being climbed */
   wallN = new THREE.Vector3();
+  size = 1;
+  get r() { return FLAT.r * this.size; }
+  /** become s times the usual size without leaving the floor */
+  resize(s: number) { this.pos.y += FLAT.r * (s - this.size); this.size = s; }
   private noClimb = 0;
   private jumpHeld = false;
 
@@ -27,7 +32,7 @@ export class FlatMover {
   teleport(p: THREE.Vector3) { this.pos.copy(p); this.vel.set(0, 0, 0); this.climbing = false; }
 
   step(dt: number, inp: FlatInput) {
-    const sm = this.speedMul;
+    const z = sized(this.size), sm = this.speedMul * z.speed;
     // wish direction from the stick and yaw (forward is -z when yaw = 0)
     const sy = Math.sin(inp.yaw), cy = Math.cos(inp.yaw);
     _w.set(0, 0, 0);
@@ -50,7 +55,7 @@ export class FlatMover {
       } else if (_w.dot(this.wallN) > -0.3) {
         this.climbing = false; // let go when not pushing into the wall
       } else {
-        this.vel.set(-this.wallN.x * 2, FLAT.climb * sm, -this.wallN.z * 2);
+        this.vel.set(-this.wallN.x * 2 * sm, FLAT.climb * sm, -this.wallN.z * 2 * sm);
       }
     }
     if (!this.climbing) {
@@ -58,19 +63,19 @@ export class FlatMover {
       const f = 1 - Math.exp(-k * dt);
       this.vel.x += (_w.x * FLAT.run * sm - this.vel.x) * f;
       this.vel.z += (_w.z * FLAT.run * sm - this.vel.z) * f;
-      this.vel.y -= FLAT.gravity * dt;
+      this.vel.y -= FLAT.gravity * z.gravity * dt;
       if (jumpNow && this.grounded && !this.frozen) { this.vel.y = FLAT.jump * sm; this.grounded = false; }
     }
 
     // move in small pieces so nothing is tunnelled through
     const move = this.vel.clone().multiplyScalar(dt);
-    const n = Math.max(1, Math.ceil(move.length() / (FLAT.r * 0.5)));
+    const n = Math.max(1, Math.ceil(move.length() / (this.r * 0.5)));
     let ground = false, wall: THREE.Vector3 | null = null;
     for (let i = 0; i < n; i++) {
       this.pos.addScaledVector(move, 1 / n);
       for (let pass = 0; pass < 2; pass++) {
         _c.copy(this.pos);
-        const hit = this.world.resolveSphere(this.pos, FLAT.r);
+        const hit = this.world.resolveSphere(this.pos, this.r);
         if (!hit) break;
         const corr = _c.subVectors(this.pos, _c);
         const nrm = corr.lengthSq() > 1e-12 ? corr.clone().normalize() : hit.normal.clone();
@@ -86,13 +91,13 @@ export class FlatMover {
     if (wall && !this.tether && !this.climbing && this.noClimb <= 0 && !this.frozen && _w.dot(wall) < -0.5) {
       this.climbing = true;
       this.wallN.copy(wall);
-      this.vel.set(-wall.x * 2, FLAT.climb * sm, -wall.z * 2);
+      this.vel.set(-wall.x * 2 * sm, FLAT.climb * sm, -wall.z * 2 * sm);
     }
     if (this.climbing && wall) this.wallN.copy(wall);
     if (this.climbing && !wall && !ground) {
       // over the top edge: keep pushing forward onto the roof
       this.climbing = false;
-      this.vel.set(-this.wallN.x * 3, Math.max(this.vel.y, 1.5), -this.wallN.z * 3);
+      this.vel.set(-this.wallN.x * 3 * sm, Math.max(this.vel.y, 1.5 * sm), -this.wallN.z * 3 * sm);
     }
   }
 }

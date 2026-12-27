@@ -187,12 +187,46 @@ export function buildRoom(scan: Scan, spawn: THREE.Vector3, maxTris = 60000): Ro
     }
   }
 
+  // every wall faces into the room, and a wall that was reported twice counts once: two on top of each other flicker
+  const ground = flats.filter(f => f.kind === KIND.floor).map(f => f.pts), over = (p: THREE.Vector3) => ground.some(g => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i].z > p.z !== g[j].z > p.z && p.x < ((g[j].x - g[i].x) * (p.z - g[i].z)) / (g[j].z - g[i].z) + g[i].x) c = !c; return c; });
+  const upWall = (f: Flat) => f.kind === KIND.wall && Math.abs(f.n.y) < 0.3, size = (f: Flat) => { const s = f.box.getSize(new THREE.Vector3()); return Math.hypot(s.x, s.z) * s.y; };
+  for (const f of flats) if (upWall(f)) {
+    const c = f.box.getCenter(new THREE.Vector3()), a = over(c.clone().addScaledVector(f.n, 0.25)), b = over(c.clone().addScaledVector(f.n, -0.25));
+    if (a === b ? f.n.dot(mid.clone().sub(c)) < 0 : b) f.n.negate();
+  }
+  for (const a of flats.filter(upWall).sort((x, y) => size(y) - size(x))) for (let i = flats.length - 1; i >= 0; i--) {
+    const b = flats[i]; if (b === a || !flats.includes(a) || !upWall(b) || size(b) > size(a) || b.n.dot(a.n) < 0.98) continue;
+    if (b.pts.every(p => Math.abs(p.clone().sub(a.pts[0]).dot(a.n)) < 0.12) && a.box.clone().expandByScalar(0.15).containsBox(b.box)) flats.splice(i, 1);
+  }
+
   // real furniture, windows and doors in place of what the headset named
   const things: Thing[] = [], walls: Wall[] = flats.filter(f => f.kind === KIND.wall && Math.abs(f.n.y) < 0.3).map(f => ({ n: f.n.clone().setY(0).normalize(), at: f.pts[0], pts: f.pts }));
   const seen = (u: { c: THREE.Vector3; w: number; d: number }) => { const k = Math.hypot(u.w, u.d) / 2, o: THREE.Vector3[] = []; for (const g of gv) for (const p of g.v) if (Math.hypot(p.x - u.c.x, p.z - u.c.z) < k) o.push(p); return o; };
+  /** the heights where a shelf's scan has level surfaces as wide as the shelf */
+  const boards = (u: { c: THREE.Vector3; w: number; d: number; r: number; lo: number; hi: number }) => {
+    const box: Thing = { m: '', p: [u.c.x, u.lo, u.c.z], s: [u.w, u.hi - u.lo, u.d], r: u.r }, by = new Map<number, number>(), n = new THREE.Vector3(), e = new THREE.Vector3(), q = new THREE.Vector3();
+    for (const g of gv) for (let t = 0; t < g.idx.length; t += 3) {
+      const a = g.v[g.idx[t]], b = g.v[g.idx[t + 1]], c = g.v[g.idx[t + 2]]; if (!inside(q.copy(a).add(b).add(c).divideScalar(3), box, 0.02, 0.02)) continue;
+      n.crossVectors(n.subVectors(b, a), e.subVectors(c, a)); const area = n.length() / 2; if (area < 1e-7 || Math.abs(n.y) / (area * 2) < 0.88) continue;
+      const k = Math.round(q.y / 0.03); by.set(k, (by.get(k) || 0) + area);
+    }
+    const near = (k: number) => (by.get(k - 1) || 0) + (by.get(k) || 0) + (by.get(k + 1) || 0), out: number[] = [];
+    for (const k of [...by.keys()].sort((a, b) => near(b) - near(a))) if (near(k) > u.w * u.d * 0.3 && out.every(y => Math.abs(y - k * 0.03) > 0.14)) out.push(k * 0.03);
+    return out.sort((a, b) => a - b).filter(y => y > u.lo + 0.12 && y < u.hi - 0.12);
+  };
+  /** nothing pokes through a wall: whatever does is moved back into the room */
+  const indoors = (t: Thing) => {
+    for (const w of walls) {
+      const x = new THREE.Vector3(w.n.z, 0, -w.n.x), on = w.pts.map(p => p.clone().sub(w.at).dot(x)), c = new THREE.Vector3(...t.p).sub(w.at), k = c.dot(x);
+      if (k < Math.min(...on) || k > Math.max(...on) || t.p[1] > Math.max(...w.pts.map(p => p.y))) continue;
+      const a = Math.atan2(w.n.x, w.n.z) - t.r, half = (Math.abs(Math.cos(a)) * t.s[2] + Math.abs(Math.sin(a)) * t.s[0]) / 2, gap = c.dot(w.n) - half;
+      if (gap < 0.012 && gap > -0.45) { t.p[0] += w.n.x * (0.012 - gap); t.p[2] += w.n.z * (0.012 - gap); }
+    }
+  };
   const put = (label: string, pts: THREE.Vector3[]) => {
-    const u = upright(pts), t = fit(label, u, seen(u), walls, floorY, mid);
+    const u = upright(pts), t = fit(label, u, seen(u), walls, floorY, mid, /shelf|storage|bookcase/i.test(label) ? boards(u) : []);
     if (!t) return false;
+    if (!FLAT_THINGS.includes(t.m) && t.m !== 'tv') indoors(t);
     if (!things.some(o => o.m === t.m && Math.hypot(o.p[0] - t.p[0], o.p[2] - t.p[2]) < 0.4 && Math.abs(o.p[1] - t.p[1]) < 0.4)) things.push(t);
     return true;
   };
@@ -210,7 +244,21 @@ export function buildRoom(scan: Scan, spawn: THREE.Vector3, maxTris = 60000): Ro
 
   for (const f of flats) {
     f.d = -f.n.dot(f.pts[0]);
-    T.poly(f.pts, f.n, f.kind, 0, group++);
+    // windows sit in real holes, so there's no wall right behind the glass
+    const holes: THREE.Vector3[][] = [];
+    if (upWall(f)) {
+      const x = new THREE.Vector3(f.n.z, 0, -f.n.x).normalize(), on = f.pts.map(p => p.clone().sub(f.pts[0]).dot(x)), l = Math.min(...on) + 0.02, r = Math.max(...on) - 0.02, lo = f.box.min.y + 0.02, hi = f.box.max.y - 0.02;
+      const taken: number[][] = [];
+      for (const t of things) {
+        const q = new THREE.Vector3(...t.p).sub(f.pts[0]); if (t.m !== 'window' || t.h || f.pts.length > 5 || Math.abs(q.dot(f.n)) > 0.02 || Math.abs(Math.sin(t.r) * f.n.x + Math.cos(t.r) * f.n.z) < 0.98) continue;
+        const k = q.dot(x), a = Math.max(l, k - t.s[0] / 2), b = Math.min(r, k + t.s[0] / 2), c = Math.max(lo, t.p[1]), d = Math.min(hi, t.p[1] + t.s[1]);
+        if (b - a < 0.2 || d - c < 0.2 || taken.some(z => a < z[1] + 0.02 && b > z[0] - 0.02 && c < z[3] + 0.02 && d > z[2] - 0.02)) continue;
+        taken.push([a, b, c, d]);
+        const m = f.pts[0].clone().addScaledVector(x, (a + b) / 2); t.p = [m.x, c, m.z]; t.s = [b - a, d - c, t.s[2]]; t.h = true; t.r = Math.atan2(f.n.x, f.n.z);
+        holes.push([[a, c], [b, c], [b, d], [a, d]].map(([u, y]) => { const s = u === a ? 1 : -1, o = y === c ? 1 : -1; return f.pts[0].clone().addScaledVector(x, u + s * 0.012).setY(y + o * 0.012); }));
+      }
+    }
+    T.poly(f.pts, f.n, f.kind, 0, group++, holes);
   }
   // skirting boards, except across doors
   for (const w of walls) {
@@ -230,11 +278,13 @@ export function buildRoom(scan: Scan, spawn: THREE.Vector3, maxTris = 60000): Ro
 
   // the scanned surfaces, without the parts the flat walls and floor already cover
   const near = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, n: THREE.Vector3) => flats.some(f => {
-    if (Math.abs(n.dot(f.n)) < 0.75) return false;
-    const e = f.kind === KIND.floor ? 0.045 : 0.12;
+    // on the wall itself, whichever way its bumps face
+    const e = f.kind === KIND.floor ? 0.045 : Math.abs(n.dot(f.n)) < 0.5 ? 0.09 : 0.15;
     for (const p of [a, b, c]) if (Math.abs(f.n.dot(p) + f.d) > e) return false;
     return f.box.clone().expandByScalar(0.2).containsPoint(a);
   });
+  /** behind a wall, where nothing of this room can be */
+  const beyond = (p: THREE.Vector3) => p.y > ceilY - 0.02 || walls.some(w => { const c = e1.subVectors(p, w.at), out = c.dot(w.n); if (out > 0.015 || out < -0.6) return false; const k = c.x * w.n.z - c.z * w.n.x; let lo = Infinity, hi = -Infinity; for (const o of w.pts) { const j = (o.x - w.at.x) * w.n.z - (o.z - w.at.z) * w.n.x; lo = Math.min(lo, j); hi = Math.max(hi, j); } return k > lo && k < hi; });
   const q = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   const total = gv.reduce((s, g) => s + g.idx.length / 3, 0);
   for (const g0 of gv) {
@@ -243,7 +293,7 @@ export function buildRoom(scan: Scan, spawn: THREE.Vector3, maxTris = 60000): Ro
     for (let t = 0; t < g.idx.length; t += 3) {
       const a = g.v[g.idx[t]], b = g.v[g.idx[t + 1]], c = g.v[g.idx[t + 2]];
       n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
-      if (!near(a, b, c, n) && !covered(q.copy(a).add(b).add(c).divideScalar(3))) keep.push(t);
+      if (!near(a, b, c, n) && !beyond(a) && !beyond(b) && !beyond(c) && !covered(q.copy(a).add(b).add(c).divideScalar(3))) keep.push(t);
     }
     smooth(g.v, keep.flatMap(t => [g.idx[t], g.idx[t + 1], g.idx[t + 2]]));
     const tall = tallWalls(g, keep, floorY, ceilY);
@@ -252,13 +302,15 @@ export function buildRoom(scan: Scan, spawn: THREE.Vector3, maxTris = 60000): Ro
     const find = (x: number) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
     for (const t of keep) { par[find(g.idx[t])] = find(g.idx[t + 1]); par[find(g.idx[t + 1])] = find(g.idx[t + 2]); }
     // scraps that never leave the wall (its own bumps, a curtain, a radiator) would only look like peeling paint
-    const off = new Map<number, number>(), size = new Map<number, number>();
+    const off = new Map<number, number>(), size = new Map<number, number>(), clear = new Map<number, number>();
+    // and scraps around real furniture are only the edges of what it replaced
+    for (const t of keep) { const r = find(g.idx[t]), p = g.v[g.idx[t]]; if (!things.some(o => inside(p, o, 0.3, 0.3))) clear.set(r, (clear.get(r) || 0) + 1); }
     for (const t of keep) { const r = find(g.idx[t]); let d = off.get(r) || 0; if (d < 0.25) for (let j = 0; j < 3; j++) { const p = g.v[g.idx[t + j]]; let m = 9; for (const w of walls) m = Math.min(m, Math.abs(e1.subVectors(p, w.at).dot(w.n))); d = Math.max(d, m); } off.set(r, d); }
     for (const t of keep) { const r = find(g.idx[t]); size.set(r, (size.get(r) || 0) + 1); }
     const tint = new Map<number, number>();
     for (const t of keep) {
       const r = find(g.idx[t]);
-      if (size.get(r)! < 14 || off.get(r)! < 0.25) continue; // specks of scan noise
+      if (size.get(r)! < 14 || off.get(r)! < 0.25 || (size.get(r)! < 400 && (clear.get(r) || 0) < size.get(r)! * 0.1)) continue; // specks of scan noise
       if (!tint.has(r)) tint.set(r, 1 + (tint.size % 12));
       const a = g.v[g.idx[t]], b = g.v[g.idx[t + 1]], c = g.v[g.idx[t + 2]];
       q.copy(a).add(b).add(c).divideScalar(3);

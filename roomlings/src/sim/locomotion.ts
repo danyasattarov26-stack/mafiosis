@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from './collider';
+import { sized } from './scale';
 
 export interface LocoOpts { handR: number; headR: number; bodyR: number; bodyDrop: number; maxArm: number; flingMul: number; maxSpeed: number; gravity: number; airDrag: number; velFrames: number; speedMul: number; release: number }
 export const LOCO: LocoOpts = { handR: 0.08, headR: 0.25, bodyR: 0.3, bodyDrop: 0.55, maxArm: 1.4, flingMul: 1.1, maxSpeed: 8.5, gravity: 9.8, airDrag: 0.15, velFrames: 6, speedMul: 1, release: 0.015 };
@@ -50,10 +51,25 @@ export class Locomotion {
     this.speedMul = this.opts.speedMul;
   }
 
+  size = 1;
   /** fit the body to the player's standing eye height, so every player's hands reach the ground */
-  fitHeight(standing: number) { this.opts.bodyDrop = fitDrop(standing, this.opts.bodyR); }
+  fitHeight(standing: number) { this.opts.bodyDrop = fitDrop(standing, LOCO.bodyR) * this.size; }
+  /** how far the floor is below the head when standing on it */
+  get clearance() { return this.opts.bodyDrop + this.opts.bodyR; }
+  /** become s times the usual size, with the point on the floor below the head staying put; head and hands given to step are then s times bigger too */
+  resize(s: number, head: THREE.Vector3) {
+    const k = s / this.size, z = sized(s), o = this.opts, floor = head.clone(); floor.y -= this.clearance;
+    this.size = s; this.origin.sub(floor).multiplyScalar(k).add(floor);
+    for (const v of [this.prevHead, ...this.prevHands]) v.multiplyScalar(k);
+    for (const h of [...this.hands, ...this.anchor]) h.sub(floor).multiplyScalar(k).add(floor);
+    this.touching = [false, false]; this.ring.length = 0;
+    o.handR = LOCO.handR * s; o.headR = LOCO.headR * s; o.bodyR = LOCO.bodyR * s; o.bodyDrop *= k; o.maxArm = LOCO.maxArm * s; o.release = LOCO.release * s; o.maxSpeed = LOCO.maxSpeed * z.speed; o.gravity = LOCO.gravity * z.gravity;
+  }
 
+  /** just put somewhere else, which is no movement of the hands */
+  moved = false;
   teleport(p: THREE.Vector3) {
+    this.moved = true;
     this.origin.copy(p);
     this.vel.set(0, 0, 0);
     this.touching = [false, false];
@@ -164,7 +180,7 @@ export class Locomotion {
         this.vel.y -= o.gravity * sub;
         this.vel.multiplyScalar(1 - o.airDrag * sub);
         if (this.grounded) { const f = Math.exp(-3 * sub); this.vel.x *= f; this.vel.z *= f; } // body sliding on the ground slows down
-        if (this.vel.length() > Math.max(cap, 20)) this.vel.setLength(Math.max(cap, 20));
+        const top = Math.max(cap, 20 * sized(this.size).speed); if (this.vel.length() > top) this.vel.setLength(top);
         _d.copy(this.vel).multiplyScalar(sub);
         this.moveOrigin(_d.clone(), hl);
       }

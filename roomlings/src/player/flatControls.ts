@@ -19,7 +19,7 @@ export class FlatControls {
 
   constructor(private canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-    addEventListener('keydown', e => { if (!this.enabled) return; if (!e.repeat) { const a = ({ KeyQ: 'zip', KeyZ: 'undo', KeyE: 'ride', KeyM: 'menu', Tab: 'menu' } as any)[e.code]; if (a) { this.acts.push(a); e.preventDefault(); } } this.keys.add(e.code); if (e.code === 'Space') e.preventDefault(); });
+    addEventListener('keydown', e => { if (!this.enabled) return; if (!e.repeat) { const a = ({ KeyQ: 'zip', KeyZ: 'undo', KeyE: 'ride', KeyM: 'menu', Tab: 'menu', KeyT: 'toys' } as any)[e.code]; if (a) { this.acts.push(a); e.preventDefault(); } } this.keys.add(e.code); if (e.code === 'Space') e.preventDefault(); });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.fire = false; });
     canvas.addEventListener('mousedown', e => {
@@ -69,11 +69,11 @@ export class FlatControls {
     this.stickEl = document.createElement('div'); this.stickEl.id = 'stick'; this.knob = document.createElement('div'); this.stickEl.appendChild(this.knob); this.ui.appendChild(this.stickEl);
   }
   /** only show what can be used right now */
-  hint(s: { near: boolean; riding: boolean; pending: boolean; mine: boolean; hidden: boolean }) {
+  hint(s: { /** what the action button does now, if anything */ act: string; holding: boolean; pending: boolean; mine: boolean; hidden: boolean }) {
     if (!this.btns.size) return;
     const set = (id: string, on: boolean, label?: string) => { const b = this.btns.get(id)!; b.classList.toggle('off', !on); if (label && b.lastElementChild!.textContent !== label) b.lastElementChild!.textContent = label; };
     document.getElementById('pad')!.classList.toggle('off', s.hidden);
-    set('ride', s.near || s.riding, s.riding ? 'Let go' : 'Ride'); set('zip', true, s.pending ? 'End here' : 'Zip line'); set('undo', s.pending || s.mine, s.pending ? 'Cancel' : 'Undo');
+    set('ride', !!s.act, s.act || undefined); set('grapple', true, s.holding ? 'Throw' : 'Grapple'); set('zip', true, s.pending ? 'End here' : 'Zip line'); set('undo', s.pending || s.mine, s.pending ? 'Cancel' : 'Undo');
   }
   private look(dx: number, dy: number) {
     const k = 0.0052 * Math.min(1.3, 600 / Math.max(innerWidth, innerHeight) + 0.35);
@@ -119,6 +119,7 @@ export class FlatControls {
     const y = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     if (!this.touch || x || y) this.inp.move.set(x, y);
     if (!this.touch) this.inp.jump = k.has('Space');
+    this.inp.grow = (k.has('BracketRight') || k.has('Equal') ? 1 : 0) - (k.has('BracketLeft') || k.has('Minus') ? 1 : 0);
     this.ptt = k.has('KeyV');
   }
 }

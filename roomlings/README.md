@@ -12,6 +12,9 @@ Scan your real room in a Meta Quest headset, shrink to toy size (about 20 cm), a
 - `src/game.ts` runs the stages: `scan` and `big` in passthrough, `shrinking`, then `tiny`. It is one passthrough session throughout; an opaque dome hides the real room while tiny.
 - `src/room/scan.ts` turns a headset scan into flat walls plus a list of things; `fit.ts` picks the furniture model, turn and size that match each scanned thing best, and `furnish.ts` puts them in the room. `node e2e/room.cjs` takes pictures of the result.
 - `src/sim/` is movement, grapple and zip-line physics (one tiny unit is 1/8 of a metre in the real room).
+- `src/sim/scale.ts` holds the sizes a player can be (0.01x to 0.5x of real life) and how speed, gravity and ropes follow. Lengths scale with the size, speeds a little less.
+- `src/toys/toys.ts` is the toy box: Rapier physics (loaded with the first toy), driving, grabbing, and who is in charge of which toy online. `node e2e/toys.cjs` and `node e2e/vrtoys.cjs` try it (add `size`/`drive` or `grab`/`drive` for half).
+- `src/room/light.ts` works out how daylight and lamps bounce around the room, in three workers; `lit.ts` puts it on the walls and furniture.
 - `src/net/online.ts` shares the room's shape, only after you press Invite friends, straight to the people who have the code.
 
 Models and textures: see `CREDITS.md`.

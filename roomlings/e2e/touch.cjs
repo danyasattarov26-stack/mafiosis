@@ -6,6 +6,7 @@ const { open, wait, check, OUT } = require('./lib.cjs'); const { devices } = req
   await p.waitForSelector('body.ready'); await p.screenshot({ path: OUT + '/to-title.png' });
   await p.tap('#flat'); await p.waitForFunction(() => window.__game?.t > 1, null, { timeout: 60000 }); await p.screenshot({ path: OUT + '/to-menu.png' });
   const fits = await G(() => { const r = document.querySelector('#menu .go').getBoundingClientRect(); return r.bottom <= innerHeight && document.querySelector('#menu').scrollHeight <= document.querySelector('#menu').clientHeight + 1; }); check(fits, 'menu fits a small phone');
+  for (const [id, n] of [['sizes', 'size'], ['toys', 'toy']]) { await G(id => window.__game.act(id), id); await wait(200); const ok = await G(() => { const m = document.querySelector('#menu'); return m.scrollHeight <= m.clientHeight + 1 && m.getBoundingClientRect().bottom <= innerHeight; }); check(ok, n + ' menu fits too'); await p.screenshot({ path: OUT + `/touch-${n}.png` }); await G(() => window.__game.act('back')); }
   await p.locator('#menu .go').tap(); await wait(300);
   const cdp = await x.ctx.newCDPSession(p), T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([id, x, y]) => ({ id, x, y })) });
   const mid = async s => { const b = await p.locator(s).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
@@ -16,7 +17,7 @@ const { open, wait, check, OUT } = require('./lib.cjs'); const { devices } = req
   check(Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]) > 1, 'left thumb walks'); check(Math.abs(b.yaw - a.yaw) > 0.1, 'right thumb looks');
   // hold grapple and slide to aim
   await G(() => window.__game.respawn()); await look(0, 1.0); await wait(300); const [gx, gy] = await mid('#b-grapple');
-  await T('touchStart', [[3, gx, gy]]); await wait(1800); const c = await st(); await T('touchMove', [[3, gx - 40, gy]]); await wait(200); const d = await st(); await p.screenshot({ path: OUT + '/to-grapple.png' });
+  await T('touchStart', [[3, gx, gy]]); await p.waitForFunction(() => window.__game.flat.pos.y > 2.5, null, { timeout: 15000 }).catch(() => {}); const c = await st(); await T('touchMove', [[3, gx - 40, gy]]); await wait(200); const d = await st(); await p.screenshot({ path: OUT + '/to-grapple.png' });
   check(c.g === 'on' && d.g === 'on' && c.p[1] > 2, 'grapple holds: ' + c.g + ' ' + c.p[1].toFixed(1)); check(Math.abs(d.yaw - c.yaw) > 0.05, 'aims while holding'); await T('touchEnd', []); await wait(400); check((await st()).g === 'idle', 'lets go');
   // zip line
   await G(() => window.__game.respawn()); await look(0.2, 0.5); await wait(1200); check(await p.locator('#b-ride.off').count() === 1, 'Ride hidden when there is nothing to ride');

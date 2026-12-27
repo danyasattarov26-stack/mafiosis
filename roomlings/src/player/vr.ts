@@ -12,11 +12,13 @@ export class VRRig {
   ptt = false;
   /** right thumbstick x, for snap turning */
   turnX = 0;
+  /** right thumbstick up (1) and down (-1), for growing and shrinking */
+  growY = 0;
   /** left thumbstick: x right, y forward */
   walk = new THREE.Vector2();
   grip: [boolean, boolean] = [false, false];
   /** pressed this frame */
-  hit = { trigger: [false, false], lower: [false, false], upper: [false, false] };
+  hit = { trigger: [false, false], lower: [false, false], upper: [false, false], grip: [false, false] };
   private was: Record<string, boolean> = {};
   connected(side: number) { return !!this.sources[side]; }
   private grips: THREE.Group[] = [];
@@ -47,7 +49,7 @@ export class VRRig {
     this.headLocal.copy(this.camera.position);
     this.headQ.copy(this.camera.quaternion);
     this.ptt = false;
-    this.turnX = 0;
+    this.turnX = this.growY = 0;
     this.walk.set(0, 0);
     for (let s = 0; s < 2; s++) {
       const grip = this.grips[s], src = this.sources[s];
@@ -59,16 +61,16 @@ export class VRRig {
       if (gp) {
         this.trigger[s] = !!gp.buttons[0]?.pressed;
         this.grip[s] = !!gp.buttons[1]?.pressed;
-        this.edges(s, this.trigger[s], !!gp.buttons[4]?.pressed, !!gp.buttons[5]?.pressed);
+        this.edges(s, this.trigger[s], !!gp.buttons[4]?.pressed, !!gp.buttons[5]?.pressed, this.grip[s]);
         if (s === 0 && gp.axes.length >= 4) { const x = gp.axes[2], y = -gp.axes[3]; if (Math.hypot(x, y) > 0.15) this.walk.set(x, y); }
-        if (s === 1 && gp.axes.length >= 4) this.turnX = gp.axes[2];
+        if (s === 1 && gp.axes.length >= 4) { this.turnX = gp.axes[2]; this.growY = -gp.axes[3]; }
       }
     }
   }
 
-  private edges(s: number, t: boolean, lo: boolean, up: boolean) {
+  private edges(s: number, t: boolean, lo: boolean, up: boolean, gr = false) {
     const f = (k: string, now: boolean) => { const e = now && !this.was[k + s]; this.was[k + s] = now; return e; };
-    this.hit.trigger[s] = f('t', t); this.hit.lower[s] = f('l', lo); this.hit.upper[s] = f('u', up);
+    this.hit.trigger[s] = f('t', t); this.hit.lower[s] = f('l', lo); this.hit.upper[s] = f('u', up); this.hit.grip[s] = f('g', gr);
   }
 
   /** a short buzz on a controller */

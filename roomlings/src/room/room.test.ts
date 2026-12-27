@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeScan } from '../dev/fakeRoom';
 import { MeshWorld } from '../sim/meshworld';
 import { K, KIND, pack, unpack, fromB64, toB64 } from './data';
-import { readThings } from './fit';
+import { inside, readThings } from './fit';
 import { buildRoom, Scan } from './scan';
 
 const scan = (turn = 0, walls = false): Scan => { const f = fakeScan(turn, walls); return { meshes: f.meshes.map(m => ({ ...m, m: new THREE.Matrix4() })), planes: f.planes }; };
@@ -16,7 +16,13 @@ describe('scanned rooms', () => {
     expect(got).toEqual(['art', 'chaise', 'coffee', 'door', 'dresser', 'floorLamp', 'plant', 'shelf', 'tv', 'window', 'window']);
     const w = solid(d);
     // from the middle, every direction hits something: nobody can fall out
-    for (let i = 0; i < 400; i++) { const v = new THREE.Vector3().randomDirection(); expect(w.raycast(at(0.8, 1.2).setY(1.2).multiplyScalar(K), v, 60)).not.toBeNull(); }
+    for (let i = 0; i < 400; i++) { const v = new THREE.Vector3().randomDirection(), o = at(0.8, 1.2).setY(1.2); if (w.raycast(o.clone().multiplyScalar(K), v, 60)) continue;
+      // or goes out of a window, where the glass is
+      expect(d.things!.some(t => { if (!t.h) return false; const n = new THREE.Vector3(Math.sin(t.r), 0, Math.cos(t.r)), p = new THREE.Vector3(...t.p), k = p.clone().sub(o).dot(n) / v.dot(n); return k > 0 && inside(o.clone().addScaledVector(v, k), t, 0.01, 0.01); })).toBe(true); }
+    expect(d.things!.filter(t => t.h).length).toBe(2);
+    // no furniture and no leftover scan pokes through a wall
+    for (let i = 0; i < d.pos.length; i += 3) { const p = new THREE.Vector3(d.pos[i], 0, d.pos[i + 2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), -turn); if (d.pos[i + 1] > 0.1 && d.pos[i + 1] < 2.4) expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(2.06); }
+    const boards = d.things!.find(t => t.m === 'shelf')!.b!; expect(boards.length).toBe(4); [0.38, 0.76, 1.14, 1.52].forEach((y, i) => expect(Math.abs(boards[i] - y)).toBeLessThan(0.06)); // as scanned
     // walls sit where the real ones are, and are clean paint, not leftover scan
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) expect(w.raycast(at(0, 0.6).setY(2.2).multiplyScalar(K), at(x, z), 60)!.dist / K).toBeCloseTo(2 - 0.6 * z, 0.8);
     let left = 0; for (let t = 0; t < d.kind.length; t++) if (d.kind[t] === KIND.other) left++;

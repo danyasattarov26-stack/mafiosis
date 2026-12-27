@@ -74,11 +74,11 @@ export class Rope {
     this.line.frustumCulled = this.hook.frustumCulled = false;
     this.group.add(this.line, this.hook); this.group.visible = false;
   }
-  show(a: THREE.Vector3 | null, b?: THREE.Vector3) {
+  show(a: THREE.Vector3 | null, b?: THREE.Vector3, size = 1) {
     this.group.visible = !!a;
     if (!a || !b) return;
-    stretch(this.line, a, b, 0.022);
-    const n = Math.max(1, a.distanceTo(b) / 0.14); this.mat.map!.repeat.set(1, n); this.mat.normalMap!.repeat.set(1, n);
+    stretch(this.line, a, b, 0.022 * size); this.hook.scale.setScalar(size);
+    const n = Math.max(1, a.distanceTo(b) / (0.14 * size)); this.mat.map!.repeat.set(1, n); this.mat.normalMap!.repeat.set(1, n);
     this.hook.position.copy(b); _x.subVectors(a, b); if (_x.lengthSq() > 1e-6) this.hook.quaternion.setFromUnitVectors(Z, _x.normalize());
   }
 }
@@ -93,25 +93,24 @@ export class ZipView {
   private at: number; private top: number; private idle = 9;
   private own: { dispose(): void }[] = [];
   constructor(private z: Zip, world?: { resolveSphere(c: THREE.Vector3, r: number): { normal: THREE.Vector3 } | null }) {
-    const len = z.a.distanceTo(z.b), mat = lay('cable', 0.75, 0.42, '#f2f5fa'), curve = new Cable(z);
-    const R = 0.026, tube = new THREE.TubeGeometry(curve, Math.max(12, Math.ceil(len)), R, 8), line = new THREE.Mesh(tube, mat);
-    mat.map!.repeat.set(len / 0.17, 1); mat.normalMap!.repeat.set(len / 0.17, 1);
-    line.castShadow = true; this.group.add(line); this.own.push(tube, mat, mat.map!, mat.normalMap!);
+    const k = z.k || 1, len = z.a.distanceTo(z.b), mat = lay('cable', 0.75, 0.42, '#f2f5fa'), curve = new Cable(z);
+    const R = 0.026 * k, tube = new THREE.TubeGeometry(curve, Math.max(12, Math.ceil(len)), R, 8), line = new THREE.Mesh(tube, mat);
+    mat.map!.repeat.set(len / (0.17 * k), 1); mat.normalMap!.repeat.set(len / (0.17 * k), 1);
+    this.group.add(line); this.own.push(tube, mat, mat.map!, mat.normalMap!);
     const sleeve = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(z.hue / 360, 0.6, 0.45), roughness: 0.7 }); this.own.push(sleeve);
-    const sg = new THREE.CylinderGeometry(0.036, 0.036, 0.2, 12).rotateX(Math.PI / 2); this.own.push(sg);
+    const sg = new THREE.CylinderGeometry(0.036, 0.036, 0.2, 12).rotateX(Math.PI / 2).scale(k, k, k); this.own.push(sg);
     for (const e of [0, 1]) {
       const p = e ? z.b : z.a, dir = along(z, e ? 0.97 : 0.03, new THREE.Vector3()).sub(p).normalize();
-      // the surface it's bolted to is 0.3 behind the point
-      const probe = p.clone(), n = world?.resolveSphere(probe, 0.36)?.normal.clone() || dir.clone(), base = new THREE.Group();
-      base.position.copy(p).addScaledVector(n, -0.3); base.quaternion.setFromUnitVectors(Z, n);
+      // the surface it's bolted to is 0.3 k behind the point
+      const probe = p.clone(), n = world?.resolveSphere(probe, 0.36 * k)?.normal.clone() || dir.clone(), base = new THREE.Group();
+      base.position.copy(p).addScaledVector(n, -0.3 * k); base.scale.setScalar(k); base.quaternion.setFromUnitVectors(Z, n);
       const plate = new THREE.Mesh(plateGeo(), steel), shank = new THREE.Mesh(rodGeo(), steel), eye = new THREE.Mesh(eyeGeo(), steel); shank.scale.z = 0.24; eye.position.z = 0.3; base.add(plate, shank, eye);
-      const end = new THREE.Mesh(endGeo(), steel); end.position.copy(p); end.quaternion.setFromUnitVectors(Z, dir);
-      const s = new THREE.Mesh(sg, sleeve); along(z, e ? 1 - 1.12 / len : 1.12 / len, s.position); s.quaternion.copy(end.quaternion);
-      for (const m of [plate, shank, end]) m.castShadow = true;
+      const end = new THREE.Mesh(endGeo(), steel); end.position.copy(p); end.scale.setScalar(k); end.quaternion.setFromUnitVectors(Z, dir);
+      const s = new THREE.Mesh(sg, sleeve); along(z, e ? 1 - (1.12 * k) / len : (1.12 * k) / len, s.position); s.quaternion.copy(end.quaternion);
       this.group.add(base, end, s);
     }
-    const body = new THREE.Mesh(trolleyGeo(), steel), bar = new THREE.Mesh(barGeo(), steel), grips = new THREE.Mesh(gripGeo(), rubber); this.trolley.add(body, bar, grips); this.group.add(this.trolley);
-    this.top = z.a.y >= z.b.y ? Math.min(0.45, 1.5 / len) : 1 - Math.min(0.45, 1.5 / len); this.at = this.top; this.place();
+    const body = new THREE.Mesh(trolleyGeo(), steel), bar = new THREE.Mesh(barGeo(), steel), grips = new THREE.Mesh(gripGeo(), rubber); this.trolley.add(body, bar, grips); this.trolley.scale.setScalar(k); this.group.add(this.trolley);
+    this.top = z.a.y >= z.b.y ? Math.min(0.45, (1.5 * k) / len) : 1 - Math.min(0.45, (1.5 * k) / len); this.at = this.top; this.place();
   }
   /** someone is hanging from the trolley at t */
   ride(t: number) { this.at = t; this.idle = 0; this.place(); }
@@ -138,12 +137,12 @@ export class Aim {
   at(from: THREE.Vector3, to: THREE.Vector3, size: number, ok = true) {
     this.beam.visible = this.dot.visible = true;
     stretch(this.beam, from, to, 0.008 * size);
-    this.dot.position.copy(to); this.dot.scale.setScalar(0.06 * size + 0.02);
+    this.dot.position.copy(to); this.dot.scale.setScalar(0.06 * size + 0.002 * from.distanceTo(to));
     (this.dot.material as THREE.MeshBasicMaterial).color.set(ok ? '#fff3b0' : '#ff7a6a');
   }
-  pending(a: THREE.Vector3 | null, b?: THREE.Vector3 | null, ok = true) {
+  pending(a: THREE.Vector3 | null, b?: THREE.Vector3 | null, ok = true, size = 1) {
     this.pin.visible = !!a; this.line.visible = !!(a && b);
-    if (a) { this.pin.position.copy(a); this.pin.scale.setScalar(0.2); }
-    if (a && b) { stretch(this.line, a, b, 0.045); (this.line.material as THREE.MeshBasicMaterial).color.set(ok ? '#6ff0c0' : '#ff7a6a'); }
+    if (a) { this.pin.position.copy(a); this.pin.scale.setScalar(0.2 * size); }
+    if (a && b) { stretch(this.line, a, b, 0.045 * size); (this.line.material as THREE.MeshBasicMaterial).color.set(ok ? '#6ff0c0' : '#ff7a6a'); }
   }
 }

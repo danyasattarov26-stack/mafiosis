@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tex } from '../assets';
 import { MeshWorld } from '../sim/meshworld';
 import { K, KIND, RoomData } from './data';
+import type { RoomLight } from './lit';
 import { Look, seenColour, wear } from './photo';
 
 export interface Room3D {
@@ -10,10 +11,14 @@ export interface Room3D {
   world: MeshWorld;
   /** floor point players start around, in game units */
   spawn: THREE.Vector3;
+  /** how high the floor is, in game units */
+  floor: number;
   /** seconds of light baking per frame; call each frame until it returns true */
   bake: (ms: number) => boolean;
   /** put the real room's picture on its surfaces */
   dress: (look: Look) => void;
+  /** its worked-out light, once asked for */
+  light?: RoomLight;
 }
 
 // tints for scanned things: cloth and paint colours from a real home (the wall texture is a mid beige, so white is above 1)
@@ -98,8 +103,7 @@ export function buildRoom3D(d: RoomData, more: THREE.BufferGeometry[] = []): Roo
     const ca = new THREE.BufferAttribute(C, 3);
     g.setAttribute('color', ca);
     const mesh = new THREE.Mesh(g, material(kind));
-    const shell = kind === KIND.wall || kind === KIND.ceiling || kind === KIND.floor;
-    mesh.castShadow = !shell; mesh.receiveShadow = true;
+    mesh.userData.kind = kind;
     group.add(mesh);
     parts.push({ col: ca, base: C.slice(), src, mesh, kind, list });
   }
@@ -150,5 +154,7 @@ export function buildRoom3D(d: RoomData, more: THREE.BufferGeometry[] = []): Roo
       p.col.needsUpdate = true;
     }
   };
-  return { group, world, dress, spawn: world.freeSpot(new THREE.Vector3(...d.spawn).multiplyScalar(K)), bake };
+  let floor = Infinity; for (let t = 0; t < nt; t++) if (d.kind[t] === KIND.floor) floor = Math.min(floor, pos[d.idx[t * 3] * 3 + 1]);
+  if (!Number.isFinite(floor)) floor = world.bounds.min.y;
+  return { group, world, dress, floor, spawn: world.freeSpot(new THREE.Vector3(...d.spawn).multiplyScalar(K)), bake };
 }

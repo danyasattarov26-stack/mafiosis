@@ -92,14 +92,15 @@ export class Tris {
     else { const x = mid(c, a); this.fine(a, b, x, kind, tint, group, edge, depth + 1); this.fine(x, b, c, kind, tint, group, edge, depth + 1); }
   }
   /** a flat polygon; its corners are turned so the front faces `front` */
-  poly(pts: THREE.Vector3[], front: THREE.Vector3, kind: number, tint: number, group: number) {
+  poly(pts: THREE.Vector3[], front: THREE.Vector3, kind: number, tint: number, group: number, holes: THREE.Vector3[][] = []) {
     if (pts.length < 3) return;
     const n = front.clone().normalize();
     const u = Math.abs(n.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(n).normalize();
     const w = n.clone().cross(u).normalize();
-    const flat = pts.map(p => new THREE.Vector2(p.dot(u), p.dot(w)));
+    const on = (p: THREE.Vector3) => new THREE.Vector2(p.dot(u), p.dot(w)), flat = pts.map(on);
     if (THREE.ShapeUtils.isClockWise(flat)) { flat.reverse(); pts = [...pts].reverse(); }
-    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, [])) this.fine(pts[a], pts[b], pts[c], kind, tint, group);
+    const all = [...pts, ...holes.flat()];
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, holes.map(h => h.map(on)))) this.fine(all[a], all[b], all[c], kind, tint, group);
   }
   box(min: THREE.Vector3, max: THREE.Vector3, inward: boolean, kind: (axis: number, sign: number) => number, tint: number, group: number) {
     for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {

@@ -54,23 +54,24 @@ export class MeshWorld implements Collider {
     return { dist: h.distance, normal };
   }
 
-  /** a point near p where a player fits, standing on the first surface below it */
-  freeSpot(p: THREE.Vector3): THREE.Vector3 {
+  /** a point near p where a player s times the usual size fits, standing on the first surface below it */
+  freeSpot(p: THREE.Vector3, s = 1): THREE.Vector3 { return this.findSpot(p, s, 90) || (s > 1 ? this.freeSpot(p, Math.max(1, s * 0.7)) : p.clone()); }
+  findSpot(p: THREE.Vector3, s: number, tries: number): THREE.Vector3 | null {
     const down = new THREE.Vector3(0, -1, 0), probe = new THREE.Vector3();
-    for (let i = 0; i < 90; i++) {
-      const a = i * 2.4, d = i === 0 ? 0 : 0.35 * Math.sqrt(i) * 1.4;
-      probe.set(p.x + Math.cos(a) * d, p.y + 0.9, p.z + Math.sin(a) * d);
+    for (let i = 0; i < tries; i++) {
+      const a = i * 2.4, d = i === 0 ? 0 : 0.35 * Math.sqrt(i) * 1.4 * Math.min(2, s);
+      probe.set(p.x + Math.cos(a) * d, p.y + 0.9 * s, p.z + Math.sin(a) * d);
       if (!this.bounds.containsPoint(probe)) continue;
-      const g = this.raycast(probe, down, 6);
+      const g = this.raycast(probe, down, 6 * Math.max(1, s));
       if (!g || g.normal.y < 0.7) continue;
       const foot = probe.clone().addScaledVector(down, g.dist);
-      const mid = foot.clone(); mid.y += 0.75;
-      if (this.resolveSphere(mid.clone(), 0.5)) continue;
+      const mid = foot.clone(); mid.y += 0.75 * s;
+      if (this.resolveSphere(mid.clone(), 0.5 * s)) continue;
       // under a floor-to-surface box (inside furniture) there is no headroom
       const up = this.raycast(mid, new THREE.Vector3(0, 1, 0), 60);
-      if (up && up.dist < 0.9) continue;
+      if (up && up.dist < 0.9 * s) continue;
       return foot;
     }
-    return p.clone();
+    return null;
   }
 }

@@ -46,3 +46,15 @@ All under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). All were ch
 - [Lamp_02 lowpoly](https://sketchfab.com/3d-models/lamp-02-lowpoly-0f5519beb6644e5ea714055382c20d5f) by chris_models
 - [Wooden Train Toy](https://sketchfab.com/3d-models/wooden-train-toy-3078ed18f3c444f3aadb9f7b48f1e1b5) by Mattyew (mattyu)
 - [Wooden Alphabet Blocks](https://sketchfab.com/3d-models/wooden-alphabet-blocks-5f8dfddbbc7d468784ca014378f7e5fe) by Cherryvania (mikequeen123)
+
+## The toy box
+
+All were changed for the game: simplified, rescaled, textures compressed, and the wheels made separate.
+
+- [Teal off-road buggy](https://huggingface.co/datasets/scenario-labs/3d-collection/blob/55b4c002b4c1529fc48da3dff98516c3069bfa3f/assets/scenario_asset_umXi3SGoWkmtwp1KbXuhE4rf/output.glb) by Scenario (AI-generated), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [Muscle-car-60s](https://polyfork.dev/asset/muscle-car-60s-524d46) by Polyfork, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [Skateboard](https://polyfork.dev/asset/skateboard-667a82) by Polyfork, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [Toy Rocket](https://polyfork.dev/asset/toy-rocket-e51241) by Polyfork, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [Football](https://polyhaven.com/a/football) by Amal Kumar (Poly Haven), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+Toy physics by [Rapier](https://rapier.rs), Apache License 2.0.
