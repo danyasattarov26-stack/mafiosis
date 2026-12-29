@@ -152,6 +152,7 @@
         const asked = (q.query.redirects || []).find(r => r.to === p.title);
         const named = isDirect && (same(base(p.title), base(answer)) || (asked && same(base(asked.from), base(answer))));
         const s = score(p, answer, ctx, named);
+        if (s && isDirect && asked && asked.tofragment) s.frag = asked.tofragment;
         if (s) {
           s.rank = isDirect ? -1 : (p.index ?? 99);
           s.extra = base(p.title).split(' ').length - base(answer).split(' ').length;
@@ -170,6 +171,12 @@
         const q = await getJSON(`${API}?action=query&${PROPS}&titles=${encodeURIComponent(best.page.title)}`);
         const full = Object.values(q.query?.pages || {})[0];
         if (full && full.extract) best.page = full;
+      } catch (e) {}
+    }
+    if (best.frag) {
+      try {
+        const st = await sectionText(API, best.page.title, best.frag);
+        if (st) best.page = { ...best.page, section: st.line, extract: st.text, fullurl: `${best.page.fullurl}#${encodeURIComponent(best.frag)}` };
       } catch (e) {}
     }
     if (!best.page.extract) return { status: 'none', ctx };
@@ -206,6 +213,16 @@
     if (text.length > 700) text = text.slice(0, 700).replace(/\s+\S*$/, '') + '…';
     return { text, img: img && img.startsWith('http') ? img.replace(/\/revision\/latest\/scale-to-width-down\/\d+/, '/revision/latest/scale-to-width-down/240') : null };
   }
+  // when a name redirects to one section of a bigger page ("Haste" -> "The Backdoor#Haste"), read that section
+  async function sectionText(api, title, fragment) {
+    const sec = await getJSON(`${api}?action=parse&page=${encodeURIComponent(title)}&prop=sections&redirects=1&format=json&origin=*`);
+    const want = fold(fragment.replace(/_/g, ' '));
+    const hit = (sec.parse?.sections || []).find(x => x.anchor === fragment || fold(x.line.replace(/<[^>]+>/g, '')) === want);
+    if (!hit) return null;
+    const pr = await getJSON(`${api}?action=parse&page=${encodeURIComponent(title)}&prop=text&section=${hit.index}&redirects=1&disablelimitreport=1&format=json&origin=*`);
+    const r = intro(pr.parse?.text?.['*'] || '');
+    return r.text ? { ...r, line: decode(hit.line.replace(/<[^>]+>/g, '')) } : null;
+  }
   async function findInGameWiki(answer0, wiki) {
     const answer = answer0.replace(/\s+(I|II|III|IV|V|VI|VII|VIII|IX|X|\d+)$/i, '') || answer0;
     const api = `${wiki.site}/api.php`;
@@ -215,8 +232,12 @@
       getJSON(`${api}?action=query&list=search&srsearch=${encodeURIComponent(answer)}&srlimit=8&format=json&origin=*`),
     ]);
     const ab = base(answer), words = ab.split(' ').map(sing);
-    let title = null, exact = false;
-    for (const p of Object.values(direct.query?.pages || {})) if (p.title && p.missing === undefined && p.invalid === undefined) { title = p.title; exact = true; break; }
+    let title = null, exact = false, frag = null;
+    for (const p of Object.values(direct.query?.pages || {})) if (p.title && p.missing === undefined && p.invalid === undefined) {
+      title = p.title; exact = true;
+      frag = (direct.query.redirects || []).find(r => r.to === p.title && r.tofragment)?.tofragment || null;
+      break;
+    }
     if (!title) {
       const hits = (sr.query?.search || []).map(h => h.title).filter(t => !/^(Category|File|User|Template|Talk|.*:)/.test(t));
       const same1 = hits.find(t => same(base(t), ab));
@@ -227,10 +248,11 @@
     const pr = await getJSON(`${api}?action=parse&page=${encodeURIComponent(title)}&prop=text&section=0&redirects=1&disablelimitreport=1&format=json&origin=*`);
     const html = pr.parse?.text?.['*'] || '';
     if (/may refer to|disambiguation/i.test(html.slice(0, 3000)) && html.length < 6000) return null;
-    const { text, img } = intro(html);
+    let { text, img } = intro(html), section = null;
+    if (frag) { try { const st = await sectionText(api, title, frag); if (st) { text = st.text; img = st.img || img; section = st.line; } } catch (e) {} }
     if (!text) return null;
     const t = pr.parse?.title || title;
-    return { status: 'sure', source: wiki.name, page: { title: t, extract: text, description: '', thumbnail: img ? { source: img } : null, fullurl: `${wiki.site}/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}` }, best: { name: exact ? 6 : 3, ctx: 9 } };
+    return { status: 'sure', source: wiki.name, page: { title: t, section, extract: text, description: '', thumbnail: img ? { source: img } : null, fullurl: `${wiki.site}/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}${frag ? '#' + encodeURIComponent(frag) : ''}` }, best: { name: exact ? 6 : 3, ctx: 9 } };
   }
   async function explain(answer, prompt, world) {
     const wiki = gameWiki(prompt, world);

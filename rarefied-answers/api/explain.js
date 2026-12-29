@@ -12,6 +12,7 @@ module.exports = async (req, res) => {
     res.status(200).json({
       status: r.status,
       title: pg?.title || null,
+      section: pg?.section || null,
       description: pg?.description || null,
       extract: pg?.extract || null,
       thumb: pg?.thumbnail?.source || null,

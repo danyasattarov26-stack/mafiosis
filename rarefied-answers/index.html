@@ -180,7 +180,7 @@ button.a:hover{background:color-mix(in srgb,var(--c) 30%,transparent)}
         const src = d && d.source || 'Wikipedia';
         const diff = d && d.title && d.title.toLowerCase().replace(/[^a-z0-9]/g, '') !== x[0].toLowerCase().replace(/[^a-z0-9]/g, '');
         if (d && d.status === 'sure' && d.extract) {
-          html = `${d.thumb ? `<img src="${esc(d.thumb)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(d.title)}</b>${d.description ? ` <span style="color:var(--dim)">· ${esc(d.description)}</span>` : ''}${diff ? `<p style="color:var(--dim);margin:4px 0 0">${esc(src)} covers “${esc(x[0])}” on this page.</p>` : ''}<p>${esc(d.extract)}</p><a href="${esc(d.url || '')}" target="_blank" rel="noopener">Read more on ${esc(src)}</a>`;
+          html = `${d.thumb ? `<img src="${esc(d.thumb)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(d.section ? d.section : d.title)}</b>${d.section ? ` <span style="color:var(--dim)">· from “${esc(d.title)}”</span>` : d.description ? ` <span style="color:var(--dim)">· ${esc(d.description)}</span>` : ''}${diff && !d.section ? `<p style="color:var(--dim);margin:4px 0 0">${esc(src)} covers “${esc(x[0])}” on this page.</p>` : ''}<p>${esc(d.extract)}</p><a href="${esc(d.url || '')}" target="_blank" rel="noopener">Read more on ${esc(src)}</a>`;
         } else if (d && d.status === 'unsure' && d.title) {
           html = `<p>I couldn't confirm an exact match for “${esc(x[0])}” as ${esc(noun || 'this answer')}, so no explanation is shown.</p><p style="color:var(--dim)">Closest page found: <a href="${esc(d.url || '')}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.description ? ` (${esc(d.description)})` : ''}. It may be something else with the same name.</p>`;
         }
