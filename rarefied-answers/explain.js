@@ -220,8 +220,15 @@
     const hit = (sec.parse?.sections || []).find(x => x.anchor === fragment || fold(x.line.replace(/<[^>]+>/g, '')) === want);
     if (!hit) return null;
     const pr = await getJSON(`${api}?action=parse&page=${encodeURIComponent(title)}&prop=text&section=${hit.index}&redirects=1&disablelimitreport=1&format=json&origin=*`);
-    const r = intro(pr.parse?.text?.['*'] || '');
-    return r.text ? { ...r, line: decode(hit.line.replace(/<[^>]+>/g, '')) } : null;
+    const html = pr.parse?.text?.['*'] || '';
+    const r = intro(html);
+    const line = decode(hit.line.replace(/<[^>]+>/g, ''));
+    if (!r.text) {
+      // sections built from tables/lists: fall back to their plain text
+      let t = decode(html.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<h\d[\s\S]*?<\/h\d>/g, '').replace(/<br\s*\/?>|<\/(li|tr|p|div)>/g, '. ').replace(/<[^>]+>/g, ' ')).replace(/\[\d+\]|\[edit\]/g, '').replace(/\s+/g, ' ').replace(/(\.\s*){2,}/g, '. ').replace(/^[.\s]+/, '').trim();
+      if (t.length > 40) r.text = t.length > 600 ? t.slice(0, 600).replace(/\s+\S*$/, '') + '…' : t;
+    }
+    return r.text ? { ...r, line } : null;
   }
   async function findInGameWiki(answer0, wiki) {
     const answer = answer0.replace(/\s+(I|II|III|IV|V|VI|VII|VIII|IX|X|\d+)$/i, '') || answer0;
@@ -249,7 +256,12 @@
     const html = pr.parse?.text?.['*'] || '';
     if (/may refer to|disambiguation/i.test(html.slice(0, 3000)) && html.length < 6000) return null;
     let { text, img } = intro(html), section = null;
-    if (frag) { try { const st = await sectionText(api, title, frag); if (st) { text = st.text; img = st.img || img; section = st.line; } } catch (e) {} }
+    if (frag) {
+      let st = null;
+      try { st = await sectionText(api, title, frag); } catch (e) {}
+      if (st) { text = st.text; img = st.img || img; section = st.line; }
+      else { text = `${wiki.name.replace(/^the /, 'The ')} covers “${answer0}” as part of its page on ${title}, but has no short description of it.`; img = null; section = frag.replace(/_/g, ' '); }
+    }
     if (!text) return null;
     const t = pr.parse?.title || title;
     return { status: 'sure', source: wiki.name, page: { title: t, section, extract: text, description: '', thumbnail: img ? { source: img } : null, fullurl: `${wiki.site}/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}${frag ? '#' + encodeURIComponent(frag) : ''}` }, best: { name: exact ? 6 : 3, ctx: 9 } };
