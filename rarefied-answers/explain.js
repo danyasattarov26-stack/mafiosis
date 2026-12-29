@@ -53,6 +53,19 @@
     [/furniture|household/, ['furniture', 'household', 'appliance', 'container', 'utensil']],
     [/ship|boat|plane|aircraft|train/, ['ship', 'boat', 'aircraft', 'airliner', 'train', 'locomotive', 'vessel']],
     [/hobby|craft/, ['hobby', 'craft', 'activity', 'art']],
+    [/unit|measure/, ['unit', 'measurement', 'length', 'volume', 'weight', 'area', 'mass', 'capacity']],
+    [/part of a car|engine/, ['engine', 'vehicle', 'automotive', 'automobile', 'component', 'mechanical', 'car']],
+    [/weather|sky|winter|summer/, ['phenomenon', 'atmospheric', 'optical', 'meteorological', 'weather', 'precipitation', 'ice', 'snow']],
+    [/pet/, ['carp', 'goldfish', 'rodent', 'rabbit', 'hamster', 'rat', 'domesticated', 'pet', 'parrot', 'lizard', 'tortoise', 'fish', 'dog', 'cat']],
+    [/rhyme|poem|nursery/, ['rhyme', 'poem', 'song', 'verse', 'lullaby']],
+    [/chore|cleaning/, ['cleaning', 'chore', 'housework', 'washing', 'surface']],
+    [/superpower|power|ability/, ['ability', 'power', 'superpower', 'psychic', 'fictional', 'supernatural']],
+    [/costume|halloween/, ['costume', 'character', 'ghost', 'monster', 'fictional', 'horror']],
+    [/currency|money|coin/, ['currency', 'coin', 'monetary', 'subunit', 'banknote', 'money']],
+    [/genre|music/, ['genre', 'music', 'style']],
+    [/subject/, ['discipline', 'academic', 'study', 'science', 'field']],
+    [/app|website|software/, ['app', 'application', 'software', 'website', 'platform', 'service', 'messaging']],
+    [/cocktail/, ['cocktail', 'drink', 'alcoholic', 'liqueur', 'rum', 'gin', 'vodka', 'tiki']],
   ];
   // whole worlds whose answers mostly come from one game
   const WORLD = {
@@ -60,7 +73,7 @@
     Roblox: { must: ['roblox'], wiki: q => `https://www.google.com/search?q=${encodeURIComponent(q + ' Roblox')}`, wikiName: 'the web' },
     GTA: { must: ['grand theft auto', 'gta', 'rockstar'], wiki: q => `https://gta.fandom.com/wiki/Special:Search?query=${encodeURIComponent(q)}`, wikiName: 'the GTA Wiki' },
   };
-  const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const base = t => fold(String(t).replace(/\s*\([^)]*\)\s*$/, '')).replace(/^the /, '');
   const sing = w => w.length > 3 ? w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '') : w;
   const same = (a, b) => a === b || a.split(' ').map(sing).join(' ') === b.split(' ').map(sing).join(' ');
@@ -72,7 +85,10 @@
     const W = WORLD[world];
     if (W) W.must.forEach(w => words.add(w));
     const typed = SYN.some(([re]) => re.test(p)) || !!W;
-    return { words: [...words], must: W ? W.must : null, typed };
+    const names = /\bname\b.*\bname\b/.test(p) || /\bfirst name|surname|baby name/.test(p);
+    // the kind word the prompt asks for, used as a Wikipedia title qualifier: "Ephah (unit)"
+    const kind = (p.match(/\b(unit|cocktail|constellation|dance|drink|game|song|band|film|novel|ship|god|goddess|currency|app|planet|moon|horse|dog|cat|bird|fish|plant|tree|food|dish|font|car|tool)\b/) || [])[1];
+    return { words: [...words], must: W ? W.must : null, typed, names, kind };
   }
 
   function score(page, answer, ctx, direct) {
@@ -80,7 +96,10 @@
     let name = 0;
     if (direct || same(tb, ab)) name = 6;
     else if (ab.split(' ').every(w => tb.split(' ').map(sing).includes(sing(w)))) name = 3;
+    if (!name && fold((page.extract || '').slice(0, 300)).includes(ab) && ab.length > 3) name = 2; // "Bell pepper ... also called green pepper"
     if (!name) return null;
+    const d0 = fold(page.description || '');
+    if (/^(name list|given name|surname|topics referred to|index of|list of)/.test(d0) && !ctx.names) return null;
     const desc = fold(page.description || '') + ' ' + fold((page.title.match(/\(([^)]*)\)/) || [])[1] || '');
     const intro = fold((page.extract || '').slice(0, 500));
     let ctxHits = 0, strong = 0;
@@ -113,8 +132,9 @@
     if (ctx.words.includes('fruit')) suffixes.push('fruit', 'plant');
     if (ctx.words.includes('dog')) suffixes.push('dog');
     if (ctx.words.includes('genus')) suffixes.push('genus', 'animal');
+    if (ctx.kind) suffixes.unshift(ctx.kind);
     const cap = answer.charAt(0) + answer.slice(1).toLowerCase();
-    const titles = [...new Set([answer, cap, ...suffixes.map(s => `${answer} (${s})`)])].slice(0, 20);
+    const titles = [...new Set([answer, cap, ...suffixes.map(s => `${answer} (${s})`), ...suffixes.map(s => `${cap} (${s})`)])].slice(0, 40);
     const hint = ctx.words.filter(w => !['species', 'genus', 'family', 'order'].includes(w)).slice(0, 2).join(' ');
     const [direct, search, plain] = await Promise.all([
       getJSON(`${API}?action=query&${PROPS}&titles=${encodeURIComponent(titles.join('|'))}`),
@@ -153,7 +173,7 @@
     if (!best.page.extract) return { status: 'none', ctx };
     // sure: the article is about the right kind of thing, or it has the answer's exact name
     // and the prompt gives no kind to check against ("Name something sticky")
-    const sure = best.ctx >= 3 || (best.name === 6 && (best.ctx >= 1 || !ctx.typed));
+    const sure = best.ctx >= 3 || (best.name >= 2 && (best.ctx >= 1 || !ctx.typed));
     return { status: sure ? 'sure' : 'unsure', page: best.page, best, ctx };
   }
 
