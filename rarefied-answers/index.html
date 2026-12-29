@@ -42,6 +42,26 @@ main{max-width:1200px;margin:0 auto;padding:14px 16px 60px;display:grid;grid-tem
 .more{grid-column:1/-1;margin:6px auto 0;background:var(--bg2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:10px 20px;font:inherit;cursor:pointer}
 .small{margin-top:8px;width:100%;background:none;border:1px dashed var(--line);color:var(--dim);border-radius:9px;padding:6px;font:inherit;font-size:13px;cursor:pointer}
 .msg{grid-column:1/-1;text-align:center;color:var(--dim);padding:50px 0}
+button.a{font:inherit;font-size:13px;color:var(--text);cursor:pointer;text-align:left}
+button.a:hover{background:color-mix(in srgb,var(--c) 30%,transparent)}
+.a em{font-style:normal;font-size:10.5px;font-weight:600;color:var(--c);opacity:.95;white-space:nowrap}
+.a.pr em{color:#ffd36b}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(3,5,14,.7);display:flex;align-items:center;justify-content:center;padding:16px}
+.ov[hidden]{display:none}
+.pan{width:min(520px,100%);max-height:88vh;overflow:auto;background:#0f1734;border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.pan h2{margin:0 36px 6px 0;font-size:24px;line-height:1.15}
+.x{float:right;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);color:var(--text);font-size:18px;cursor:pointer}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:700;color:#0b0f24;background:var(--c)}
+.chip.pr{background:linear-gradient(90deg,#ff4fd8,#ffd36b,#5ee7ff,#7b61ff)}
+.odds{font-size:20px;font-weight:700;margin:12px 0 4px}
+.facts{margin:8px 0 0;padding:0;list-style:none;color:var(--dim);font-size:14px}
+.facts li{padding:5px 0;border-top:1px solid var(--line)}
+.facts b{color:var(--text);font-weight:600}
+.ex{margin-top:14px;width:100%;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:700;color:#0b0f24;background:linear-gradient(135deg,#ffd36b,#ff8ae2);cursor:pointer}
+.ex:disabled{opacity:.6;cursor:wait}
+.wiki{margin-top:12px;font-size:14px;line-height:1.5}
+.wiki img{float:right;width:96px;height:96px;object-fit:cover;border-radius:10px;margin:0 0 8px 10px}
+.wiki a{color:#8fd8ff}
 </style>
 </head>
 <body>
@@ -57,6 +77,7 @@ main{max-width:1200px;margin:0 auto;padding:14px 16px 60px;display:grid;grid-tem
 </div></div>
 <main id="out"><p class="msg">Loading answers…</p></main>
 <div id="end" style="height:1px"></div>
+<div class="ov" id="ov" hidden><div class="pan" id="pan" role="dialog" aria-modal="true"></div></div>
 <script>
 {
   const T = [['Common','#9AA5B1'],['Uncommon','#4CAF50'],['Rare','#2F80ED'],['Epic','#9B51E0'],['Legendary','#F2C94C'],['Mythic','#EB5757'],['Godly','#FFF4C2'],['Ultimate','#00E5FF'],['Ultra','#FF4FD8'],['Supernova','#FF8A00'],['Galactic','#7B61FF'],['1 in a Billion','#FF4FD8',1],['1 in a Trillion','#00E0B0'],['Unique','#FFFFFF',1]];
@@ -78,7 +99,7 @@ main{max-width:1200px;margin:0 auto;padding:14px 16px 60px;display:grid;grid-tem
       if (S.c !== '*' && l[1] !== S.c) continue;
       let a = l[2];
       if (S.t >= 0) a = a.filter(x => x[1] === S.t);
-      if (q.length > 1 && !l[0].toLowerCase().includes(q)) a = a.filter(x => x[0].toLowerCase().includes(q) || (x[3] || '').toLowerCase().includes(q));
+      if (q.length > 1 && !l[0].toLowerCase().includes(q)) a = a.filter(x => x[0].toLowerCase().includes(q) || (x[5] || '').toLowerCase().includes(q));
       if (a.length) out.push([l, a]);
     }
     return out;
@@ -95,13 +116,13 @@ main{max-width:1200px;margin:0 auto;padding:14px 16px 60px;display:grid;grid-tem
     if (S.t >= 0 && !tc[S.t]) S.t = -1;
     tabs($('tiers'), [[-1, 'All rarities', 'all'], ...T.map(([n, c, p], i) => tc[i] ? [i, `<span class="dot"></span>${n} <small>${tc[i].toLocaleString('en')}</small>`, p ? 'pr' : '', c] : null).filter(Boolean)], S.t);
   }
-  function card([l, a]) {
+  function card([l, a], vi) {
     const key = S.w + '|' + l[0], all = open.has(key) || a.length <= PILLS + 10, vis = all ? a : a.slice(0, PILLS), best = T[l[2][0][1]];
-    const pills = vis.map(x => `<i class="a${x[2] ? ' jk' : ''}${T[x[1]][2] ? ' pr' : ''}" style="--c:${T[x[1]][1]}" title="${esc(T[x[1]][0] + (x[3] ? ' · also: ' + x[3] : ''))}">${esc(x[0])}</i>`).join('');
-    return `<section class="card"><h3>${esc(l[0])}</h3><p class="meta">${esc(cap(l[1]))} · ${l.length > 3 ? `${l[3].toLocaleString('en')} valid words, rarest 20 shown` : `${l[2].length} answers`} · rarest: <span style="color:${best[1]}">${best[0]}</span></p><div class="ans">${pills}</div>${all ? '' : `<button class="small" data-open="${esc(key)}">Show all ${a.length}</button>`}</section>`;
+    const pills = vis.map((x, ai) => `<button class="a${x[4] ? ' jk' : ''}${T[x[1]][2] ? ' pr' : ''}" style="--c:${T[x[1]][1]}" data-v="${vi}" data-x="${ai}">${esc(x[0])} <em>${T[x[1]][0]}</em></button>`).join('');
+    return `<section class="card"><h3>${esc(l[0])}</h3><p class="meta">${esc(cap(l[1]))} · ${l[3] ? `${l[3].toLocaleString('en')} valid words, rarest 20 shown` : `${l[2].length} answers`} · rarest: <span style="color:${best[1]}">${best[0]}</span></p><div class="ans">${pills}</div>${all ? '' : `<button class="small" data-open="${esc(key)}">Show all ${a.length}</button>`}</section>`;
   }
   function render() {
-    const html = view.slice(0, shown).map(card).join('');
+    const html = view.slice(0, shown).map((v, i) => card(v, i)).join('');
     const n = view.reduce((s, v) => s + v[1].length, 0);
     $('cnt').textContent = `${n.toLocaleString('en')} answers in ${view.length.toLocaleString('en')} lists`;
     $('out').innerHTML = (html || '<p class="msg">Nothing matches. Try another rarity or search.</p>') + (view.length > shown ? `<button class="more" id="more">Show more lists (${view.length - shown} left)</button>` : '');
@@ -113,15 +134,67 @@ main{max-width:1200px;margin:0 auto;padding:14px 16px 60px;display:grid;grid-tem
   $('tiers').onclick = e => { const b = e.target.closest('.tab'); if (b) { S.t = +b.dataset.k; draw(true); } };
   $('out').onclick = e => {
     if (e.target.id === 'more') { shown += PAGE; render(); return; }
+    const b = e.target.closest('button.a'); if (b) { panel(view[+b.dataset.v], +b.dataset.x); return; }
     const k = e.target.dataset && e.target.dataset.open; if (k) { open.add(k); render(); }
   };
   $('q').oninput = e => { clearTimeout(timer); timer = setTimeout(() => { S.q = e.target.value; view = filtered(); shown = PAGE; render(); }, 250); };
   new IntersectionObserver(es => { if (es.some(x => x.isIntersecting) && view.length > shown) { shown += PAGE; render(); } }, { rootMargin: '600px' }).observe($('end'));
 
+  const big = n => {
+    const u = [[1e15, 'quadrillion'], [1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million']];
+    for (const [v, w] of u) if (n >= v) return `${(n / v).toFixed(n / v < 10 ? 1 : 0).replace(/\.0$/, '')} ${w}`;
+    return Math.round(n).toLocaleString('en');
+  };
+  const ov = $('ov'), pan = $('pan');
+  let cur = null;
+  const close = () => { ov.hidden = true; cur = null; };
+  function panel([l, a], ai) {
+    const x = a[ai], [tn, tc, tp] = T[x[1]], isWord = !!l[3], jk = !!x[4];
+    cur = { x, l };
+    const rank = jk ? 'A jackpot answer: real, but almost nobody thinks of it, so it has a fixed rarity.'
+      : isWord ? `<b>#${x[3].toLocaleString('en')}</b> most common of <b>${l[5].toLocaleString('en')}</b> words that fit`
+      : `<b>#${x[3]}</b> most common of <b>${l[5]}</b> answers on the list`;
+    pan.innerHTML = `<button class="x" id="x" aria-label="Close">✕</button><h2>${esc(x[0])}</h2>
+      <span class="chip${tp ? ' pr' : ''}" style="--c:${tc}">${tn}</span>
+      <p class="odds">About 1 in ${big(x[2])} players would say this</p>
+      <ul class="facts"><li>${rank}</li><li>Most people say: <b>${esc(l[4])}</b></li><li>Prompt: <b>${esc(l[0])}</b> · ${esc(D[S.w].e + ' ' + D[S.w].n)}</li>${x[5] ? `<li>Also accepted: <b>${esc(x[5])}</b></li>` : ''}</ul>
+      <button class="ex" id="ex">Explain what it is</button><div class="wiki" id="wiki"></div>`;
+    ov.hidden = false; $('x').focus();
+  }
+  async function explain() {
+    if (!cur) return;
+    const { x, l } = cur, btn = $('ex'), out = $('wiki'), me = cur;
+    btn.disabled = true; btn.textContent = 'Looking it up…';
+    const noun = (l[6] || '').replace(/^(a|an|the)\s+/i, '');
+    try {
+      let html = '';
+      if (l[3]) {
+        const r = await fetch(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(x[0].toLowerCase())}`);
+        const d = r.ok ? await r.json() : {};
+        const defs = (d.en || []).slice(0, 3).map(e => `<li><i>${esc(e.partOfSpeech)}</i>: ${esc((e.definitions[0]?.definition || '').replace(/<[^>]+>/g, ''))}</li>`).join('');
+        html = defs ? `<ul>${defs}</ul><a href="https://en.wiktionary.org/wiki/${encodeURIComponent(x[0].toLowerCase())}" target="_blank" rel="noopener">More on Wiktionary</a>` : '';
+      } else {
+        const s = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=${encodeURIComponent(x[0] + ' ' + noun)}`)).json();
+        const title = s.query?.search?.[0]?.title;
+        if (title) {
+          const d = await (await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`)).json();
+          if (d.extract) html = `${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="">` : ''}<b>${esc(d.title)}</b><p>${esc(d.extract)}</p><a href="${esc(d.content_urls?.desktop?.page || '')}" target="_blank" rel="noopener">Read more on Wikipedia</a>`;
+        }
+      }
+      if (cur !== me) return;
+      out.innerHTML = html || `No short explanation found. <a href="https://www.google.com/search?q=${encodeURIComponent(x[0] + ' ' + noun)}" target="_blank" rel="noopener">Search the web for it</a>`;
+    } catch (e) {
+      if (cur === me) out.innerHTML = `Couldn't reach Wikipedia. <a href="https://www.google.com/search?q=${encodeURIComponent(x[0] + ' ' + noun)}" target="_blank" rel="noopener">Search the web for it</a>`;
+    }
+    if (cur === me) btn.remove();
+  }
+  ov.onclick = e => { if (e.target === ov || e.target.id === 'x') close(); else if (e.target.id === 'ex') explain(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
+
   fetch('data.json').then(r => r.json()).then(d => {
     D = d; if (!D[S.w]) S.w = 0;
     let total = 0; D.forEach(w => w.L.forEach(l => total += l[2].length));
-    $('sub').textContent = `${total.toLocaleString('en')} answers in ${D.length} worlds, straight from the game's own judge. Sorted rarest first. ★ = jackpot answer.`;
+    $('sub').textContent = `${total.toLocaleString('en')} answers in ${D.length} worlds, straight from the game's own judge. Sorted rarest first. ★ = jackpot answer. Tap any answer to see why it's rare.`;
     draw(false);
   }).catch(() => { $('out').innerHTML = '<p class="msg">Could not load the answers. Refresh to try again.</p>'; });
 }
