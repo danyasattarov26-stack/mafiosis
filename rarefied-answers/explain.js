@@ -173,10 +173,73 @@
     if (!best.page.extract) return { status: 'none', ctx };
     // sure: the article is about the right kind of thing, or it has the answer's exact name
     // and the prompt gives no kind to check against ("Name something sticky")
-    const sure = best.ctx >= 3 || (best.name >= 2 && (best.ctx >= 1 || !ctx.typed));
+    const sure = best.ctx >= 3 || (best.name >= 3 && (best.ctx >= 1 || !ctx.typed)) || (best.name === 2 && best.ctx >= 1);
     return { status: sure ? 'sure' : 'unsure', page: best.page, best, ctx };
   }
 
-  const api = { find, context, WORLD };
+  // ---- game wikis (MediaWiki sites) for answers that live inside a game ----
+  const GAME = [
+    [/doors/i, 'https://doors-game.fandom.com', 'the Doors Wiki'],
+    [/blox fruits/i, 'https://blox-fruits.fandom.com', 'the Blox Fruits Wiki'],
+    [/adopt me/i, 'https://adoptme.fandom.com', 'the Adopt Me! Wiki'],
+    [/minecraft/i, 'https://minecraft.wiki', 'the Minecraft Wiki'],
+    [/gta|grand theft auto/i, 'https://gta.fandom.com', 'the GTA Wiki'],
+    [/roblox/i, 'https://roblox.fandom.com', 'the Roblox Wiki'],
+  ];
+  function gameWiki(prompt, world) {
+    if (/youtuber|rockstar game|update/i.test(prompt)) return null; // these are on Wikipedia
+    for (const [re, site, name] of GAME) if (re.test(prompt)) return { site, name };
+    if (world === 'Minecraft') return { site: 'https://minecraft.wiki', name: 'the Minecraft Wiki' };
+    if (world === 'GTA') return { site: 'https://gta.fandom.com', name: 'the GTA Wiki' };
+    if (world === 'Roblox') return { site: 'https://roblox.fandom.com', name: 'the Roblox Wiki' };
+    return null;
+  }
+  const decode = h => h.replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;|&#34;/g, '"').replace(/&#39;|&#039;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n));
+  function intro(html) {
+    const img = (html.match(/<(?:aside|table)[^>]*(?:infobox|portable)[\s\S]*?<img[^>]+?(?:data-src|src)="([^"]+)"/) || [])[1];
+    const body = html.replace(/<(aside|table|style|script|figure|sup)[\s\S]*?<\/\1>/g, '').replace(/<div[^>]*(?:hatnote|notice|navbox|toc)[\s\S]*?<\/div>/g, '');
+    const paras = [...body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map(m => decode(m[1].replace(/<[^>]+>/g, '')).replace(/\[\d+\]/g, '').replace(/\s+/g, ' ').trim()).filter(t => t.length > 25);
+    let text = '';
+    for (const t of paras) { if (text.length > 380) break; text += (text ? ' ' : '') + t; }
+    if (text.length > 700) text = text.slice(0, 700).replace(/\s+\S*$/, '') + '…';
+    return { text, img: img && img.startsWith('http') ? img.replace(/\/revision\/latest\/scale-to-width-down\/\d+/, '/revision/latest/scale-to-width-down/240') : null };
+  }
+  async function findInGameWiki(answer, wiki) {
+    const api = `${wiki.site}/api.php`;
+    const cap = answer.charAt(0) + answer.slice(1).toLowerCase();
+    const [direct, sr] = await Promise.all([
+      getJSON(`${api}?action=query&titles=${encodeURIComponent([answer, cap].join('|'))}&redirects=1&format=json&origin=*`),
+      getJSON(`${api}?action=query&list=search&srsearch=${encodeURIComponent(answer)}&srlimit=8&format=json&origin=*`),
+    ]);
+    const ab = base(answer), words = ab.split(' ').map(sing);
+    let title = null, exact = false;
+    for (const p of Object.values(direct.query?.pages || {})) if (p.title && p.missing === undefined && p.invalid === undefined) { title = p.title; exact = true; break; }
+    if (!title) {
+      const hits = (sr.query?.search || []).map(h => h.title).filter(t => !/^(Category|File|User|Template|Talk|.*:)/.test(t));
+      const same1 = hits.find(t => same(base(t), ab));
+      const all = hits.filter(t => words.every(w => base(t).split(' ').map(sing).includes(w))).sort((a, b) => a.length - b.length)[0];
+      title = same1 || all || null; exact = !!same1;
+    }
+    if (!title) return null;
+    const pr = await getJSON(`${api}?action=parse&page=${encodeURIComponent(title)}&prop=text&section=0&redirects=1&disablelimitreport=1&format=json&origin=*`);
+    const html = pr.parse?.text?.['*'] || '';
+    if (/may refer to|disambiguation/i.test(html.slice(0, 3000)) && html.length < 6000) return null;
+    const { text, img } = intro(html);
+    if (!text) return null;
+    const t = pr.parse?.title || title;
+    return { status: 'sure', source: wiki.name, page: { title: t, extract: text, description: '', thumbnail: img ? { source: img } : null, fullurl: `${wiki.site}/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}` }, best: { name: exact ? 6 : 3, ctx: 9 } };
+  }
+  async function explain(answer, prompt, world) {
+    const wiki = gameWiki(prompt, world);
+    if (wiki) {
+      try { const r = await findInGameWiki(answer, wiki); if (r) return r; } catch (e) {}
+    }
+    const r = await find(answer, prompt, wiki ? '' : world);
+    // inside a game world, a Wikipedia page is only trusted if it is about that game
+    if (wiki && r.page && r.status === 'sure' && !/game|roblox|minecraft|grand theft|rockstar|youtuber|video|fictional/i.test((r.page.description || '') + ' ' + (r.page.extract || '').slice(0, 300))) r.status = 'unsure';
+    return { ...r, source: 'Wikipedia', wiki };
+  }
+
+  const api = { find, explain, context, WORLD };
   if (typeof module !== 'undefined') module.exports = api; else G.Explain = api;
 })(typeof window !== 'undefined' ? window : globalThis);
