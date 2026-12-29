@@ -116,9 +116,10 @@
     const cap = answer.charAt(0) + answer.slice(1).toLowerCase();
     const titles = [...new Set([answer, cap, ...suffixes.map(s => `${answer} (${s})`)])].slice(0, 20);
     const hint = ctx.words.filter(w => !['species', 'genus', 'family', 'order'].includes(w)).slice(0, 2).join(' ');
-    const [direct, search] = await Promise.all([
+    const [direct, search, plain] = await Promise.all([
       getJSON(`${API}?action=query&${PROPS}&titles=${encodeURIComponent(titles.join('|'))}`),
       getJSON(`${API}?action=query&${PROPS}&generator=search&gsrlimit=10&gsrsearch=${encodeURIComponent(`${answer} ${hint}`.trim())}`),
+      getJSON(`${API}?action=query&${PROPS}&generator=search&gsrlimit=5&gsrsearch=${encodeURIComponent(answer)}`),
     ]);
     const cands = [];
     const add = (q, isDirect) => {
@@ -129,11 +130,16 @@
         const asked = (q.query.redirects || []).find(r => r.to === p.title);
         const named = isDirect && (same(base(p.title), base(answer)) || (asked && same(base(asked.from), base(answer))));
         const s = score(p, answer, ctx, named);
-        if (s) cands.push(s);
+        if (s) {
+          s.rank = isDirect ? -1 : (p.index ?? 99);
+          s.extra = base(p.title).split(' ').length - base(answer).split(' ').length;
+          if (!cands.some(c => c.page.title === p.title && c.total >= s.total)) cands.push(s);
+        }
       }
     };
-    add(direct, true); add(search, false);
-    cands.sort((a, b) => b.total - a.total || b.name - a.name);
+    add(direct, true); add(search, false); add(plain, false);
+    // best fit first; on a tie, the title closest to the answer, then Wikipedia's own ranking
+    cands.sort((a, b) => b.total - a.total || a.extra - b.extra || a.rank - b.rank);
     const best = cands[0];
     if (!best) return { status: 'none', ctx };
     // the batch query can leave some intros out: fetch the winner's own summary if so
