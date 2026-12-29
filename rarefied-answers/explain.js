@@ -71,7 +71,8 @@
     for (const [re, syn] of SYN) if (re.test(p)) syn.forEach(w => words.add(w));
     const W = WORLD[world];
     if (W) W.must.forEach(w => words.add(w));
-    return { words: [...words], must: W ? W.must : null };
+    const typed = SYN.some(([re]) => re.test(p)) || !!W;
+    return { words: [...words], must: W ? W.must : null, typed };
   }
 
   function score(page, answer, ctx, direct) {
@@ -88,7 +89,7 @@
       if (re.test(desc)) { ctxHits += 3; strong++; } else if (re.test(intro)) ctxHits += 1;
     }
     if (ctx.must && !ctx.must.some(m => desc.includes(m) || intro.includes(m))) return null;
-    return { page, name, ctx: Math.min(ctxHits, 9), strong, total: name + Math.min(ctxHits, 9) };
+    return { page, name, ctx: Math.min(ctxHits, 9), strong, total: name * 2 + Math.min(ctxHits, 9) };
   }
 
   const UA = { 'User-Agent': 'RarefiedAnswerSheet/1.0 (https://rarefied-answers.vercel.app)' };
@@ -123,7 +124,7 @@
     const add = (q, isDirect) => {
       const pages = Object.values(q.query?.pages || {});
       for (const p of pages) {
-        if (!p.title || p.missing !== undefined || p.pageprops?.disambiguation !== undefined || !p.extract) continue;
+        if (!p.title || p.missing !== undefined || p.invalid !== undefined || p.pageprops?.disambiguation !== undefined) continue;
         // a direct title that redirected here still names the answer (Dumbo octopus -> Grimpoteuthis)
         const asked = (q.query.redirects || []).find(r => r.to === p.title);
         const named = isDirect && (same(base(p.title), base(answer)) || (asked && same(base(asked.from), base(answer))));
@@ -135,7 +136,18 @@
     cands.sort((a, b) => b.total - a.total || b.name - a.name);
     const best = cands[0];
     if (!best) return { status: 'none', ctx };
-    const sure = best.ctx >= 3 || (best.ctx >= 1 && best.name === 6);
+    // the batch query can leave some intros out: fetch the winner's own summary if so
+    if (!best.page.extract) {
+      try {
+        const q = await getJSON(`${API}?action=query&${PROPS}&titles=${encodeURIComponent(best.page.title)}`);
+        const full = Object.values(q.query?.pages || {})[0];
+        if (full && full.extract) best.page = full;
+      } catch (e) {}
+    }
+    if (!best.page.extract) return { status: 'none', ctx };
+    // sure: the article is about the right kind of thing, or it has the answer's exact name
+    // and the prompt gives no kind to check against ("Name something sticky")
+    const sure = best.ctx >= 3 || (best.name === 6 && (best.ctx >= 1 || !ctx.typed));
     return { status: sure ? 'sure' : 'unsure', page: best.page, best, ctx };
   }
 
