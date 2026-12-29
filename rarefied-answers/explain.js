@@ -72,6 +72,7 @@
   const WORLD = {
     Minecraft: { must: ['minecraft'], wiki: q => `https://minecraft.wiki/?search=${encodeURIComponent(q)}`, wikiName: 'the Minecraft Wiki' },
     Roblox: { must: ['roblox'], wiki: q => `https://www.google.com/search?q=${encodeURIComponent(q + ' Roblox')}`, wikiName: 'the web' },
+    Football: { must: ['football', 'soccer', 'fifa', 'uefa'] },
     GTA: { must: ['grand theft auto', 'gta', 'rockstar'], wiki: q => `https://gta.fandom.com/wiki/Special:Search?query=${encodeURIComponent(q)}`, wikiName: 'the GTA Wiki' },
   };
   const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['\u2019]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -238,7 +239,7 @@
     }
     const r = await find(answer, prompt, wiki ? '' : world);
     // inside a game world, a Wikipedia page is only trusted if it is about that game
-    if (wiki && r.page && r.status === 'sure' && !/game|roblox|minecraft|grand theft|rockstar|youtuber|video|fictional/i.test((r.page.description || '') + ' ' + (r.page.extract || '').slice(0, 300))) r.status = 'unsure';
+    if (wiki && r.page && r.status === 'sure' && !/video game|game genre|roblox|minecraft|grand theft|rockstar|youtuber|streamer/i.test((r.page.description || '') + ' ' + (r.page.extract || '').slice(0, 200))) r.status = 'unsure';
     return { ...r, source: 'Wikipedia', wiki };
   }
 
