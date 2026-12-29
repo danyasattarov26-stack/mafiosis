@@ -174,32 +174,22 @@ button.a:hover{background:color-mix(in srgb,var(--c) 30%,transparent)}
         const defs = (d.en || []).slice(0, 3).map(e => `<li><i>${esc(e.partOfSpeech)}</i>: ${esc((e.definitions[0]?.definition || '').replace(/<[^>]+>/g, ''))}</li>`).join('');
         html = defs ? `<ul>${defs}</ul><a href="https://en.wiktionary.org/wiki/${encodeURIComponent(x[0].toLowerCase())}" target="_blank" rel="noopener">More on Wiktionary</a>` : '';
       } else {
-        const sum = async t => { const r = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t.replace(/ /g, '_'))}`); return r.ok ? r.json() : null; };
-        const words = x[0].toLowerCase().split(/\s+/).filter(Boolean);
-        const fits = t => words.every(w => t.toLowerCase().includes(w));
-        // 1. the answer's own article (Wikipedia follows redirects), e.g. "Dumbo octopus"
-        let d = null;
-        for (const t of [x[0], x[0].charAt(0) + x[0].slice(1).toLowerCase()]) {
-          d = await sum(t);
-          if (d && d.extract && d.type !== 'disambiguation') break;
-          d = null;
+        const r = await fetch(`/api/explain?a=${encodeURIComponent(x[0])}&p=${encodeURIComponent(l[0])}&w=${encodeURIComponent(D[S.w].n)}`);
+        const d = r.ok ? await r.json() : null;
+        if (!r.ok && r.status !== 400) throw new Error('lookup failed');
+        const src = d && d.source || 'Wikipedia';
+        const diff = d && d.title && d.title.toLowerCase().replace(/[^a-z0-9]/g, '') !== x[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (d && d.status === 'sure' && d.extract) {
+          html = `${d.thumb ? `<img src="${esc(d.thumb)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(d.title)}</b>${d.description ? ` <span style="color:var(--dim)">· ${esc(d.description)}</span>` : ''}${diff ? `<p style="color:var(--dim);margin:4px 0 0">${esc(src)} covers “${esc(x[0])}” on this page.</p>` : ''}<p>${esc(d.extract)}</p><a href="${esc(d.url || '')}" target="_blank" rel="noopener">Read more on ${esc(src)}</a>`;
+        } else if (d && d.status === 'unsure' && d.title) {
+          html = `<p>I couldn't confirm an exact match for “${esc(x[0])}” as ${esc(noun || 'this answer')}, so no explanation is shown.</p><p style="color:var(--dim)">Closest page found: <a href="${esc(d.url || '')}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.description ? ` (${esc(d.description)})` : ''}. It may be something else with the same name.</p>`;
         }
-        // 2. otherwise search, preferring a title that contains every word of the answer
-        if (!d) {
-          const sr = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=8&format=json&origin=*&srsearch=${encodeURIComponent(x[0] + ' ' + noun)}`)).json();
-          const hits = sr.query?.search || [];
-          const pick = hits.find(h => fits(h.title)) || hits[0];
-          if (pick) d = await sum(pick.title);
-        }
-        if (d && d.extract) {
-          const exact = fits(d.title);
-          html = `${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="">` : ''}${exact ? '' : '<p style="color:var(--dim);margin:0 0 6px">No article just for this answer. Closest match:</p>'}<b>${esc(d.title)}</b><p>${esc(d.extract)}</p><a href="${esc(d.content_urls?.desktop?.page || '')}" target="_blank" rel="noopener">Read more on Wikipedia</a>`;
-        }
+        if (!html && d && d.wikiSearch) html = `<p>${esc(d.wikiName)} has no page just for “${esc(x[0])}”.</p><a href="${esc(d.wikiSearch)}" target="_blank" rel="noopener">Search ${esc(d.wikiName)}</a>`;
       }
       if (cur !== me) return;
       out.innerHTML = html || `No short explanation found. <a href="https://www.google.com/search?q=${encodeURIComponent(x[0] + ' ' + noun)}" target="_blank" rel="noopener">Search the web for it</a>`;
     } catch (e) {
-      if (cur === me) out.innerHTML = `Couldn't reach Wikipedia. <a href="https://www.google.com/search?q=${encodeURIComponent(x[0] + ' ' + noun)}" target="_blank" rel="noopener">Search the web for it</a>`;
+      if (cur === me) out.innerHTML = `Couldn't look it up right now. <a href="https://www.google.com/search?q=${encodeURIComponent(x[0] + ' ' + noun)}" target="_blank" rel="noopener">Search the web for it</a>`;
     }
     if (cur === me) btn.remove();
   }
