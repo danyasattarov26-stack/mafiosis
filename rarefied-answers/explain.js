@@ -53,6 +53,7 @@
     [/furniture|household/, ['furniture', 'household', 'appliance', 'container', 'utensil']],
     [/ship|boat|plane|aircraft|train/, ['ship', 'boat', 'aircraft', 'airliner', 'train', 'locomotive', 'vessel']],
     [/hobby|craft/, ['hobby', 'craft', 'activity', 'art']],
+    [/youtuber|streamer|influencer/, ['youtuber', 'youtube', 'internet personality', 'streamer', 'gamer', 'content creator', 'web series']],
     [/unit|measure/, ['unit', 'measurement', 'length', 'volume', 'weight', 'area', 'mass', 'capacity']],
     [/part of a car|engine/, ['engine', 'vehicle', 'automotive', 'automobile', 'component', 'mechanical', 'car']],
     [/weather|sky|winter|summer/, ['phenomenon', 'atmospheric', 'optical', 'meteorological', 'weather', 'precipitation', 'ice', 'snow']],
@@ -82,7 +83,7 @@
     const p = fold(prompt);
     const words = new Set(p.split(' ').filter(w => w.length > 2 && !STOP.has(w)));
     for (const [re, syn] of SYN) if (re.test(p)) syn.forEach(w => words.add(w));
-    const W = WORLD[world];
+    const W = /youtuber/.test(p) ? null : WORLD[world];
     if (W) W.must.forEach(w => words.add(w));
     const typed = SYN.some(([re]) => re.test(p)) || !!W;
     const names = /\bname\b.*\bname\b/.test(p) || /\bfirst name|surname|baby name/.test(p);
@@ -96,7 +97,7 @@
     let name = 0;
     if (direct || same(tb, ab)) name = 6;
     else if (ab.split(' ').every(w => tb.split(' ').map(sing).includes(sing(w)))) name = 3;
-    if (!name && fold((page.extract || '').slice(0, 300)).includes(ab) && ab.length > 3) name = 2; // "Bell pepper ... also called green pepper"
+    if (!name && ab.includes(' ') && fold((page.extract || '').slice(0, 200)).includes(ab)) name = 2; // "Bell pepper ... also called green pepper"
     if (!name) return null;
     const d0 = fold(page.description || '');
     if (/^(name list|given name|surname|topics referred to|index of|list of)/.test(d0) && !ctx.names) return null;
@@ -204,7 +205,8 @@
     if (text.length > 700) text = text.slice(0, 700).replace(/\s+\S*$/, '') + '…';
     return { text, img: img && img.startsWith('http') ? img.replace(/\/revision\/latest\/scale-to-width-down\/\d+/, '/revision/latest/scale-to-width-down/240') : null };
   }
-  async function findInGameWiki(answer, wiki) {
+  async function findInGameWiki(answer0, wiki) {
+    const answer = answer0.replace(/\s+(I|II|III|IV|V|VI|VII|VIII|IX|X|\d+)$/i, '') || answer0;
     const api = `${wiki.site}/api.php`;
     const cap = answer.charAt(0) + answer.slice(1).toLowerCase();
     const [direct, sr] = await Promise.all([
