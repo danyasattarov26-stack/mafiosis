@@ -174,11 +174,26 @@ button.a:hover{background:color-mix(in srgb,var(--c) 30%,transparent)}
         const defs = (d.en || []).slice(0, 3).map(e => `<li><i>${esc(e.partOfSpeech)}</i>: ${esc((e.definitions[0]?.definition || '').replace(/<[^>]+>/g, ''))}</li>`).join('');
         html = defs ? `<ul>${defs}</ul><a href="https://en.wiktionary.org/wiki/${encodeURIComponent(x[0].toLowerCase())}" target="_blank" rel="noopener">More on Wiktionary</a>` : '';
       } else {
-        const s = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=${encodeURIComponent(x[0] + ' ' + noun)}`)).json();
-        const title = s.query?.search?.[0]?.title;
-        if (title) {
-          const d = await (await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`)).json();
-          if (d.extract) html = `${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="">` : ''}<b>${esc(d.title)}</b><p>${esc(d.extract)}</p><a href="${esc(d.content_urls?.desktop?.page || '')}" target="_blank" rel="noopener">Read more on Wikipedia</a>`;
+        const sum = async t => { const r = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t.replace(/ /g, '_'))}`); return r.ok ? r.json() : null; };
+        const words = x[0].toLowerCase().split(/\s+/).filter(Boolean);
+        const fits = t => words.every(w => t.toLowerCase().includes(w));
+        // 1. the answer's own article (Wikipedia follows redirects), e.g. "Dumbo octopus"
+        let d = null;
+        for (const t of [x[0], x[0].charAt(0) + x[0].slice(1).toLowerCase()]) {
+          d = await sum(t);
+          if (d && d.extract && d.type !== 'disambiguation') break;
+          d = null;
+        }
+        // 2. otherwise search, preferring a title that contains every word of the answer
+        if (!d) {
+          const sr = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=8&format=json&origin=*&srsearch=${encodeURIComponent(x[0] + ' ' + noun)}`)).json();
+          const hits = sr.query?.search || [];
+          const pick = hits.find(h => fits(h.title)) || hits[0];
+          if (pick) d = await sum(pick.title);
+        }
+        if (d && d.extract) {
+          const exact = fits(d.title);
+          html = `${d.thumbnail ? `<img src="${esc(d.thumbnail.source)}" alt="">` : ''}${exact ? '' : '<p style="color:var(--dim);margin:0 0 6px">No article just for this answer. Closest match:</p>'}<b>${esc(d.title)}</b><p>${esc(d.extract)}</p><a href="${esc(d.content_urls?.desktop?.page || '')}" target="_blank" rel="noopener">Read more on Wikipedia</a>`;
         }
       }
       if (cur !== me) return;

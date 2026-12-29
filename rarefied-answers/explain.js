@@ -1,0 +1,144 @@
+// Finds the Wikipedia article that really is the answer, using the prompt as context.
+// Works in the page (window.Explain) and in Node tests (module.exports).
+(function (G) {
+  const API = 'https://en.wikipedia.org/w/api.php';
+  const STOP = new Set('a an the of from in on or and that you can is are with to for your by at name something thing things kind type famous popular word any one some who which what'.split(' '));
+  // prompt word -> words an article about such a thing uses to describe itself
+  const SYN = [
+    [/movie|film/, ['film', 'movie', 'animated', 'documentary']],
+    [/show|series|sitcom|cartoon|tv/, ['television', 'series', 'sitcom', 'show', 'animated', 'programme', 'program']],
+    [/book|novel/, ['novel', 'book', 'novella', 'series']],
+    [/character|villain|hero|wizard|witch/, ['character', 'fictional', 'protagonist', 'villain']],
+    [/author|writer|poet/, ['author', 'writer', 'novelist', 'poet', 'playwright']],
+    [/painter|artist/, ['painter', 'artist', 'sculptor', 'illustrator']],
+    [/singer|rapper|band|musician|composer|artist/, ['singer', 'rapper', 'band', 'musician', 'songwriter', 'group', 'composer', 'duo']],
+    [/song/, ['song', 'single']],
+    [/album/, ['album']],
+    [/animal|creature|mammal|bird|fish|insect|reptile|amphibian|bug|spider|pet|sea|ocean|marine|wild/, ['species', 'genus', 'family', 'order', 'animal', 'mammal', 'bird', 'fish', 'insect', 'reptile', 'amphibian', 'marine', 'cephalopod', 'mollusc', 'crustacean', 'shark', 'whale', 'breed', 'spider', 'snake', 'lizard', 'frog', 'beetle', 'butterfly', 'moth', 'octopus', 'squid', 'jellyfish', 'coral', 'eel', 'ray']],
+    [/dog/, ['dog', 'breed', 'hound', 'terrier', 'spaniel']],
+    [/cat/, ['cat', 'breed', 'felid', 'feline']],
+    [/horse/, ['horse', 'breed', 'pony']],
+    [/dinosaur|prehistoric/, ['dinosaur', 'genus', 'prehistoric', 'extinct', 'theropod', 'sauropod', 'pterosaur']],
+    [/fruit|berry/, ['fruit', 'berry', 'species', 'genus', 'plant', 'tree', 'cultivar', 'citrus']],
+    [/vegetable/, ['vegetable', 'plant', 'species', 'cultivar', 'root', 'leaf', 'genus']],
+    [/plant|tree|flower|herb|spice|nut|seed|mushroom|fungus/, ['plant', 'tree', 'flower', 'herb', 'spice', 'species', 'genus', 'family', 'shrub', 'nut', 'seed', 'fungus', 'mushroom', 'cultivar']],
+    [/food|dish|dessert|cheese|bread|pasta|drink|cocktail|snack|sweet|candy|cake|soup|sauce|ice cream|filling|breakfast|meal/, ['dish', 'food', 'cheese', 'bread', 'pasta', 'dessert', 'cake', 'drink', 'beverage', 'cocktail', 'cuisine', 'sauce', 'soup', 'confectionery', 'candy', 'snack', 'pastry', 'liqueur', 'wine', 'beer', 'spirit', 'flavour', 'flavor', 'sandwich', 'ice cream']],
+    [/country|nation/, ['country', 'nation', 'state', 'republic', 'kingdom']],
+    [/city|capital|town|place|island|river|mountain|lake|state/, ['city', 'capital', 'town', 'state', 'island', 'region', 'river', 'mountain', 'lake', 'village', 'municipality', 'province', 'county']],
+    [/sport/, ['sport', 'game', 'martial art']],
+    [/video game|game/, ['game', 'video game', 'board game', 'card game']],
+    [/player|footballer|athlete|striker|goalkeeper|manager|coach/, ['footballer', 'player', 'athlete', 'striker', 'midfielder', 'defender', 'goalkeeper', 'manager', 'coach', 'forward', 'winger']],
+    [/club|team/, ['club', 'team', 'football']],
+    [/stadium/, ['stadium', 'ground', 'arena']],
+    [/car|vehicle|truck|motorbike|motorcycle/, ['car', 'automobile', 'vehicle', 'manufacturer', 'truck', 'motorcycle']],
+    [/brand|company|store|shop|restaurant|chain/, ['brand', 'company', 'manufacturer', 'retailer', 'chain', 'corporation', 'restaurant']],
+    [/instrument/, ['instrument']],
+    [/job|profession|occupation/, ['occupation', 'profession', 'job', 'worker']],
+    [/language/, ['language', 'dialect']],
+    [/god|goddess|myth|deity|monster|legend/, ['deity', 'god', 'goddess', 'mythology', 'mythological', 'legendary', 'creature', 'folklore', 'spirit']],
+    [/element|chemical|metal|mineral|gem|rock|stone|crystal/, ['element', 'chemical', 'compound', 'mineral', 'metal', 'gemstone', 'rock', 'crystal']],
+    [/planet|star|moon|space|galaxy|constellation|asteroid|comet/, ['planet', 'star', 'moon', 'galaxy', 'constellation', 'asteroid', 'comet', 'satellite', 'nebula', 'spacecraft']],
+    [/tool/, ['tool', 'implement', 'device']],
+    [/cloth|garment|shoe|hat|wear|dress/, ['garment', 'clothing', 'shoe', 'hat', 'dress', 'footwear', 'headgear', 'fabric']],
+    [/colou?r|shade/, ['colour', 'color', 'shade', 'hue', 'pigment']],
+    [/dance/, ['dance']],
+    [/emperor|king|queen|president|ruler|pharaoh|leader|prime minister/, ['emperor', 'king', 'queen', 'president', 'ruler', 'monarch', 'pharaoh', 'politician', 'leader', 'minister']],
+    [/war|battle/, ['war', 'battle', 'conflict', 'siege']],
+    [/invention|inventor/, ['invention', 'inventor', 'device', 'engineer']],
+    [/scientist/, ['scientist', 'physicist', 'chemist', 'biologist', 'mathematician']],
+    [/disease|illness|bone|organ|muscle|body/, ['disease', 'disorder', 'bone', 'organ', 'muscle', 'anatomy', 'gland', 'infection', 'syndrome']],
+    [/weather|cloud|storm/, ['weather', 'cloud', 'storm', 'wind', 'meteorological']],
+    [/holiday|festival/, ['holiday', 'festival', 'celebration', 'observance']],
+    [/fabric|material/, ['fabric', 'material', 'textile', 'fibre', 'fiber']],
+    [/furniture|household/, ['furniture', 'household', 'appliance', 'container', 'utensil']],
+    [/ship|boat|plane|aircraft|train/, ['ship', 'boat', 'aircraft', 'airliner', 'train', 'locomotive', 'vessel']],
+    [/hobby|craft/, ['hobby', 'craft', 'activity', 'art']],
+  ];
+  // whole worlds whose answers mostly come from one game
+  const WORLD = {
+    Minecraft: { must: ['minecraft'], wiki: q => `https://minecraft.wiki/?search=${encodeURIComponent(q)}`, wikiName: 'the Minecraft Wiki' },
+    Roblox: { must: ['roblox'], wiki: q => `https://www.google.com/search?q=${encodeURIComponent(q + ' Roblox')}`, wikiName: 'the web' },
+    GTA: { must: ['grand theft auto', 'gta', 'rockstar'], wiki: q => `https://gta.fandom.com/wiki/Special:Search?query=${encodeURIComponent(q)}`, wikiName: 'the GTA Wiki' },
+  };
+  const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = t => fold(String(t).replace(/\s*\([^)]*\)\s*$/, '')).replace(/^the /, '');
+  const sing = w => w.length > 3 ? w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '') : w;
+  const same = (a, b) => a === b || a.split(' ').map(sing).join(' ') === b.split(' ').map(sing).join(' ');
+
+  function context(prompt, world) {
+    const p = fold(prompt);
+    const words = new Set(p.split(' ').filter(w => w.length > 2 && !STOP.has(w)));
+    for (const [re, syn] of SYN) if (re.test(p)) syn.forEach(w => words.add(w));
+    const W = WORLD[world];
+    if (W) W.must.forEach(w => words.add(w));
+    return { words: [...words], must: W ? W.must : null };
+  }
+
+  function score(page, answer, ctx, direct) {
+    const tb = base(page.title), ab = base(answer);
+    let name = 0;
+    if (direct || same(tb, ab)) name = 6;
+    else if (ab.split(' ').every(w => tb.split(' ').map(sing).includes(sing(w)))) name = 3;
+    if (!name) return null;
+    const desc = fold(page.description || '') + ' ' + fold((page.title.match(/\(([^)]*)\)/) || [])[1] || '');
+    const intro = fold((page.extract || '').slice(0, 500));
+    let ctxHits = 0, strong = 0;
+    for (const w of ctx.words) {
+      const re = new RegExp(`\\b${w}s?\\b`);
+      if (re.test(desc)) { ctxHits += 3; strong++; } else if (re.test(intro)) ctxHits += 1;
+    }
+    if (ctx.must && !ctx.must.some(m => desc.includes(m) || intro.includes(m))) return null;
+    return { page, name, ctx: Math.min(ctxHits, 9), strong, total: name + Math.min(ctxHits, 9) };
+  }
+
+  const UA = { 'User-Agent': 'RarefiedAnswerSheet/1.0 (https://rarefied-answers.vercel.app)' };
+  async function getJSON(url) { const r = await fetch(url, typeof window === 'undefined' ? { headers: UA } : {}); if (!r.ok) throw new Error('wikipedia ' + r.status); return r.json(); }
+  const PROPS = 'prop=extracts|description|pageimages|pageprops|info&inprop=url&exintro=1&explaintext=1&exsentences=4&piprop=thumbnail&pithumbsize=240&ppprop=disambiguation&redirects=1&format=json&origin=*';
+
+  async function find(answer, prompt, world) {
+    const ctx = context(prompt, world);
+    const suffixes = [];
+    if (ctx.words.includes('film')) suffixes.push('film');
+    if (ctx.words.includes('novel')) suffixes.push('novel');
+    if (ctx.words.includes('band')) suffixes.push('band', 'musician', 'singer', 'rapper');
+    if (ctx.words.includes('song')) suffixes.push('song');
+    if (ctx.words.includes('television')) suffixes.push('TV series');
+    if (ctx.words.includes('game')) suffixes.push('video game', 'game');
+    if (ctx.words.includes('footballer')) suffixes.push('footballer');
+    if (ctx.words.includes('character')) suffixes.push('character');
+    if (ctx.words.includes('painter')) suffixes.push('painter', 'artist');
+    if (ctx.words.includes('deity')) suffixes.push('mythology', 'deity');
+    if (ctx.words.includes('dish')) suffixes.push('food', 'dish');
+    if (ctx.words.includes('fruit')) suffixes.push('fruit', 'plant');
+    if (ctx.words.includes('dog')) suffixes.push('dog');
+    if (ctx.words.includes('genus')) suffixes.push('genus', 'animal');
+    const cap = answer.charAt(0) + answer.slice(1).toLowerCase();
+    const titles = [...new Set([answer, cap, ...suffixes.map(s => `${answer} (${s})`)])].slice(0, 20);
+    const hint = ctx.words.filter(w => !['species', 'genus', 'family', 'order'].includes(w)).slice(0, 2).join(' ');
+    const [direct, search] = await Promise.all([
+      getJSON(`${API}?action=query&${PROPS}&titles=${encodeURIComponent(titles.join('|'))}`),
+      getJSON(`${API}?action=query&${PROPS}&generator=search&gsrlimit=10&gsrsearch=${encodeURIComponent(`${answer} ${hint}`.trim())}`),
+    ]);
+    const cands = [];
+    const add = (q, isDirect) => {
+      const pages = Object.values(q.query?.pages || {});
+      for (const p of pages) {
+        if (!p.title || p.missing !== undefined || p.pageprops?.disambiguation !== undefined || !p.extract) continue;
+        // a direct title that redirected here still names the answer (Dumbo octopus -> Grimpoteuthis)
+        const asked = (q.query.redirects || []).find(r => r.to === p.title);
+        const named = isDirect && (same(base(p.title), base(answer)) || (asked && same(base(asked.from), base(answer))));
+        const s = score(p, answer, ctx, named);
+        if (s) cands.push(s);
+      }
+    };
+    add(direct, true); add(search, false);
+    cands.sort((a, b) => b.total - a.total || b.name - a.name);
+    const best = cands[0];
+    if (!best) return { status: 'none', ctx };
+    const sure = best.ctx >= 3 || (best.ctx >= 1 && best.name === 6);
+    return { status: sure ? 'sure' : 'unsure', page: best.page, best, ctx };
+  }
+
+  const api = { find, context, WORLD };
+  if (typeof module !== 'undefined') module.exports = api; else G.Explain = api;
+})(typeof window !== 'undefined' ? window : globalThis);
