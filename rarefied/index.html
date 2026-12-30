@@ -185,6 +185,9 @@ form.answer input:disabled { opacity: .7; }
 
 /* ---------- Multiplayer ---------- */
 .mode-btn.friends { background: #EB5757; color: #fff; }
+.mode-btn.bots { background: #0F9D8A; color: #fff; }
+.bot-status { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 17px; }
+.bot-status .done { color: #0F9D8A; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 16px; background: var(--soft); border: 1px solid var(--line); }
 .seg button { min-height: 48px; border: 0; border-radius: 12px; background: transparent; font-weight: 700; font-family: var(--display); font-size: 18px; color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
@@ -434,6 +437,7 @@ body.reduce-motion .mic.on { animation: none; }
         <button class="btn big mode-btn" id="start-ten"><span>10 Questions<small>Ten prompts. Climb as high as you can.</small></span><span class="best" id="best-ten">—</span></button>
         <button class="btn big mode-btn endless" id="start-endless"><span>Endless<small>Three hearts. Go until you miss three.</small></span><span class="best" id="best-endless">—</span></button>
         <button class="btn big mode-btn friends" id="start-friends"><span>Play with friends<small>Party or co-op. Up to 8 online, 2–4 on one phone.</small></span><span class="best">2–8</span></button>
+        <button class="btn big mode-btn bots" id="start-bots"><span>Play vs bots<small>1v1 or 1v2 against computer players.</small></span><span class="best">🤖</span></button>
         <button class="btn big mode-btn daily" id="start-daily"><span>Daily challenge<small id="daily-sub">5 prompts, the same for everyone today.</small></span><span class="best" id="daily-best">New</span></button>
       </div>
       <div class="best-answer" id="best-answer" hidden></div>
@@ -543,6 +547,25 @@ body.reduce-motion .mic.on { animation: none; }
   </section>
 
   <!-- MULTIPLAYER RESULTS -->
+  <!-- PLAY VS BOTS -->
+  <section class="screen" id="bot-setup" hidden>
+    <div class="topbar"><button class="icon-btn" id="bot-back" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </button><h2 style="margin:0;color:#fff;text-shadow:0 2px 10px rgba(10,40,90,.4)">Play vs bots</h2></div>
+    <div class="card">
+      <div class="muted small" style="margin:4px 2px 6px">Opponents</div>
+      <div class="seg" role="group" aria-label="Opponents" id="bot-count">
+        <button data-n="1" aria-pressed="true">1v1</button><button data-n="2" aria-pressed="false">1v2</button>
+      </div>
+      <div class="muted small" style="margin:14px 2px 6px">Bot level</div>
+      <div class="seg" role="group" aria-label="Bot level" id="bot-level">
+        <button data-l="0" aria-pressed="false">Easy</button><button data-l="1" aria-pressed="true">Normal</button><button data-l="2" aria-pressed="false">Hard</button><button data-l="3" aria-pressed="false">Genius</button>
+      </div>
+      <p class="mp-desc" id="bot-desc"></p>
+      <button class="btn big" id="bot-go" style="width:100%;margin-top:8px">Start</button>
+    </div>
+  </section>
+
   <section class="screen" id="mp-summary" hidden>
     <div class="card sum-head">
       <h2 id="ms-mode"></h2>
@@ -2699,11 +2722,12 @@ function mpBegin(kind, where, conn = null, mid = null, players = null) {
   if (lobby) clearTimeout(lobby.timer);
   state.run = null;
   const online = where === 'online';
-  const list = online ? (players || conn.roster) : Array.from({ length: localCount }, (_, i) => ({ id: 'p' + i, name: tx(`Player ${i + 1}`, `Игрок ${i + 1}`) }));
+  const list = online ? (players || conn.roster) : players || Array.from({ length: localCount }, (_, i) => ({ id: 'p' + i, name: tx(`Player ${i + 1}`, `Игрок ${i + 1}`) }));
   const n = list.length;
   state.mp = {
     kind, where, isHost: online ? conn.isHost : true, net: online ? conn.net : null, conn,
-    players: list.map(p => ({ id: p.id, name: online && p.id === MY_ID ? 'You' : p.name })),
+    players: list.map(p => ({ id: p.id, name: online && p.id === MY_ID ? 'You' : p.name, bot: !online && !!p.bot })),
+    bots: !online && list.some(p => p.bot) ? { level: botLevel } : null, botAns: [], botAt: [], botTimer: 0,
     me: online ? list.findIndex(p => p.id === MY_ID) : 0,
     i: -1, climbs: Array(n).fill(0), team: 0, rounds: [], cur: null, answers: Array(n).fill(null), ready: Array(n).fill(false),
     pending: {}, turn: 0, over: false, mid: mid || Math.random().toString(36).slice(2), revealed: false, gone: new Set(),
@@ -2774,6 +2798,7 @@ function mpAsk() {
   const input = $('answer'); input.value = ''; input.disabled = false; $('submit').disabled = false; $('hint').textContent = '';
   input.focus({ preventScroll: true });
   startTimer(() => mpSubmit(true));
+  if (mp.bots) botStart(mp);
 }
 function mpSubmit(timedOut) {
   const mp = state.mp; if (!mp || state.phase !== 'asking') return;
@@ -2783,6 +2808,7 @@ function mpSubmit(timedOut) {
   $('answer').disabled = true; $('submit').disabled = true;
   if (mp.where === 'local') {
     mp.answers[mp.turn] = raw;
+    if (mp.bots) { botStop(mp); mp.players.forEach((pl, k) => { if (pl.bot) mp.answers[k] = mp.botAns[k] || ''; }); return mpReveal(); }
     if (mp.turn < mp.players.length - 1) {
       state.phase = 'pass';
       const next = mp.players[mp.turn + 1].name;
@@ -2855,7 +2881,7 @@ function mpReveal() {
     rows.appendChild(row);
   }
   $('mp-note').textContent = (note ? note + ' ' : '') + othersFor(p);
-  vs.forEach((v, k) => { if (v.valid && (mp.where === 'local' || k === mp.me)) { collect(p, v, v.ti); achAnswer(v, v.ti, 0); } });
+  vs.forEach((v, k) => { if (v.valid && (mp.bots ? k === 0 : (mp.where === 'local' || k === mp.me))) { collect(p, v, v.ti); achAnswer(v, v.ti, 0); } });
   mpPanels('reveal');
   if (bestTi >= 0) { celebrate(bestTi); chime(bestTi); } else missSound();
   mpTopbar();
@@ -2905,6 +2931,12 @@ function mpFinish(note = '') {
     });
     renderSky(altitudeFor(mp.climbs[top]));
   }
+  if (mp.bots && mp.kind === 'party') {
+    const rank = mpRanking(mp), top = rank[0], tie = Math.abs(mp.climbs[rank[0]] - mp.climbs[rank[1]]) < 1e-9;
+    $('ms-mode').textContent = tx(`Vs bots · 1v${mp.players.length - 1} · ${BOT_LEVELS[mp.bots.level].name}`, `Против ботов · 1 на ${mp.players.length - 1} · ${BOT_LEVELS[mp.bots.level].ru}`);
+    $('ms-title').textContent = tie ? tx("It's a tie!", 'Ничья!') : top === 0 ? tx('You win!', 'Вы победили!') : tx(`${mp.players[top].name} wins!`, `${mp.players[top].name} побеждает!`);
+    if (top === 0 && !tie) { const b = store.get('botWins', {}); b[mp.bots.level] = (b[mp.bots.level] || 0) + 1; store.set('botWins', b); }
+  }
   $('ms-note').textContent = note;
   achMatchEnd(mp, note);
   const rl = $('ms-rounds'); rl.textContent = '';
@@ -2928,13 +2960,14 @@ function mpFinish(note = '') {
 }
 function mpLeave() {
   const mp = state.mp;
+  if (mp && mp.bots) botStop(mp);
   if (mp && mp.net) { try { mp.net.close(); } catch { /* gone */ } }
   state.mp = null;
   mpCloseLobby();
 }
 function mpRematch() {
   const mp = state.mp; if (!mp) return;
-  if (mp.where === 'local') { state.mp = null; mpBegin(mp.kind, 'local'); return; }
+  if (mp.where === 'local') { state.mp = null; mpBegin(mp.kind, 'local', null, null, mp.bots ? mp.players.map(p => ({ id: p.id, name: p.name, bot: p.bot })) : null); return; }
   if (mp.isHost) {
     const conn = mp.conn, players = mp.players.filter((_, k) => !mp.gone.has(k)).map((p, k) => ({ id: p.id, name: p.id === MY_ID ? myName() : p.name }));
     state.mp = null; mpBegin(mp.kind, 'online', conn, null, players);
@@ -2960,6 +2993,81 @@ setInterval(() => {
   if (mp.answers[mp.me] !== null) mp.net.send({ t: 'a', i: mp.i, raw: mp.answers[mp.me], mid: mp.mid });
   if (mp.ready[mp.me]) mp.net.send({ t: 'ready', i: mp.i, mid: mp.mid });
 }, 2500);
+
+/* ---------- play vs bots: 1v1 or 1v2 against computer players ----------
+   Bots answer the same prompt from the real answer lists. Their level sets how often they miss, how deep into
+   the list (towards rare answers) they reach, and how often they know a jackpot. The judge scores them like anyone. */
+const BOT_NAMES = [['🤖', 'Bolt'], ['👾', 'Pixel'], ['🦉', 'Owl'], ['🐙', 'Inky'], ['🦊', 'Fox'], ['🧠', 'Brainy'], ['🛰️', 'Orbit'], ['🐸', 'Ribbit'], ['🦖', 'Rex'], ['🐼', 'Panda']];
+const BOT_LEVELS = [
+  { name: 'Easy', ru: 'Легко', miss: 0.3, depth: 0.2, curve: 2.2, jack: 0, t: [10, 24],
+    desc: ['Bots give the usual answers and sometimes run out of time.', 'Боты дают обычные ответы и иногда не успевают.'] },
+  { name: 'Normal', ru: 'Обычно', miss: 0.17, depth: 0.5, curve: 1.6, jack: 0.02, t: [8, 20],
+    desc: ['Bots mix common answers with fairly rare ones.', 'Боты называют и обычные, и довольно редкие ответы.'] },
+  { name: 'Hard', ru: 'Сложно', miss: 0.09, depth: 0.85, curve: 1.1, jack: 0.08, t: [6, 16],
+    desc: ['Bots dig deep into every list and sometimes find a jackpot.', 'Боты копают глубоко и иногда находят джекпот.'] },
+  { name: 'Genius', ru: 'Гений', miss: 0.04, depth: 1, curve: 0.7, jack: 0.2, t: [4, 12],
+    desc: ['Bots almost never miss and hunt for jackpots. Good luck.', 'Боты почти не ошибаются и охотятся за джекпотами. Удачи.'] },
+];
+let botCount = store.get('botCount', 1), botLevel = store.get('botLevel', 1);
+function botAnswer(p, lv, taken) {
+  const L = BOT_LEVELS[lv];
+  if (Math.random() < L.miss) return '';
+  const ok = a => a && !taken.has(normalize(a)) && mpVerdict(p, a).valid;
+  if (p.kind === 'bank' && Math.random() < L.jack) {
+    const js = [];
+    for (const [, h] of BANKS[p.bank].map) if (h[2] && (!p.code || ctest(p.code, p.arg, h[1]))) js.push(display(h[1]));
+    for (let t = 0; t < 4 && js.length; t++) { const a = js[Math.floor(Math.random() * js.length)]; if (ok(a)) return a; }
+  }
+  let sub = p.kind === 'bank' ? bankSubset(p) : wordSubset(p);
+  if (p.kind !== 'bank') { if (!p._botSort) p._botSort = sub.slice().sort((a, b) => WORD_FREQ[b] - WORD_FREQ[a]); sub = p._botSort; }
+  for (let t = 0; t < 8 && sub.length; t++) {
+    const i = sub[Math.min(sub.length - 1, Math.floor(Math.pow(Math.random(), L.curve) * L.depth * sub.length))];
+    const a = p.kind === 'bank' ? bankShow(p, i) : WORDS[i];
+    if (ok(a)) return a;
+  }
+  return '';
+}
+function botStart(mp) {
+  botStop(mp);
+  const L = BOT_LEVELS[mp.bots.level], taken = new Set(), t0 = performance.now();
+  mp.players.forEach((pl, k) => {
+    if (!pl.bot) return;
+    const a = botAnswer(mp.cur, mp.bots.level, taken);
+    if (a) taken.add(normalize(a));
+    mp.botAns[k] = a;
+    mp.botAt[k] = a ? (L.t[0] + Math.random() * (L.t[1] - L.t[0])) * 1000 : Infinity; // a bot that misses never locks in
+  });
+  const draw = () => {
+    const el = $('turn-banner'); el.textContent = '';
+    const box = document.createElement('div'); box.className = 'bot-status';
+    mp.players.forEach((pl, k) => {
+      if (!pl.bot) return;
+      const done = performance.now() - t0 >= mp.botAt[k];
+      const sp = document.createElement('span'); if (done) sp.className = 'done';
+      sp.textContent = done ? tx(`${pl.name} answered ✓`, `${pl.name} ответил ✓`) : tx(`${pl.name} is thinking…`, `${pl.name} думает…`);
+      box.appendChild(sp);
+    });
+    el.appendChild(box);
+  };
+  draw();
+  mp.botTimer = setInterval(() => { if (state.phase !== 'asking' || state.mp !== mp) return botStop(mp); draw(); }, 300);
+}
+function botStop(mp) { clearInterval(mp.botTimer); mp.botTimer = 0; }
+function botRenderSetup() {
+  document.querySelectorAll('#bot-count [data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === botCount)));
+  document.querySelectorAll('#bot-level [data-l]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.l === botLevel)));
+  const w = store.get('botWins', {})[botLevel] || 0;
+  $('bot-desc').textContent = tx(BOT_LEVELS[botLevel].desc[0], BOT_LEVELS[botLevel].desc[1]) + (w ? tx(` You've beaten this level ${w} time${w === 1 ? '' : 's'}.`, ` Побед на этом уровне: ${w}.`) : '');
+}
+function botPlayers() {
+  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5).slice(0, botCount);
+  return [{ id: 'p0', name: tx('You', 'Вы') }, ...names.map(([e, n], i) => ({ id: 'b' + i, name: `${e} ${n}`, bot: true }))];
+}
+$('start-bots').onclick = () => { if (state.run) state.run = null; state.phase = 'home'; botRenderSetup(); show('bot-setup'); };
+$('bot-back').onclick = () => renderHome();
+document.querySelectorAll('#bot-count [data-n]').forEach(b => b.addEventListener('click', () => { botCount = +b.dataset.n; store.set('botCount', botCount); botRenderSetup(); }));
+document.querySelectorAll('#bot-level [data-l]').forEach(b => b.addEventListener('click', () => { botLevel = +b.dataset.l; store.set('botLevel', botLevel); botRenderSetup(); }));
+$('bot-go').onclick = () => mpBegin('party', 'local', null, null, botPlayers());
 
 $('start-friends').onclick = mpOpenSetup;
 $('kind-party').onclick = () => mpSetKind('party');
@@ -3094,6 +3202,10 @@ const RU_EXACT = {
   'Type one answer': 'Один ответ', 'Back': 'Назад', 'Difficulty': 'Сложность', 'Leave this run': 'Выйти из игры', 'Time left': 'Осталось времени', 'Game type': 'Тип игры', 'Language': 'Язык',
   'NAME': 'ИМЯ', 'CODE': 'КОД', '1 in a': '1 на', 'Billion': 'миллиард',
 };
+Object.assign(RU_EXACT, {
+  'Play vs bots': 'Игра против ботов', '1v1 or 1v2 against computer players.': '1 на 1 или 1 на 2 против компьютера.', 'Opponents': 'Соперники',
+  'Bot level': 'Уровень ботов', 'Genius': 'Гений', '1v1': '1 на 1', '1v2': '1 на 2', 'Start': 'Начать',
+});
 const RU_RE = [
   [/^Q (\d+)\/(\d+)$/, 'Вопрос $1/$2'], [/^Daily (\d+)\/(\d+)$/, 'День: $1/$2'], [/^Hint \((\d+)\)$/, 'Подсказка ($1)'], [/^Skip \((\d+)\)$/, 'Пропуск ($1)'],
   [/^Hint: starts with (.+), (\d+) letters\. This round climbs half as much\.$/, 'Подсказка: начинается на $1, букв: $2. Этот раунд поднимет вас вдвое меньше.'],
